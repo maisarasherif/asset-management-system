@@ -244,23 +244,13 @@ function useTemplateConfigureData(templateId: string | undefined, requestedScope
     queryFn: listCatalogScopes,
   });
 
-  const selectedScopeId = requestedScopeId || catalogScopesQuery.data?.[0]?.scope_id || "";
-
-  const categoriesQuery = useQuery({
-    queryKey: ["catalog-scope-categories", selectedScopeId, "template-configure"],
-    queryFn: () => listAllCatalogScopeCategories(selectedScopeId),
-    enabled: Boolean(selectedScopeId),
-  });
+  const scopeIds = catalogScopesQuery.data?.map((scope) => scope.scope_id) ?? [];
+  const selectedScopeId = requestedScopeId || scopeIds[0] || "";
 
   const allScopeCategoriesQuery = useQuery({
-    queryKey: ["catalog-scope-categories", "template-configure", "all-scopes"],
-    queryFn: () =>
-      Promise.all(
-        (catalogScopesQuery.data || []).map((scope) =>
-          listAllCatalogScopeCategories(scope.scope_id)
-        )
-      ),
-    enabled: Boolean(catalogScopesQuery.data?.length),
+    queryKey: ["catalog-scope-categories", "template-configure", "all-scopes", scopeIds],
+    queryFn: () => Promise.all(scopeIds.map(listAllCatalogScopeCategories)),
+    enabled: scopeIds.length > 0,
   });
 
   const testTypesQuery = useQuery({
@@ -288,15 +278,15 @@ function useTemplateConfigureData(templateId: string | undefined, requestedScope
     [allScopeCategoriesQuery.data]
   );
 
+  const categoriesInSelectedScope = allScopeCategoriesQuery.data?.[scopeIds.indexOf(selectedScopeId)];
   const categoryOptions = useMemo<CategorySelectOption[]>(
-    () =>
-      (categoriesQuery.data || []).map((category) => ({
-        label: `${category.main_category_name} > ${category.category_name}`,
-        value: category.scope_category_id,
-        description: category.category_display_id,
-        categoryId: category.category_id,
-      })),
-    [categoriesQuery.data]
+    () => (categoriesInSelectedScope ?? []).map((category) => ({
+      label: `${category.main_category_name} > ${category.category_name}`,
+      value: category.scope_category_id,
+      description: category.category_display_id,
+      categoryId: category.category_id,
+    })),
+    [categoriesInSelectedScope]
   );
 
   const testOptions = useMemo<MultiselectProps.Option[]>(
@@ -324,7 +314,6 @@ function useTemplateConfigureData(templateId: string | undefined, requestedScope
     catalogScopesQuery,
     competencyCategoriesQuery,
     competencyCategoryOptions,
-    categoriesQuery,
     categoryMap,
     categoryOptions,
     configurationQuery,
@@ -499,7 +488,6 @@ export function TemplateConfigurePage() {
   const {
     allScopeCategoriesQuery,
     catalogScopesQuery,
-    categoriesQuery,
     categoryMap,
     categoryOptions,
     competencyCategoriesQuery,
@@ -566,10 +554,8 @@ export function TemplateConfigurePage() {
   if (
     templateQuery.isLoading ||
     configurationQuery.isLoading ||
-    categoriesQuery.isLoading ||
     catalogScopesQuery.isLoading ||
     allScopeCategoriesQuery.isLoading ||
-    (Boolean(catalogScopesQuery.data?.length) && !activeScopeId) ||
     testTypesQuery.isLoading ||
     competencyCategoriesQuery.isLoading
   ) {
@@ -579,13 +565,12 @@ export function TemplateConfigurePage() {
   if (
     templateQuery.isError ||
     configurationQuery.isError ||
-    categoriesQuery.isError ||
     catalogScopesQuery.isError ||
+    allScopeCategoriesQuery.isError ||
     testTypesQuery.isError ||
     competencyCategoriesQuery.isError ||
     !templateQuery.data ||
     !catalogScopesQuery.data ||
-    !categoriesQuery.data ||
     !testTypesQuery.data ||
     !competencyCategoriesQuery.data
   ) {
@@ -596,7 +581,7 @@ export function TemplateConfigurePage() {
           void templateQuery.refetch();
           void configurationQuery.refetch();
           void catalogScopesQuery.refetch();
-          void categoriesQuery.refetch();
+          if (catalogScopesQuery.data?.length) void allScopeCategoriesQuery.refetch();
           void testTypesQuery.refetch();
           void competencyCategoriesQuery.refetch();
         }}

@@ -242,7 +242,7 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 ### Template component category filter
 
-The configured component table and its Category filter use category labels from all catalog scopes. Go and Newman verify that two mappings of the same category keep their distinct scope IDs in a saved template. Playwright checks that the filter lists the names of categories in two scopes and shows the matching component when a category is selected.
+The configured component table and its Category filter use category labels from all catalog scopes. Go and Newman verify that the catalog scope list includes both fixture scopes and that two mappings of the same category keep their distinct scope IDs in a saved template. Playwright checks that changing scope while adding a component preserves the entered name, description, and assigned test. It then saves the component and verifies that filtering by the alternate category shows the matching row.
 
 Run as `ams_test_runner` from the Fedora testing checkout.
 
@@ -254,7 +254,7 @@ E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-**Status.** The two-scope local reproduction showed “Unmapped category” before the fix and passed with both labels and the correct filtered row after the fix. Frontend type checking and lint, Go test compilation, Newman collection validation, Playwright test discovery, and runner syntax checks passed locally. The focused Fedora run is pending and is sufficient for this fix. The broader `maintenance-final` and `certificates-final` profiles include the browser spec and run the new collection through the default Newman selection.
+**Status.** The initial Fedora browser run stopped at Save. The snapshot showed that changing scope had cleared the component name, so the filter assertions had yet to run. A local reproduction confirmed that an uncached scope selection replaced the editor with the page loading view. After the fix, the same reproduction kept the editor mounted and selected the correct category options. Frontend type checking and lint, Go test compilation, Newman collection validation, and Playwright test discovery passed locally. The focused Fedora rerun is pending and is sufficient for this fix. The broader `maintenance-final` and `certificates-final` profiles include the browser spec and run the collection through the default Newman selection.
 
 ### App-wide search and filtering
 

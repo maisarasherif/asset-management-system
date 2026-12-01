@@ -344,12 +344,17 @@ test.describe("template and catalog browser flow", () => {
       await page.reload();
       await page.getByRole("button", { name: "Add component", exact: true }).click();
       await componentDialog.getByLabel("Component name").fill(alternateComponentName);
+      await componentDialog.getByRole("textbox", { name: "Description" }).fill("Keep this description across scopes");
+      await selectCloudscapeMultiOption(page, "template-component-tests", names.testName);
       await componentDialog.getByRole("button", { name: /Catalog scope/ }).click();
       await page.getByRole("option", { name: alternateScopeName, exact: true }).click();
       const alternateCategoryLabel = `${names.mainCategoryName} > ${alternateCategoryName}`;
       await selectCloudscapeOption(page, "template-component-category", alternateCategoryLabel);
-      await selectCloudscapeMultiOption(page, "template-component-tests", names.testName);
+      await expect(componentDialog.getByRole("textbox", { name: "Component name" })).toHaveValue(alternateComponentName);
+      await expect(componentDialog.getByRole("textbox", { name: "Description" })).toHaveValue("Keep this description across scopes");
+      await expect(componentDialog.getByRole("group", { name: names.testName, exact: true })).toBeVisible();
       await componentDialog.getByRole("button", { name: "Save component" }).click();
+      await expect(componentDialog).toBeHidden();
       await expect(page.getByRole("row").filter({ hasText: alternateComponentName })).toBeVisible();
 
       // A fresh visit starts the editor in the default scope.

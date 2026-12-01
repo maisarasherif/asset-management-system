@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 )
 
@@ -26,9 +27,13 @@ func TestTemplateConfigurationCategoryMappingsAcrossScopes(t *testing.T) {
 	}, http.StatusCreated)
 
 	testID := createTestType(t, h, "Template filter test", 12)
+	scopes := decodeArray(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/catalog-scopes", nil, http.StatusOK))
 	var components []map[string]any
 	wantByName := make(map[string]string)
 	for _, scopeID := range []string{defaultScopeID, alternateScopeID} {
+		if !slices.ContainsFunc(scopes, func(scope map[string]any) bool { return scope["scope_id"] == scopeID }) {
+			t.Fatalf("catalog scope list omitted %s", scopeID)
+		}
 		categories := call(http.MethodGet, "/catalog-scope/"+scopeID+"/categories?main_category_id="+mainID, nil, http.StatusOK)
 		items := dataArray(t, categories)
 		if len(items) != 1 {

@@ -117,6 +117,28 @@
       ]
     },
     {
+      "name": "List both catalog scopes for the editor",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/catalog-scopes"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"The editor can load both catalog scopes\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const scopes = pm.response.json().map(scope => scope.scope_id);",
+              "  pm.expect(scopes).to.include.members([pm.collectionVariables.get(\"defaultScope\"), pm.collectionVariables.get(\"alternateScope\")]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Create default scope parent",
       "request": {
         "method": "POST",
