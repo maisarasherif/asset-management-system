@@ -42,7 +42,7 @@ The regression role must connect to the maintenance database (`postgres`), creat
 | `FRONTEND_PORT` | `14175` | Test frontend: `http://127.0.0.1:14175`. |
 | `RECLAIM_TEST_PORTS` | `0` | Fail on occupied ports. Explicit `1` permits stopping existing listeners on the configured test ports. |
 | `KEEP_DB` | `0` | Set `1` to retain the last database state at exit. |
-| `NEWMAN_COLLECTIONS` | Ten below | Space-separated repository-relative paths. |
+| `NEWMAN_COLLECTIONS` | Eleven below | Space-separated repository-relative paths. |
 | `E2E_SPECS` | Three below | Space-separated spec paths relative to the frontend directory. |
 | `E2E_PROFILE` | `default` | `certificates-final` selects 11 browser specs. `maintenance-final` adds the spare parts inventory, shared work orders, and AMS Overview specs to that selection. Explicit `E2E_SPECS` overrides either profile. |
 | `VERIFY_MAINTENANCE_UPGRADE` | `0` | Set `1` to rehearse the upgrade from migration 000056 before the fresh install. |
@@ -58,6 +58,7 @@ tests/regression/api/routine-maintenance.postman_collection.json
 tests/regression/api/spare-parts-inventory.postman_collection.json
 tests/regression/api/shared-work-orders.postman_collection.json
 tests/regression/api/ams-overview.postman_collection.json
+tests/regression/api/template-catalog.postman_collection.json
 tests/regression/api/client-asset-certificates.postman_collection.json
 tests/regression/api/single-asset-equipment.postman_collection.json
 tests/regression/api/hr-admin-product.postman_collection.json
@@ -238,6 +239,22 @@ bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 **Status.** Local checks matched both revised row assertions against the Fedora snapshot and discovered both Overview Playwright tests. The focused Fedora browser rerun is pending. This correction is confined to the Playwright assertions, and the runner already registers the spec.
+
+### Template component category filter
+
+The configured component table and its Category filter use category labels from all catalog scopes. Go and Newman verify that two mappings of the same category keep their distinct scope IDs in a saved template. Playwright checks that the filter lists the names of categories in two scopes and shows the matching component when a category is selected.
+
+Run as `ams_test_runner` from the Fedora testing checkout.
+
+```bash
+cd /home/pms/ams-testing/asset-management-system
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/template-catalog.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+**Status.** The two-scope local reproduction showed “Unmapped category” before the fix and passed with both labels and the correct filtered row after the fix. Frontend type checking and lint, Go test compilation, Newman collection validation, Playwright test discovery, and runner syntax checks passed locally. The focused Fedora run is pending and is sufficient for this fix. The broader `maintenance-final` and `certificates-final` profiles include the browser spec and run the new collection through the default Newman selection.
 
 ### App-wide search and filtering
 

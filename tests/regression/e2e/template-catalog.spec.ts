@@ -98,7 +98,9 @@ async function cleanupByName(
     testName: string;
     categoryName: string;
     mainCategoryName: string;
-  }
+  },
+  alternateScopeId?: string,
+  alternateCategoryId?: string,
 ) {
   const templates = await getTemplates(request, token);
   const template = templates.find((item) => item.template_name === names.templateName);
@@ -110,6 +112,12 @@ async function cleanupByName(
   const testType = testTypes.find((item) => item.test_name === names.testName);
   if (testType) {
     await deleteIfPresent(request, token, `/test-type/${testType.test_id}`);
+  }
+  if (alternateScopeId) {
+    await deleteIfPresent(request, token, `/catalog-scope/${alternateScopeId}`);
+  }
+  if (alternateCategoryId) {
+    await deleteIfPresent(request, token, `/category/${alternateCategoryId}`);
   }
 
   const scopesResponse = await request.get(`${API_BASE_URL}/catalog-scopes`, {
@@ -206,9 +214,22 @@ test.describe("template and catalog browser flow", () => {
       templateName: `PW Template ${suffix}`,
     };
     const componentName = `PW Component ${suffix}`;
+    const alternateScopeName = `PW Alternate Scope ${suffix}`;
+    const alternateCategoryName = `PW Alternate Category ${suffix}`;
+    const alternateComponentName = `PW Alternate Component ${suffix}`;
     const cleanupRequest = await playwrightRequest.newContext();
     let token = await loginApi(cleanupRequest);
     let failed = false;
+    let alternateScopeId: string | undefined;
+    let alternateCategoryId: string | undefined;
+
+    async function createCatalogEntry(path: string, data: Record<string, string | number>) {
+      const response = await cleanupRequest.post(`${API_BASE_URL}${path}`, {
+        headers: { Authorization: `Bearer ${token}` }, data, timeout: 10_000,
+      });
+      expect(response.status(), `Create ${path}`).toBe(201);
+      return response.json();
+    }
 
     try {
       await page.goto("/login");
@@ -308,6 +329,45 @@ test.describe("template and catalog browser flow", () => {
       expect(savedComponent!.tests.map((assignedTest) => assignedTest.test_name)).toContain(
         names.testName
       );
+
+      const alternateScope = await createCatalogEntry("/catalog-scope", { scope_name: alternateScopeName });
+      alternateScopeId = alternateScope.scope_id;
+      const alternateMain = await createCatalogEntry(`/catalog-scope/${alternateScopeId}/main-category`, {
+        main_category_name: names.mainCategoryName, sort_order: 1,
+      });
+      const alternateCategory = await createCatalogEntry(`/catalog-scope/${alternateScopeId}/category`, {
+        main_category_id: alternateMain.main_category_id, category_name: alternateCategoryName, sort_order: 1,
+      });
+      alternateCategoryId = alternateCategory.category_id;
+
+      // Reload so the editor's scope list includes the fixture created via the API.
+      await page.reload();
+      await page.getByRole("button", { name: "Add component", exact: true }).click();
+      await componentDialog.getByLabel("Component name").fill(alternateComponentName);
+      await componentDialog.getByRole("button", { name: /Catalog scope/ }).click();
+      await page.getByRole("option", { name: alternateScopeName, exact: true }).click();
+      const alternateCategoryLabel = `${names.mainCategoryName} > ${alternateCategoryName}`;
+      await selectCloudscapeOption(page, "template-component-category", alternateCategoryLabel);
+      await selectCloudscapeMultiOption(page, "template-component-tests", names.testName);
+      await componentDialog.getByRole("button", { name: "Save component" }).click();
+      await expect(page.getByRole("row").filter({ hasText: alternateComponentName })).toBeVisible();
+
+      // A fresh visit starts the editor in the default scope.
+      await page.reload();
+      const categoryFilter = page.getByRole("button", { name: /^Category\b/ });
+      const defaultRow = page.getByRole("row").filter({ hasText: componentName });
+      const alternateRow = page.getByRole("row").filter({ hasText: alternateComponentName });
+      await expect(defaultRow).toBeVisible();
+      await expect(alternateRow).toBeVisible();
+      await categoryFilter.click();
+      await expect(page.getByRole("option", { name: `${names.mainCategoryName} > ${names.categoryName}`, exact: true })).toBeVisible();
+      await page.getByRole("option", { name: alternateCategoryLabel, exact: true }).click();
+      await expect(defaultRow).toHaveCount(0);
+      await expect(alternateRow).toBeVisible();
+      await categoryFilter.click();
+      await page.getByRole("option", { name: "All", exact: true }).click();
+      await expect(defaultRow).toBeVisible();
+
       await page.getByRole("button", { name: "Back to template" }).click();
       await expect(page).toHaveURL(/\/templates\/[^/]+$/);
       await expect(
@@ -318,7 +378,7 @@ test.describe("template and catalog browser flow", () => {
     } catch (failure) {
       failed = true; throw failure;
     } finally {
-      try { await cleanupByName(cleanupRequest, token, names); }
+      try { await cleanupByName(cleanupRequest, token, names, alternateScopeId, alternateCategoryId); }
       catch (failure) {
         await test.info().attach("fixture-cleanup-error", { body: String(failure), contentType: "text/plain" });
         if (!failed) throw failure;

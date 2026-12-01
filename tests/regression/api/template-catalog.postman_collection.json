@@ -1,0 +1,374 @@
+{
+  "info": {
+    "name": "Template catalog category filters",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:18082/v1"
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Sign in",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Sign in\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.collectionVariables.set(\"token\", pm.response.json().token);",
+              "  pm.collectionVariables.set(\"suffix\", pm.variables.replaceIn(\"{{$guid}}\"));",
+              "  pm.collectionVariables.set(\"sortOrder\", Math.floor(Date.now() / 1000));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read default catalog scope",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/catalog-scopes/default"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Read default catalog scope\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.collectionVariables.set(\"defaultScope\", pm.response.json().scope_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create alternate catalog scope",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/catalog-scope",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"scope_name\": \"Template filter scope {{suffix}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create alternate catalog scope\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set(\"alternateScope\", pm.response.json().scope_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create default scope parent",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/catalog-scope/{{defaultScope}}/main-category",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"main_category_name\": \"Template filter parent {{suffix}}\",\n  \"sort_order\": {{sortOrder}}\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create default scope parent\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set(\"mainId\", pm.response.json().main_category_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Map the parent in the alternate scope",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/catalog-scope/{{alternateScope}}/main-category",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"main_category_name\": \"Template filter parent {{suffix}}\",\n  \"sort_order\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Map the parent in the alternate scope\", () => {",
+              "  pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create category mapping in default scope",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/catalog-scope/{{defaultScope}}/category",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"main_category_id\": \"{{mainId}}\",\n  \"category_name\": \"Template filter category {{suffix}}\",\n  \"sort_order\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create category mapping in default scope\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  const mapping = pm.response.json();",
+              "  pm.expect(mapping.main_category_name).to.equal(\"Template filter parent \" + pm.collectionVariables.get(\"suffix\"));",
+              "  pm.expect(mapping.category_name).to.equal(\"Template filter category \" + pm.collectionVariables.get(\"suffix\"));",
+              "  pm.collectionVariables.set(\"defaultMapping\", mapping.scope_category_id);",
+              "  pm.collectionVariables.set(\"categoryId\", mapping.category_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create category mapping in alternate scope",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/catalog-scope/{{alternateScope}}/category",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"main_category_id\": \"{{mainId}}\",\n  \"category_name\": \"Template filter category {{suffix}}\",\n  \"sort_order\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create category mapping in alternate scope\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  const mapping = pm.response.json();",
+              "  pm.expect(mapping.main_category_name).to.equal(\"Template filter parent \" + pm.collectionVariables.get(\"suffix\"));",
+              "  pm.expect(mapping.category_name).to.equal(\"Template filter category \" + pm.collectionVariables.get(\"suffix\"));",
+              "  pm.collectionVariables.set(\"alternateMapping\", mapping.scope_category_id);",
+              "  pm.expect(mapping.category_id).to.equal(pm.collectionVariables.get(\"categoryId\"));",
+              "  pm.expect(mapping.scope_category_id).to.not.equal(pm.collectionVariables.get(\"defaultMapping\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create test type",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/test-type",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"test_name\": \"Template filter test {{suffix}}\",\n  \"validity_duration\": 12\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create test type\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set(\"testId\", pm.response.json().test_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create template",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/template",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"template_name\": \"Template filter {{suffix}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create template\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set(\"templateId\", pm.response.json().template_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Configure components from both scopes",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/template/{{templateId}}/configuration",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"components\": [\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{defaultMapping}}\",\n      \"name\": \"Component in default scope\",\n      \"safety_critical\": \"NO\",\n      \"test_ids\": [\n        \"{{testId}}\"\n      ]\n    },\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{alternateMapping}}\",\n      \"name\": \"Component in alternate scope\",\n      \"safety_critical\": \"NO\",\n      \"test_ids\": [\n        \"{{testId}}\"\n      ]\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Configure components from both scopes\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().components_configured).to.equal(2);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read both saved scope mappings",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/template/{{templateId}}/configuration"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Read both saved scope mappings\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const components = pm.response.json();",
+              "  pm.expect(components).to.be.an(\"array\").with.lengthOf(2);",
+              "  for (const scope of [\"default\", \"alternate\"]) {",
+              "    const component = components.find(item => item.name === \"Component in \" + scope + \" scope\");",
+              "    pm.expect(component).to.include({",
+              "      category_id: pm.collectionVariables.get(\"categoryId\"),",
+              "      scope_category_id: pm.collectionVariables.get(scope + \"Mapping\")",
+              "    });",
+              "  }",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

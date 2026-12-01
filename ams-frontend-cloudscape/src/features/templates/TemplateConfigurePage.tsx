@@ -79,6 +79,7 @@ function findCategoryScopeId(
 }
 
 type TemplateConfigureViewProps = {
+  categoryMap: ReadonlyMap<string, string>;
   categoryOptions: CategorySelectOption[];
   componentColumns: TableProps<TemplateConfigurationComponent>["columnDefinitions"];
   configuredComponents: TemplateConfigurationComponent[];
@@ -644,6 +645,7 @@ export function TemplateConfigurePage() {
 
   return (
     <TemplateConfigureView
+      categoryMap={categoryMap}
       categoryOptions={categoryOptions}
       componentColumns={componentColumns}
       configuredComponents={configuredComponents}
@@ -673,6 +675,7 @@ export function TemplateConfigurePage() {
 }
 
 function TemplateConfigureView({
+  categoryMap,
   categoryOptions,
   componentColumns,
   configuredComponents,
@@ -722,7 +725,7 @@ function TemplateConfigureView({
 
         <TemplateComponentsPanel
           columnDefinitions={componentColumns}
-          categoryLabels={new Map(categoryOptions.map(({ value, label }) => [value ?? "", label ?? ""]))}
+          categoryLabels={categoryMap}
           components={configuredComponents}
           onOpenCreate={onOpenCreate}
         />
