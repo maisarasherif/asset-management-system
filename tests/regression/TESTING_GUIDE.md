@@ -254,7 +254,9 @@ E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-**Status.** The initial Fedora browser run stopped at Save. The snapshot showed that changing scope had cleared the component name, so the filter assertions had yet to run. A local reproduction confirmed that an uncached scope selection replaced the editor with the page loading view. After the fix, the same reproduction kept the editor mounted and selected the correct category options. Frontend type checking and lint, Go test compilation, Newman collection validation, and Playwright test discovery passed locally. The focused Fedora rerun is pending and is sufficient for this fix. The broader `maintenance-final` and `certificates-final` profiles include the browser spec and run the collection through the default Newman selection.
+**Status.** The initial Fedora browser run stopped at Save. The snapshot showed that changing scope had cleared the component name. A local reproduction confirmed that an uncached scope selection replaced the editor with the page loading view. After the fix, the editor stayed mounted and selected the correct category options. Frontend type checking and lint, Go test compilation, Newman collection validation, and Playwright test discovery passed locally.
+
+**Fedora VPS evidence, 1 December 2026.** Run `run.IDUVA1` passed the focused gate. All 222 Go tests passed with zero failures or skips, Newman passed, and the template and catalog Playwright spec passed. Cleanup deleted 23 journaled storage objects, dropped `ams_e2e_20261201055311`, and exited with status 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.IDUVA1`. Testing for this fix is complete. The broader `maintenance-final` and `certificates-final` profiles include the browser spec and run the collection through the default Newman selection.
 
 ### App-wide search and filtering
 
