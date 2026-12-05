@@ -1,5 +1,5 @@
 import { PagedMultiselect, PagedSelect } from "../../components/shared/PagedSelect";
-import { useTemplateComponentFilters } from "./templateFilters";
+import { useTemplateComponentFilters, type TemplateCategoryParent } from "./templateFilters";
 import {
   Alert,
   Badge,
@@ -81,6 +81,7 @@ function findCategoryScopeId(
 type TemplateConfigureViewProps = {
   categoryMap: ReadonlyMap<string, string>;
   categoryOptions: CategorySelectOption[];
+  categoryParents: ReadonlyMap<string, TemplateCategoryParent>;
   componentColumns: TableProps<TemplateConfigurationComponent>["columnDefinitions"];
   configuredComponents: TemplateConfigurationComponent[];
   deletingComponent: TemplateConfigurationComponent | null;
@@ -263,17 +264,20 @@ function useTemplateConfigureData(templateId: string | undefined, requestedScope
     queryFn: listActiveCompetencyCategories,
   });
 
-  const categoryMap = useMemo(
+  const { categoryMap, categoryParents } = useMemo(
     () => {
       const labels = new Map<string, string>();
+      const parents = new Map<string, TemplateCategoryParent>();
       for (const category of (allScopeCategoriesQuery.data || []).flat()) {
         const label = `${category.main_category_name} > ${category.category_name}`;
         labels.set(category.scope_category_id, label);
+        parents.set(category.scope_category_id, category);
         if (!labels.has(category.category_id)) {
           labels.set(category.category_id, label);
+          parents.set(category.category_id, category);
         }
       }
-      return labels;
+      return { categoryMap: labels, categoryParents: parents };
     },
     [allScopeCategoriesQuery.data]
   );
@@ -316,6 +320,7 @@ function useTemplateConfigureData(templateId: string | undefined, requestedScope
     competencyCategoryOptions,
     categoryMap,
     categoryOptions,
+    categoryParents,
     configurationQuery,
     selectedScopeId,
     templateQuery,
@@ -490,6 +495,7 @@ export function TemplateConfigurePage() {
     catalogScopesQuery,
     categoryMap,
     categoryOptions,
+    categoryParents,
     competencyCategoriesQuery,
     competencyCategoryOptions,
     configurationQuery,
@@ -632,6 +638,7 @@ export function TemplateConfigurePage() {
     <TemplateConfigureView
       categoryMap={categoryMap}
       categoryOptions={categoryOptions}
+      categoryParents={categoryParents}
       componentColumns={componentColumns}
       configuredComponents={configuredComponents}
       deletingComponent={deletingComponent}
@@ -662,6 +669,7 @@ export function TemplateConfigurePage() {
 function TemplateConfigureView({
   categoryMap,
   categoryOptions,
+  categoryParents,
   componentColumns,
   configuredComponents,
   deletingComponent,
@@ -711,6 +719,7 @@ function TemplateConfigureView({
         <TemplateComponentsPanel
           columnDefinitions={componentColumns}
           categoryLabels={categoryMap}
+          categoryParents={categoryParents}
           components={configuredComponents}
           onOpenCreate={onOpenCreate}
         />
@@ -806,6 +815,7 @@ type TemplateComponentsPanelProps = {
   columnDefinitions: TableProps<TemplateConfigurationComponent>["columnDefinitions"];
   components: TemplateConfigurationComponent[];
   categoryLabels: ReadonlyMap<string, string>;
+  categoryParents: ReadonlyMap<string, TemplateCategoryParent>;
   onOpenCreate: () => void;
 };
 
@@ -813,9 +823,10 @@ function TemplateComponentsPanel({
   columnDefinitions,
   components,
   categoryLabels,
+  categoryParents,
   onOpenCreate,
 }: TemplateComponentsPanelProps) {
-  const filtered = useTemplateComponentFilters(components, categoryLabels);
+  const filtered = useTemplateComponentFilters(components, categoryLabels, categoryParents);
   const emptyState = components.length ? <Box>No configured components match this view.</Box> : <TemplateComponentsEmptyState />;
   const tableHeader = useMemo(
     () => <TemplateComponentsHeader count={filtered.total} onOpenCreate={onOpenCreate} />,

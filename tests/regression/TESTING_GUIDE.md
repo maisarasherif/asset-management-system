@@ -258,6 +258,22 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 **Fedora VPS evidence, 1 December 2026.** Run `run.IDUVA1` passed the focused gate. All 222 Go tests passed with zero failures or skips, Newman passed, and the template and catalog Playwright spec passed. Cleanup deleted 23 journaled storage objects, dropped `ams_e2e_20261201055311`, and exited with status 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.IDUVA1`. Testing for this fix is complete. The broader `maintenance-final` and `certificates-final` profiles include the browser spec and run the collection through the default Newman selection.
 
+#### Main category filter in template configuration
+
+Go and Newman verify the main category ID on scoped category mappings. Playwright checks that a main category includes components from both catalog scopes, narrows the Category dropdown, retains a compatible selection, clears an incompatible selection, and restores all rows when filters are cleared.
+
+Run as `ams_test_runner` from the Fedora testing checkout.
+
+```bash
+cd /home/pms/ams-testing/asset-management-system
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/template-catalog.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+**Status.** A local check of the filter logic passed for main and child categories, legacy category IDs, search, pagination reset, and clearing filters. Frontend type checking and lint, Go test compilation, Newman collection validation, and Playwright test discovery also passed. The focused Fedora run is pending and is sufficient for this update. The runner already includes these dedicated suites.
+
 ### App-wide search and filtering
 
 Go integration tests cover matches beyond the first 100 rows, filtered counts, Dubai expiry status, component and certificate scope, access grants, maintenance, and catalog filters. The HR/Admin and client-certificate Newman collections verify filtered responses and client access revocation. The existing Playwright specs check filter navigation, search text clearing on reload, and client searches against the real stack.

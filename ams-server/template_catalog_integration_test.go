@@ -40,6 +40,7 @@ func TestTemplateConfigurationCategoryMappingsAcrossScopes(t *testing.T) {
 			t.Fatalf("expected one category in scope %s, got %d", scopeID, len(items))
 		}
 		assertField(t, items[0], "category_id", categoryID)
+		assertField(t, items[0], "main_category_id", mainID)
 		assertField(t, items[0], "main_category_name", mainName)
 		assertField(t, items[0], "category_name", categoryName)
 		mappingID := stringField(t, items[0], "scope_category_id")

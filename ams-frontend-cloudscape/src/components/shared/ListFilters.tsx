@@ -13,7 +13,7 @@ export interface ListFacet {
   key: string;
   label: string;
   options: readonly FilterOption[];
-  clear?: readonly string[];
+  clear?: readonly string[] | ((value: string) => readonly string[]);
 }
 
 export function ListFilters({
@@ -38,10 +38,14 @@ export function ListFilters({
             return <FormField key={key} label={title}>
               <Select ariaLabel={title} filteringType="none" options={[all, ...options]}
                 selectedOption={options.find(({ value }) => value === controls.filters[key]) ?? all}
-                onChange={({ detail }) => controls.setFilters({
-                  ...Object.fromEntries(clear.map((field) => [field, ""])),
-                  [key]: detail.selectedOption.value ?? "",
-                })} />
+                onChange={({ detail }) => {
+                  const value = detail.selectedOption.value ?? "";
+                  const fieldsToClear = typeof clear === "function" ? clear(value) : clear;
+                  controls.setFilters({
+                    ...Object.fromEntries(fieldsToClear.map((field) => [field, ""])),
+                    [key]: value,
+                  });
+                }} />
             </FormField>;
           })}
           {children}

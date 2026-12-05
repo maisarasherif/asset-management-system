@@ -271,6 +271,33 @@
       ]
     },
     {
+      "name": "Read the main category on the alternate scope mapping",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/catalog-scope/{{alternateScope}}/categories?main_category_id={{mainId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"The alternate scope exposes the same main category ID\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const mappings = pm.response.json().data;",
+              "  pm.expect(mappings).to.have.lengthOf(1);",
+              "  pm.expect(mappings[0]).to.include({",
+              "    main_category_id: pm.collectionVariables.get(\"mainId\"),",
+              "    main_category_name: \"Template filter parent \" + pm.collectionVariables.get(\"suffix\"),",
+              "    scope_category_id: pm.collectionVariables.get(\"alternateMapping\")",
+              "  });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Create test type",
       "request": {
         "method": "POST",
