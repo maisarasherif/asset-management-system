@@ -1047,7 +1047,8 @@ test.describe("HR/Admin product E2E", () => {
         "01/01/2023", "01/01/2024", "PW Matrix Authority", emiratesNumber);
       await page.goto("/hr-admin/records");
       await page.getByRole("searchbox", { name: "Search records" }).fill(record.display_id);
-      const recordActions = page.getByRole("button", { name: `Actions for ${record.display_id}` });
+      const recordActions = page.getByRole("button", { name: `Actions for ${record.display_id}`, exact: true });
+      const passportRow = page.getByRole("row").filter({ has: recordActions });
       await recordActions.click();
       await page.getByRole("menuitem", { name: "Edit/Renew" }).click();
       const correction = page.getByRole("dialog", { name: "Edit/Renew" });
@@ -1055,7 +1056,7 @@ test.describe("HR/Admin product E2E", () => {
       await correction.getByLabel("Notes").fill("Number corrected");
       await correction.getByRole("button", { name: "Save", exact: true }).click();
       await expect(correction).toBeHidden();
-      await expect(page.getByRole("row").filter({ hasText: personName })).toContainText("v1");
+      await expect(passportRow.getByRole("cell", { name: `${passport.type_name} ${record.display_id} - v1`, exact: true })).toBeVisible();
 
       await recordActions.click();
       await page.getByRole("menuitem", { name: "Edit/Renew" }).click();
@@ -1067,7 +1068,7 @@ test.describe("HR/Admin product E2E", () => {
       await number.fill(renewedPassport);
       await renewal.getByRole("button", { name: "Save", exact: true }).click();
       await expect(renewal).toBeHidden();
-      await expect(page.getByRole("row").filter({ hasText: personName })).toContainText("v2");
+      await expect(passportRow.getByRole("cell", { name: `${passport.type_name} ${record.display_id} - v2`, exact: true })).toBeVisible();
 
       await page.goto("/hr-admin/persons");
       await page.getByRole("link", { name: "Training matrix", exact: true }).click();

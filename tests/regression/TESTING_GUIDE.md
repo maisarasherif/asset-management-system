@@ -139,6 +139,14 @@ The existing runner already selects these maintained suites and stages their cur
 
 **Fedora run `run.Ku6e0h`, 8 December 2026.** Go reported 223 passes and one failure. The runner stopped before Newman and Playwright, deleted 23 journaled objects, dropped `ams_e2e_20261208153530`, and exited with status 1. The supplied summary omits the per-test error. The new Go reminder case had a fixture that omitted the required Department. It now uses the shared Person fixture, which supplies an active Department. Rerun the HR/Admin gate above after synchronizing the fixture fix. The per-test log is `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.Ku6e0h/go-results.jsonl`.
 
+**Fedora run `run.2Vph2c`, 8 December 2026.** Seven of eight HR/Admin Playwright tests passed, including the A3 pagination case. The remaining case saved the passport correction and stopped because its version assertion matched two Records rows for the same Person. The assertions now use the passport's exact record ID to check versions 1 and 2. The full matrix export case still needs a passing rerun.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts --grep=renews.a.document.number' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
 ### Central maintenance and spare parts verification
 
 Run the focused gate from the repository root. Use the maintained Fedora test checkout for release verification. The Windows runner is available through Git Bash for local verification.
