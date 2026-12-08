@@ -9,7 +9,7 @@ SERVER_DIR="$REPO_ROOT/ams-server"
 SERVER_ENV="$SERVER_DIR/.env"
 RUN_DIR="$REPO_ROOT/.vps-test-run"
 API_BINARY="$RUN_DIR/ams-server-e2e"
-FRONTEND_DIST_DIR=""
+FRONTEND_WORKSPACE=""
 RUN_INITIALIZED=0
 STORAGE_CLEANUP_BINARY=""
 HASH_HELPER_PATH=""
@@ -379,8 +379,11 @@ cleanup() {
     echo "Keeping isolated database for inspection: $DATABASE_NAME"
     database_status=kept
   fi
-  if [[ -n "$FRONTEND_DIST_DIR" && "$FRONTEND_DIST_DIR" == "$RUN_DIR"/frontend-dist.* ]]; then
-    rm -rf "$FRONTEND_DIST_DIR"
+  if [[ -n "$FRONTEND_WORKSPACE" && "$FRONTEND_WORKSPACE" == "$RUN_DIR"/frontend-workspace.* ]]; then
+    if ! rm -rf "$FRONTEND_WORKSPACE"; then
+      echo "Failed to clean the isolated frontend workspace: $FRONTEND_WORKSPACE" >&2
+      exit_status=1
+    fi
   fi
   if [[ -n "$HASH_HELPER_PATH" ]]; then
     rm -f "$HASH_HELPER_PATH"
@@ -449,8 +452,20 @@ RUN_DIR="$(mktemp -d "$RUN_DIR/run.XXXXXX")"
 RUN_INITIALIZED=1
 
 if [[ "$RUN_PLAYWRIGHT" == "1" && -n "$E2E_SPECS" ]]; then
+  FRONTEND_WORKSPACE="$(mktemp -d "$RUN_DIR/frontend-workspace.XXXXXX")"
+  STAGED_FRONTEND_DIR="$FRONTEND_WORKSPACE/ams-frontend-cloudscape"
+  mkdir -p "$STAGED_FRONTEND_DIR"
+  cp -R "$FRONTEND_DIR/src" "$FRONTEND_DIR/public" "$FRONTEND_DIR/index.html" \
+    "$FRONTEND_DIR/package.json" "$FRONTEND_DIR/package-lock.json" \
+    "$FRONTEND_DIR"/tsconfig*.json "$FRONTEND_DIR/vite.config.ts" "$FRONTEND_DIR/playwright.config.ts" \
+    "$STAGED_FRONTEND_DIR/"
+  for config in .npmrc .env .env.local .env.production .env.production.local; do
+    if [[ -f "$FRONTEND_DIR/$config" ]]; then
+      cp "$FRONTEND_DIR/$config" "$STAGED_FRONTEND_DIR/"
+    fi
+  done
   echo "Installing locked frontend dependencies for Playwright"
-  (cd "$FRONTEND_DIR" && npm ci --include=dev --no-audit --no-fund) 2>&1 | tee "$RUN_DIR/frontend-install.log"
+  (cd "$STAGED_FRONTEND_DIR" && npm ci --include=dev --no-audit --no-fund) 2>&1 | tee "$RUN_DIR/frontend-install.log"
 fi
 
 API_BINARY="$RUN_DIR/ams-server-e2e"
@@ -541,19 +556,20 @@ if [[ "$RUN_NEWMAN" == "1" ]]; then
 fi
 
 if [[ "$RUN_PLAYWRIGHT" == "1" && -n "$E2E_SPECS" ]]; then
-  FRONTEND_DIST_DIR="$(mktemp -d "$RUN_DIR/frontend-dist.XXXXXX")"
+  mkdir -p "$FRONTEND_WORKSPACE/tests/regression"
+  cp -R "$SCRIPT_DIR/e2e" "$SCRIPT_DIR/fixtures" "$SCRIPT_DIR/support" "$FRONTEND_WORKSPACE/tests/regression/"
   echo "Building frontend for isolated API"
   (
-    cd "$FRONTEND_DIR"
+    cd "$STAGED_FRONTEND_DIR"
     npx tsc -p tsconfig.app.json --noEmit --incremental false
     npx tsc vite.config.ts --noEmit --skipLibCheck --module ESNext --moduleResolution Bundler --allowSyntheticDefaultImports --strict --ignoreConfig
-    VITE_API_BASE_URL="$API_ORIGIN" npx vite build --outDir "$FRONTEND_DIST_DIR" --emptyOutDir
+    VITE_API_BASE_URL="$API_ORIGIN" npx vite build
   )
 
   echo "Starting isolated frontend on $FRONTEND_BASE_URL"
   (
-    cd "$FRONTEND_DIR"
-    exec env PORT="$FRONTEND_PORT" STATIC_ROOT="$FRONTEND_DIST_DIR" node ../tests/regression/support/static-server.cjs >"$RUN_DIR/frontend.out.log" 2>"$RUN_DIR/frontend.err.log"
+    exec env PORT="$FRONTEND_PORT" STATIC_ROOT="$STAGED_FRONTEND_DIR/dist" \
+      node "$SCRIPT_DIR/support/static-server.cjs" >"$RUN_DIR/frontend.out.log" 2>"$RUN_DIR/frontend.err.log"
   ) &
   FRONTEND_PID="$!"
   FRONTEND_STARTED=1
@@ -562,7 +578,7 @@ if [[ "$RUN_PLAYWRIGHT" == "1" && -n "$E2E_SPECS" ]]; then
   echo "Running Playwright E2E specs against isolated stack"
   PLAYWRIGHT_STATUS=failed
   (
-    cd "$FRONTEND_DIR"
+    cd "$STAGED_FRONTEND_DIR"
     PLAYWRIGHT_BASE_URL="$FRONTEND_BASE_URL" \
       PLAYWRIGHT_API_BASE_URL="$API_BASE_URL" \
       PLAYWRIGHT_ISSUANCE_FAULT_TOKEN="$AMS_ISSUANCE_TEST_FAULT_TOKEN" \
@@ -574,7 +590,7 @@ if [[ "$RUN_PLAYWRIGHT" == "1" && -n "$E2E_SPECS" ]]; then
       PLAYWRIGHT_HTML_OPEN=on-failure \
       PLAYWRIGHT_HTML_OUTPUT_DIR="$RUN_DIR/playwright-report" \
       PLAYWRIGHT_JSON_OUTPUT_NAME="$RUN_DIR/playwright-results.json" \
-      npx playwright test $E2E_SPECS --reporter=list,html,json
+      npx playwright test $E2E_SPECS --output "$RUN_DIR/playwright-artifacts" --reporter=list,html,json
   ) | tee "$RUN_DIR/playwright.log"
   PLAYWRIGHT_STATUS=passed
 else

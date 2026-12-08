@@ -18,15 +18,15 @@ Fixtures live in `tests/regression/fixtures/`; helpers live in `tests/regression
 
 The runner reads `DATABASE_URL`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD` from `ams-server/.env`. It derives maintenance/test URLs on that PostgreSQL server, preserving connection parameters and replacing database-name overrides, and creates a disposable `ams_e2e_<timestamp>` database. It does not need the normal application's data.
 
-1. Check tools and the database name. For Playwright runs, install the frontend dependencies from the current lockfile, including development dependencies. Then create the disposable database and apply all migrations.
+1. Check tools and the database name. For Playwright runs, copy the frontend into a temporary workspace owned by the test account and install dependencies there from the current lockfile. Then create the disposable database and apply all migrations.
 2. If enabled, run `go test -count=1 -json ./...` with `APP_ENV=test`, `AMS_RUN_INTEGRATION=1`, and the disposable `DATABASE_URL`; recreate the database afterwards.
 3. Seed an active `SUPER_ADMIN`, build/start the API, and verify its login.
 4. Run selected Newman collections. They share the database during this stage; each collection must create its own prerequisites.
 5. If Newman ran and Playwright is enabled, restart/recreate/reseed the API database before browser tests.
 6. Type-check/build the frontend for the isolated API, serve its temporary build, and run selected Playwright specs.
-7. On exit, stop the owned test processes, delete only journaled R2 objects under the unique run prefix, remove the temporary frontend build, and drop the database unless `KEEP_DB=1`. Cleanup failures return a nonzero exit; success is printed only afterwards.
+7. On exit, stop the owned test processes, delete only journaled R2 objects under the unique run prefix, remove the temporary frontend workspace, and drop the database unless `KEEP_DB=1`. Cleanup failures return a nonzero exit; success is printed only afterwards.
 
-Never run destructive regression against the normal application database. `DATABASE_NAME` must start with `ams_e2e_`; other names are rejected. The runner drops/recreates the selected test database, so use a fresh name for each run. Use a separate test checkout and one run at a time per checkout: fixture generation and frontend trace output are shared. Logs, journals, summaries, and HTML/JSON reports are retained under the printed `.vps-test-run/run.<suffix>/` directory.
+Never run destructive regression against the normal application database. `DATABASE_NAME` must start with `ams_e2e_`; other names are rejected. The runner drops/recreates the selected test database, so use a fresh name for each run. Use a separate test checkout and one run at a time per checkout because Newman fixture generation writes to the checkout. Logs, journals, summaries, screenshots, traces, and HTML/JSON reports are retained under the printed `.vps-test-run/run.<suffix>/` directory.
 
 The regression role must connect to the maintenance database (`postgres`), create/drop the disposable database, and execute migrations/test operations. Check these permissions before running; use a dedicated regression role where possible.
 
@@ -100,7 +100,9 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 **Fedora run `run.YmvOQl`, 8 December 2026.** All 223 Go tests and Newman passed. The frontend type-check failed before Playwright started with missing Excel and PDF packages. Cleanup deleted 24 journaled objects and dropped `ams_e2e_20261208104132`. The runner exited with status 2.
 
-The runner now refreshes frontend dependencies from `package-lock.json` before database setup for runs that include Playwright. After synchronizing this change to the Fedora test checkout, retain the recorded Go and Newman passes and rerun the HR/Admin browser spec:
+**Fedora browser rerun, 8 December 2026.** The dependency refresh stopped with `EACCES` while removing an existing package from the checkout's `node_modules` and exited with status 243. The run stopped before creating a database or starting the browser.
+
+The runner installs the locked dependencies into a fresh workspace inside the run directory and uses that workspace for the frontend build and Playwright. A read-only checkout dependency tree can remain in place. After synchronizing this runner fix to the Fedora test checkout, retain the recorded Go and Newman passes and rerun the HR/Admin browser spec:
 
 ```bash
 RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
@@ -108,7 +110,7 @@ E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-Local verification reproduced the type-check failure with the pre-feature dependency install. The runner's clean install restored both frontend type-checks and the Vite build. The Fedora browser gate is pending. Keep the runner's evidence path, layer results, and cleanup summary before deployment.
+Local verification reproduced the stale dependency and protected-directory failures in disposable workspaces. The staged install passed both frontend type-checks, the Vite build, and Playwright discovery. Cleanup removed the staged workspace and retained the browser artifacts in its separate output directory. The Fedora browser gate is pending. Keep the runner's evidence path, layer results, and cleanup summary before deployment.
 
 ### Central maintenance and spare parts verification
 
@@ -435,13 +437,11 @@ export PATH="$HOME/go/bin:$PATH"
 
 Add the PATH export to that account's shell profile if needed. Verify Go satisfies `ams-server/go.mod` (currently `go 1.25.4`) and Node satisfies packages installed from the frontend lockfile; distribution defaults may differ.
 
-From the test checkout, install frontend dependencies and browsers as the test account:
+From the repository root, install the browser binaries for the locked Playwright version as the test account:
 
 ```bash
-cd ams-frontend-cloudscape
-npm ci
-npx playwright install --with-deps
-cd ..
+playwright_package="$(node -p "'@playwright/test@' + require('./ams-frontend-cloudscape/package-lock.json').packages['node_modules/@playwright/test'].version")"
+npx --yes --package "$playwright_package" playwright install --with-deps
 ```
 
 If automatic OS dependency installation is unavailable on Fedora, resolve dependencies reported by Playwright on the host and rerun browser installation. The test account must be able to use its browser cache. Record the working tool versions.
@@ -474,7 +474,7 @@ R2_S3_SECRET_ACCESS_KEY=...
 R2_S3_BUCKET=...
 ```
 
-R2 settings must reference the storage approved for this run; use the user's existing configured bucket for this feature. The runner derives its database URL from this file; merely exporting another `DATABASE_URL` does not change the source URL it reads. PostgreSQL may be on another host, but the URL must identify the intended server for disposable testing. The test account needs a writable checkout, Go modules/cache, frontend dependencies, and `.vps-test-run/`.
+R2 settings must reference the storage approved for this run; use the user's existing configured bucket for this feature. The runner derives its database URL from this file; merely exporting another `DATABASE_URL` does not change the source URL it reads. PostgreSQL may be on another host, but the URL must identify the intended server for disposable testing. The test account needs a writable checkout and run directory, Go and npm caches, and access to the Playwright browser cache.
 
 ### PostgreSQL peer authentication and Unix sockets
 
@@ -698,7 +698,7 @@ The exit trap stops owned services, cleans journaled test objects, removes tempo
 | `.vps-test-run/run.<suffix>/storage-objects.txt`, `storage-cleanup.log` | Run-owned object intents and deletion outcomes |
 | `.vps-test-run/run.<suffix>/cleanup.env` | Private cleanup retry settings; includes database credentials |
 | `.vps-test-run/run.<suffix>/playwright-report/` | Browser HTML report |
-| `ams-frontend-cloudscape/test-results/` | Failure screenshots/traces and artifacts |
+| `.vps-test-run/run.<suffix>/playwright-artifacts/` | Failure screenshots/traces and test artifacts |
 
 View a saved report on the test host:
 
