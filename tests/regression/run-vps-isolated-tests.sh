@@ -447,6 +447,12 @@ export no_proxy="127.0.0.1,localhost,::1${no_proxy:+,$no_proxy}"
 mkdir -p "$RUN_DIR"
 RUN_DIR="$(mktemp -d "$RUN_DIR/run.XXXXXX")"
 RUN_INITIALIZED=1
+
+if [[ "$RUN_PLAYWRIGHT" == "1" && -n "$E2E_SPECS" ]]; then
+  echo "Installing locked frontend dependencies for Playwright"
+  (cd "$FRONTEND_DIR" && npm ci --include=dev --no-audit --no-fund) 2>&1 | tee "$RUN_DIR/frontend-install.log"
+fi
+
 API_BINARY="$RUN_DIR/ams-server-e2e"
 STORAGE_CLEANUP_BINARY="$RUN_DIR/test-storage-cleanup"
 export APP_ENV=test

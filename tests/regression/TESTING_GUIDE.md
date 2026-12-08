@@ -18,7 +18,7 @@ Fixtures live in `tests/regression/fixtures/`; helpers live in `tests/regression
 
 The runner reads `DATABASE_URL`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD` from `ams-server/.env`. It derives maintenance/test URLs on that PostgreSQL server, preserving connection parameters and replacing database-name overrides, and creates a disposable `ams_e2e_<timestamp>` database. It does not need the normal application's data.
 
-1. Check tools/database name, create the disposable database, and apply all migrations.
+1. Check tools and the database name. For Playwright runs, install the frontend dependencies from the current lockfile, including development dependencies. Then create the disposable database and apply all migrations.
 2. If enabled, run `go test -count=1 -json ./...` with `APP_ENV=test`, `AMS_RUN_INTEGRATION=1`, and the disposable `DATABASE_URL`; recreate the database afterwards.
 3. Seed an active `SUPER_ADMIN`, build/start the API, and verify its login.
 4. Run selected Newman collections. They share the database during this stage; each collection must create its own prerequisites.
@@ -98,7 +98,17 @@ NEWMAN_COLLECTIONS='' E2E_SPECS='' E2E_PROFILE=default \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-The focused Go tests passed against disposable PostgreSQL during implementation. The updated Newman and real-browser gates are pending. Keep the runner's evidence path, layer results, and cleanup summary before deployment.
+**Fedora run `run.YmvOQl`, 8 December 2026.** All 223 Go tests and Newman passed. The frontend type-check failed before Playwright started with missing Excel and PDF packages. Cleanup deleted 24 journaled objects and dropped `ams_e2e_20261208104132`. The runner exited with status 2.
+
+The runner now refreshes frontend dependencies from `package-lock.json` before database setup for runs that include Playwright. After synchronizing this change to the Fedora test checkout, retain the recorded Go and Newman passes and rerun the HR/Admin browser spec:
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Local verification reproduced the type-check failure with the pre-feature dependency install. The runner's clean install restored both frontend type-checks and the Vite build. The Fedora browser gate is pending. Keep the runner's evidence path, layer results, and cleanup summary before deployment.
 
 ### Central maintenance and spare parts verification
 
@@ -681,6 +691,7 @@ The exit trap stops owned services, cleans journaled test objects, removes tempo
 | --- | --- |
 | `.vps-test-run/run.<suffix>/api.out.log`, `api.err.log` | API output/errors |
 | `.vps-test-run/run.<suffix>/frontend.out.log`, `frontend.err.log` | Frontend output/errors |
+| `.vps-test-run/run.<suffix>/frontend-install.log` | Frontend dependency installation |
 | `.vps-test-run/run.<suffix>/*-ready.curl.log` | Last readiness error |
 | `.vps-test-run/run.<suffix>/summary.txt`, `go-summary.txt`, `go-results.jsonl` | Layer/cleanup outcomes and actual Go counts/skips |
 | `.vps-test-run/run.<suffix>/*.postman_collection.json.log` | Newman request/assertion summaries |
