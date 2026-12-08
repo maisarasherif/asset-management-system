@@ -114,10 +114,7 @@ func TestHRTrainingMatrixEditAndReminders(t *testing.T) {
 	h := setupIntegrationTest(t)
 	const base = "/v1/hr-admin"
 	ctx := context.Background()
-	person := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, base+"/persons", map[string]any{
-		"full_name": "Matrix Role Example", "person_code": "MATRIX-EDIT-001", "role_title": "Safety Engineer",
-	}, http.StatusCreated))
-	personID := stringField(t, person, "person_id")
+	personID := createHRAdminPerson(t, h, "MATRIX-EDIT-001", "Matrix Role Example")
 	recordType := createComplianceRecordType(t, h, map[string]any{
 		"subject_type": "PERSON", "type_name": "Matrix Renewal", "renewal_behavior": "RENEWABLE",
 		"reminder_policy_days": []int{30}, "active": true,
@@ -201,7 +198,7 @@ func TestHRTrainingMatrixEditAndReminders(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("expected one matrix result, got %#v", rows)
 	}
-	assertField(t, rows[0], "role_title", "Safety Engineer")
+	assertField(t, rows[0], "role_title", "Coordinator")
 	assertField(t, rows[0], "expiry_date", utils.DubaiDocumentDate(newExpiry))
 	assertField(t, rows[0], "document_number", "000456")
 }

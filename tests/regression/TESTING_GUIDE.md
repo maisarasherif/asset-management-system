@@ -137,6 +137,8 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 The existing runner already selects these maintained suites and stages their current fixtures. Run the broader default regression command in the preceding section before deployment. Local verification covers the Go test build, frontend build, Playwright test discovery, and direct generation and inspection of synthetic PDF and Excel files. The live Rev. 1 gate is pending.
 
+**Fedora run `run.Ku6e0h`, 8 December 2026.** Go reported 223 passes and one failure. The runner stopped before Newman and Playwright, deleted 23 journaled objects, dropped `ams_e2e_20261208153530`, and exited with status 1. The supplied summary omits the per-test error. The new Go reminder case had a fixture that omitted the required Department. It now uses the shared Person fixture, which supplies an active Department. Rerun the HR/Admin gate above after synchronizing the fixture fix. The per-test log is `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.Ku6e0h/go-results.jsonl`.
+
 ### Central maintenance and spare parts verification
 
 Run the focused gate from the repository root. Use the maintained Fedora test checkout for release verification. The Windows runner is available through Git Bash for local verification.
