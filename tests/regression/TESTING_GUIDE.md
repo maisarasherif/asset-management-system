@@ -102,15 +102,19 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 **Fedora browser rerun, 8 December 2026.** The dependency refresh stopped with `EACCES` while removing an existing package from the checkout's `node_modules` and exited with status 243. The run stopped before creating a database or starting the browser.
 
-The runner installs the locked dependencies into a fresh workspace inside the run directory and uses that workspace for the frontend build and Playwright. A read-only checkout dependency tree can remain in place. After synchronizing this runner fix to the Fedora test checkout, retain the recorded Go and Newman passes and rerun the HR/Admin browser spec:
+The runner installs the locked dependencies into a fresh workspace inside the run directory and uses that workspace for the frontend build and Playwright. Local checks passed the type-checks, Vite build, and Playwright discovery and verified that cleanup preserves the browser artifacts.
+
+**Fedora run `run.gkiBxn`.** The staged build and startup passed. Six of seven HR/Admin browser tests passed. The matrix test created the Emirates ID record and then stopped at a subject-name assertion that matched four rows. The assertion now identifies the created row using both the Record Type and the subject. The supplied log ends while the failure report is being served. Close it with Ctrl+C in the run terminal and check the cleanup summary before starting the next run.
+
+After synchronizing the selector fix, rerun the matrix case from the Fedora test checkout:
 
 ```bash
 RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
-E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts --grep=renews.a.document.number' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-Local verification reproduced the stale dependency and protected-directory failures in disposable workspaces. The staged install passed both frontend type-checks, the Vite build, and Playwright discovery. Cleanup removed the staged workspace and retained the browser artifacts in its separate output directory. The Fedora browser gate is pending. Keep the runner's evidence path, layer results, and cleanup summary before deployment.
+Retain the six passing browser results and the earlier Go and Newman passes. The focused matrix rerun is pending. Keep the runner's evidence path and cleanup summary before deployment.
 
 ### Central maintenance and spare parts verification
 

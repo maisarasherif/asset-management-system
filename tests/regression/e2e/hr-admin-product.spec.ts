@@ -376,8 +376,10 @@ async function createRecordThroughUi(
   await dialog.getByLabel("Notes").fill(`Created for ${subjectName}`);
   await dialog.getByRole("button", { name: "Create record" }).click();
   await expect(page.getByText("Compliance record created")).toBeVisible();
-  await expect(page.getByText(recordTypeName)).toBeVisible();
-  await expect(page.getByText(subjectName)).toBeVisible();
+  const createdRow = page.getByRole("row")
+    .filter({ has: page.getByText(recordTypeName, { exact: true }) })
+    .filter({ hasText: subjectName });
+  await expect(createdRow).toBeVisible();
 }
 
 test.describe("HR/Admin product E2E", () => {
