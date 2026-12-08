@@ -35,8 +35,8 @@ import { humanizeEnum } from "../../utils/format";
 import { formatDocumentDate } from "./hrAdminDates";
 import { PermanentDeleteModal, type PermanentDeleteTarget } from "./PermanentDeleteModal";
 import { RecordEditorModal } from "./RecordEditorModal";
-import { DocumentNumberModal } from "./DocumentNumberModal";
-import { expiryLabels, pgTextValue, renewalDraft, type RecordEditor } from "./hrAdminRegistry";
+import { EditComplianceRecordModal } from "./EditComplianceRecordModal";
+import { expiryLabels, pgTextValue, type RecordEditor } from "./hrAdminRegistry";
 
 type ArchiveTarget =
   | {
@@ -133,7 +133,7 @@ export function HRAdminRecordsPage() {
   const controls = useListControls("", ["subject_type", "status", "expiry_status", "record_type_id"]);
   const [compactTable, setCompactTable] = useState(() => isCompactViewport());
   const [editor, setEditor] = useState<RecordEditor>(null);
-  const [numberRecord, setNumberRecord] = useState<ComplianceRecord | null>(null);
+  const [editRecord, setEditRecord] = useState<ComplianceRecord | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget>(null);
   const [deleteTarget, setDeleteTarget] = useState<PermanentDeleteTarget | null>(null);
   const [modalError, setModalError] = useState("");
@@ -186,10 +186,6 @@ export function HRAdminRecordsPage() {
   const filteredRecords = recordsQuery.data?.data ?? [];
 
   const columns = useMemo<TableProps.ColumnDefinition<ComplianceRecord>[]>(() => {
-    const renewRecord = (item: ComplianceRecord) => {
-      setModalError("");
-      setEditor(renewalDraft(item));
-    };
     const archiveRecordRow = (item: ComplianceRecord) => {
       setModalError("");
       setArchiveTarget({
@@ -202,9 +198,8 @@ export function HRAdminRecordsPage() {
       const documentFile = pgTextValue(item.document_file);
       const items = [
         ...(documentFile ? [{ id: "document", text: "Open document" }] : []),
-        ...(canWrite && item.status === "ACTIVE" ? [{ id: "renew", text: "Add version" }] : []),
         ...(canWrite && item.status === "ACTIVE" && item.version_id
-          ? [{ id: "document-number", text: "Edit document number" }] : []),
+          ? [{ id: "edit", text: "Edit/Renew" }] : []),
         ...(canArchive && item.status === "ACTIVE" ? [{ id: "archive", text: "Archive" }] : []),
         ...(canArchive && item.status === "ARCHIVED" ? [{ id: "permanent-delete", text: "Permanently delete" }] : []),
       ];
@@ -223,12 +218,8 @@ export function HRAdminRecordsPage() {
               downloadMutation.mutate(item.record_id);
               return;
             }
-            if (detail.id === "renew") {
-              renewRecord(item);
-              return;
-            }
-            if (detail.id === "document-number") {
-              setNumberRecord(item);
+            if (detail.id === "edit") {
+              setEditRecord(item);
               return;
             }
             if (detail.id === "permanent-delete") {
@@ -455,7 +446,7 @@ export function HRAdminRecordsPage() {
         </Container>
       </SpaceBetween>
 
-      {numberRecord && <DocumentNumberModal record={numberRecord} onDismiss={() => setNumberRecord(null)} />}
+      {editRecord && <EditComplianceRecordModal record={editRecord} onDismiss={() => setEditRecord(null)} />}
       {editor && <RecordEditorModal
         editor={editor}
         onSaved={() => setEditor(null)}

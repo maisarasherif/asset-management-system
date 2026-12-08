@@ -1,30 +1,24 @@
 import {
-  Alert, Box, Button, Container, ContentLayout, ExpandableSection, FormField, Header, SpaceBetween,
+  Alert, Box, Button, Container, ContentLayout, Header, SpaceBetween,
 } from "@cloudscape-design/components";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Select } from "../../../components/shared/OptimizedSelect";
 import { PageEmpty, PageError, PageLoading } from "../../../components/shared/PageStates";
 import { RouterLink } from "../../../components/shared/RouterLink";
 import { getHRTrainingMatrixOptions, previewHRTrainingMatrix } from "../../../lib/api/ams";
 import { useAuth } from "../../../providers/auth-context";
 import type { HRTrainingMatrixOptions, HRTrainingMatrixSelection } from "../../../types/ams";
 import { matrixTitle, matrixLogoUrl } from "./matrixBranding";
-import { buildTrainingMatrix, identityFields, type TrainingMatrixColumn } from "./trainingMatrixData";
+import { buildTrainingMatrix } from "./trainingMatrixData";
 import { TrainingMatrixPicker } from "./TrainingMatrixPicker";
 import { TrainingMatrixPreview } from "./TrainingMatrixPreview";
 
 type DownloadFormat = "PDF" | "Excel";
 
-function columnLabel(typeName: string) {
-  return identityFields.some(({ label }) => label === typeName) ? `${typeName} (expiry)` : typeName;
-}
-
 function MatrixBuilder({ options }: { options: HRTrainingMatrixOptions }) {
   const { session } = useAuth();
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
-  const [sourceOverrides, setSourceOverrides] = useState<Record<string, string>>({});
   const [downloading, setDownloading] = useState<DownloadFormat | null>(null);
   const [downloadMessage, setDownloadMessage] = useState("");
   const [downloadError, setDownloadError] = useState<DownloadFormat | null>(null);
@@ -34,34 +28,15 @@ function MatrixBuilder({ options }: { options: HRTrainingMatrixOptions }) {
     label: full_name,
     description: [person_code, department].filter(Boolean).join(" · "),
   }));
-  const expiryOptions = options.record_types.map(({ record_type_id, type_name }) => ({
+  const recordOptions = options.record_types.map(({ record_type_id, type_name }) => ({
     id: record_type_id,
-    label: columnLabel(type_name),
-  }));
-  const sourceOptions = options.record_types.map(({ record_type_id, type_name }) => ({
-    value: record_type_id,
     label: type_name,
   }));
-  const ids = identityFields.filter(({ key }) => selectedColumns.includes(key)).map((field) => {
-    const defaultSource = sourceOptions.find(({ label }) => label === field.defaultType)
-      ?? sourceOptions.find(({ label }) => label.trim().toLowerCase() === field.defaultType.toLowerCase());
-    return {
-      ...field,
-      source: sourceOverrides[field.key] === undefined
-        ? defaultSource
-        : sourceOptions.find(({ value }) => value === sourceOverrides[field.key]),
-    };
-  });
-  const expiryColumns = expiryOptions.filter(({ id }) => selectedColumns.includes(id));
+  const columns = recordOptions.filter(({ id }) => selectedColumns.includes(id));
   const selection: HRTrainingMatrixSelection = {
     person_ids: people.filter(({ id }) => selectedPeople.includes(id)).map(({ id }) => id),
-    expiry_type_ids: expiryColumns.map(({ id }) => id),
-    number_type_ids: Array.from(new Set(ids.flatMap(({ source }) => source ? [source.value] : []))),
+    record_type_ids: columns.map(({ id }) => id),
   };
-  const columns: TrainingMatrixColumn[] = [
-    ...ids.map(({ label, source }) => ({ label, kind: "number" as const, recordTypeId: source?.value ?? "" })),
-    ...expiryColumns.map(({ id, label }) => ({ label, kind: "expiry" as const, recordTypeId: id })),
-  ];
   const preview = useQuery({
     queryKey: ["hr-admin", "training-matrix", session?.userId, "preview", selection],
     queryFn: ({ signal }) => previewHRTrainingMatrix(selection, signal),
@@ -117,31 +92,12 @@ function MatrixBuilder({ options }: { options: HRTrainingMatrixOptions }) {
           </Container>
           <Container header={<Header variant="h2" counter={`(${columns.length})`}>Records to include</Header>}>
             <TrainingMatrixPicker label="Columns to include" filterLabel="Search columns"
-              options={[...identityFields.map(({ key, label }) => ({ id: key, label })), ...expiryOptions]}
+              options={recordOptions}
               selected={selectedColumns} onChange={setSelectedColumns} />
           </Container>
         </SpaceBetween>
         <Container
           header={<Header variant="h2" counter={`(${matrix.rows.length})`} actions={actions}>Matrix preview</Header>}
-          footer={ids.length > 0 && (
-            <ExpandableSection headerText="ID number sources" variant="footer">
-              <div className="training-matrix-id-sources">
-                {ids.map(({ key, label, source }) => (
-                  <FormField key={key} label={`${label} source`}>
-                    <Select
-                      ariaLabel={`${label} source`}
-                      selectedOption={source ?? null}
-                      options={sourceOptions}
-                      placeholder="Choose a record type"
-                      onChange={({ detail }) =>
-                        setSourceOverrides((current) => ({ ...current, [key]: detail.selectedOption.value ?? "" }))
-                      }
-                    />
-                  </FormField>
-                ))}
-              </div>
-            </ExpandableSection>
-          )}
         >
           <SpaceBetween size="m">
             {downloadError && <Alert type="error">The {downloadError} file could not be generated. Try downloading again.</Alert>}

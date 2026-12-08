@@ -93,7 +93,7 @@ A document-backed or authority-backed requirement that belongs to a Person, Vehi
 _Avoid_: Certificate, qualification, license
 
 **Compliance Record Version**:
-One issued cycle of a Compliance Record, including its issue date, expiry date, and Compliance Document. Expiry reminders attach to current Compliance Record Versions; renewed versions supersede previous versions.
+One issued cycle of a Compliance Record, including its issue date, expiry date, and Compliance Document. A renewed version supersedes the previous version, and Expiry Scans read the current version's expiry date.
 _Avoid_: Revision, replacement file, renewal row
 
 **Compliance Document**:
@@ -110,7 +110,7 @@ The identifier printed on a Person's Emirates ID and captured on their Residency
 The identifier printed on a Person's passport and captured on their Passport Number Compliance Record.
 
 **Training and Compliance Matrix**:
-A client-facing report with one row per selected Person. For each attachment, HR selects which ID number columns to include and which Compliance Record Types to show as expiry columns. The matrix uses the relevant current issued cycles, including expired ones.
+A client-facing report with one row per selected Person, showing their role title. Each selected Compliance Record Type contributes the expiry and Document Number of the current issued cycle, including expired cycles.
 
 **Archive**:
 The normal way to remove HR/Admin Product records from active use while preserving compliance history. Archive requires a reason.
@@ -137,7 +137,7 @@ The suggested duration used to calculate an expiry date for a renewable Complian
 _Avoid_: Fixed expiry, validity rule
 
 **Reminder Policy**:
-The fixed day-offset reminder schedule used for renewable Compliance Record Types, defining when expiry reminders should be produced. Reminder Policy belongs to a Compliance Record Type, with the HR/Admin Product default used as fallback; each reminder fires once per current Compliance Record Version per Notification Channel.
+The day-offset reminder schedule for a renewable Compliance Record Type, with the HR/Admin Product default as fallback. A reminder delivery is counted once per Compliance Record, Dubai expiry calendar date, day offset, and Notification Channel.
 _Avoid_: Alert threshold, cron schedule, notification tier setting
 
 **Compliance Requirement**:

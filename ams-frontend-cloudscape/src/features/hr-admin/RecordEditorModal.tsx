@@ -16,7 +16,7 @@ import { AppDatePicker } from "../../components/shared/AppDatePicker";
 import type { SelectProps } from "@cloudscape-design/components/select";
 import { PagedSelect } from "../../components/shared/PagedSelect";
 import { Select } from "../../components/shared/OptimizedSelect";
-import { createComplianceRecord, getComplianceDocumentNumber, listComplianceRecordTypes, listHRAdminPersons, listHRAdminVehicles, listHRAdminCompanies, renewComplianceRecord, uploadComplianceRecordDocument } from "../../lib/api/ams";
+import { createComplianceRecord, getComplianceDocumentNumber, listComplianceRecordTypes, listHRAdminPersons, listHRAdminVehicles, listHRAdminCompanies, renewComplianceRecord, saveComplianceVersion, uploadComplianceRecordDocument } from "../../lib/api/ams";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type {
@@ -162,6 +162,16 @@ export function RecordEditorModal({
             : current
         );
       }
+      if (preparedDraft.mode === "edit") {
+        const { record_id, version_id, version_updated_at } = preparedDraft;
+        if (!record_id || !version_id || !version_updated_at) {
+          throw new Error("The current record could not be loaded. Reopen the editor and try again.");
+        }
+        return saveComplianceVersion(record_id, version_id, version_updated_at, {
+          ...toVersionInput(preparedDraft), document_file: documentFile, issuing_authority: preparedDraft.issuing_authority,
+          notes: preparedDraft.notes,
+        });
+      }
       return preparedDraft.mode === "renew" && preparedDraft.record_id
         ? renewComplianceRecord(preparedDraft.record_id, toVersionInput(preparedDraft))
         : createComplianceRecord(toRecordInput(preparedDraft));
@@ -170,8 +180,8 @@ export function RecordEditorModal({
       onSaved();
       setModalError("");
       success(
-        draft.mode === "renew" ? "Record version added" : "Compliance record created",
-        draft.mode === "renew" ? "The current version was updated." : "The record is ready for renewal tracking."
+        draft.mode === "edit" ? "Compliance record saved" : draft.mode === "renew" ? "Record version added" : "Compliance record created",
+        draft.mode === "create" ? "The record is ready for renewal tracking." : "The current record details were updated."
       );
       void queryClient.invalidateQueries({ queryKey: ["hr-admin"] });
     },
@@ -198,11 +208,13 @@ export function RecordEditorModal({
       setModalError("The document number can contain up to 100 characters.");
       return;
     }
-    if (recordType?.renewal_behavior === "RENEWABLE" && !draft.expiry_date) {
+    const issuedDetailsChanged = draft.mode !== "edit" || draft.issue_date !== editor?.issue_date ||
+      draft.expiry_date !== editor?.expiry_date || draft.document_file !== editor?.document_file || Boolean(draft.selected_file);
+    if (issuedDetailsChanged && recordType?.renewal_behavior === "RENEWABLE" && !draft.expiry_date) {
       setModalError("Enter the expiry date for this renewable record.");
       return;
     }
-    if (recordType?.requires_document && !draft.document_file.trim() && !draft.selected_file) {
+    if (issuedDetailsChanged && recordType?.requires_document && !draft.document_file.trim() && !draft.selected_file) {
       setModalError("Attach the document for this record type.");
       return;
     }
@@ -210,7 +222,7 @@ export function RecordEditorModal({
       setModalError(complianceDocumentTooLargeMessage());
       return;
     }
-    if (draft.issue_date && draft.expiry_date && new Date(draft.expiry_date) <= new Date(draft.issue_date)) {
+    if (issuedDetailsChanged && draft.issue_date && draft.expiry_date && new Date(draft.expiry_date) <= new Date(draft.issue_date)) {
       setModalError("Expiry date must be after issue date.");
       return;
     }
@@ -225,7 +237,7 @@ export function RecordEditorModal({
         return current;
       }
       const recordType = current.policy;
-      const nextExpiry = calculatedExpiryDate(issueDate, recordType);
+      const nextExpiry = current.mode === "edit" ? "" : calculatedExpiryDate(issueDate, recordType);
       return {
         ...current,
         issue_date: issueDate,
@@ -237,7 +249,7 @@ export function RecordEditorModal({
   return (
     <Modal
       visible={Boolean(editor)}
-      header={draft?.mode === "renew" ? `Add version for ${draft.record_label}` : "Create compliance record"}
+      header={draft?.mode === "edit" ? "Edit/Renew" : draft?.mode === "renew" ? `Add version for ${draft.record_label}` : "Create compliance record"}
       onDismiss={() => {
         if (!loading) onDismiss();
       }}
@@ -252,13 +264,19 @@ export function RecordEditorModal({
             variant="primary"
             onClick={() => draft && saveRecord(draft)}
           >
-            {draft?.mode === "renew" ? "Add version" : "Create record"}
+            {draft?.mode === "edit" ? "Save" : draft?.mode === "renew" ? "Add version" : "Create record"}
           </Button>
         </SpaceBetween>
       }
     >
       <SpaceBetween size="l">
         {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
+        {draft?.mode === "edit" && (
+          <SpaceBetween size="xs">
+            <Box><strong>Subject</strong> {draft.subject_name}</Box>
+            <Box><strong>Record type</strong> {draft.record_type_name}</Box>
+          </SpaceBetween>
+        )}
         {draft?.mode === "create" ? (
           <>
             <FormField label="Subject type" constraintText="Required">
@@ -315,7 +333,7 @@ export function RecordEditorModal({
           label="Issue date"
           errorText={issueDateError || undefined}
           description={
-            currentRecordType?.renewal_behavior === "RENEWABLE" &&
+            draft?.mode !== "edit" && currentRecordType?.renewal_behavior === "RENEWABLE" &&
             recordTypeIntValue(currentRecordType.default_validity_months)
               ? "Expiry auto-fills from the selected record type's default validity."
               : undefined
@@ -362,7 +380,14 @@ export function RecordEditorModal({
             }}
           />
           {draft?.document_file && !draft.selected_file ? (
-            <Box color="text-body-secondary">Current document will be retained unless a new file is selected.</Box>
+            <SpaceBetween size="xs">
+              <Box color="text-body-secondary">Current document attached.</Box>
+              {draft.mode === "edit" && !currentRecordType?.requires_document && (
+                <Button onClick={() => setDraft((current) => current && { ...current, document_file: "" })}>
+                  Remove document
+                </Button>
+              )}
+            </SpaceBetween>
           ) : null}
         </FormField>
         {renewalRecordId && numberQuery.isError && (

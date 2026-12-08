@@ -108,7 +108,7 @@ The runner installs the locked dependencies into a fresh workspace inside the ru
 
 **Fedora run `run.r9ptZ7`.** The focused test completed the preview and downloaded the PDF with Passport Number selected. Its file check failed because the PDF put the employee name on two lines and the test searched the raw drawing instructions for the full name. The PDF test helper now extracts text and joins wrapped lines within each cell. The supplied PDF passes the existing content checks with the updated helper. The test stopped before downloading Excel.
 
-After synchronizing the PDF test helper fix, rerun the matrix case from the Fedora test checkout:
+To repeat the focused matrix case, run this command from the Fedora test checkout:
 
 ```bash
 RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
@@ -116,7 +116,26 @@ E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts --grep=renews.a.docu
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-Retain the six passing browser results and the earlier Go and Newman passes. The focused matrix rerun is pending. Keep the runner's evidence path and cleanup summary before deployment.
+**Fedora run `run.Hk0qfY`, 8 December 2026.** The focused Playwright test passed in 16.0 seconds, including the document-number renewal and both PDF and Excel exports for the passport-only and no-ID selections. Go and Newman were disabled for this rerun. Storage cleanup passed, the runner dropped `ams_e2e_20261208113318`, and the exit status was 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.Hk0qfY`.
+
+**Fedora run `run.VFMzeZ`, 8 December 2026.** All 223 Go tests passed, with zero failures or skips. Newman and Playwright passed in the same run. Storage cleanup deleted 75 journaled objects, the runner dropped `ams_e2e_20261208114233`, and the exit status was 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.VFMzeZ`. That directory also contains `certificate-latency-summary.json` for successful, completed certificate requests.
+
+### HR Training and Compliance Matrix Rev. 1
+
+Run the HR/Admin gate from the repository root of the isolated Fedora test checkout after synchronizing the Rev. 1 changes.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go](../../ams-server/hr_training_matrix_integration_test.go) covers the grouped preview, stale saves, same-version number and notes edits, retained history for document replacements, and reminder delivery counts before and after expiry changes.
+- [Newman](./api/hr-admin-product.postman_collection.json) verifies the selected expiry and number, Role title, omitted record groups, and the single-save API.
+- [Playwright](./e2e/hr-admin-product.spec.ts) verifies the Records form and matrix workflow, leading zeros, grouped PDF and Excel headers, A4 and A3 sizing, shrink-to-fit, row pagination, and Excel print settings. Review the retained PDF and Excel downloads together with the runner's cleanup and exit status.
+
+The existing runner already selects these maintained suites and stages their current fixtures. Run the broader default regression command in the preceding section before deployment. Local verification covers the Go test build, frontend build, Playwright test discovery, and direct generation and inspection of synthetic PDF and Excel files. The live Rev. 1 gate is pending.
 
 ### Central maintenance and spare parts verification
 

@@ -3306,7 +3306,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"person_code\": \"PM-MATRIX-{{runSuffix}}\",\n  \"full_name\": \"Newman Matrix Person {{runSuffix}}\",\n  \"department\": \"HR & Administration\"\n}"
+              "raw": "{\n  \"person_code\": \"PM-MATRIX-{{runSuffix}}\",\n  \"full_name\": \"Newman Matrix Person {{runSuffix}}\",\n  \"department\": \"HR & Administration\",\n  \"role_title\": \"Safety Engineer\"\n}"
             }
           },
           "event": [
@@ -4156,6 +4156,296 @@
                   "pm.test(\"Read back the cleared current number\", function () {",
                   "  pm.response.to.have.status(200);",
                   "  pm.expect(pm.response.json().document_number).to.equal(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Load all current fields for Edit/Renew",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{matrix_record_id}}/current-version",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Load all current fields for Edit/Renew\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const current = pm.response.json();",
+                  "  pm.expect(current.version_id).to.equal(pm.collectionVariables.get('matrix_new_version_id'));",
+                  "  pm.expect(current.document_number).to.equal(null);",
+                  "  pm.collectionVariables.set('matrix_rev1_version_snapshot', JSON.stringify(current));",
+                  "  current.document_number = '00933779';",
+                  "  current.notes = 'Corrected for the matrix';",
+                  "  pm.collectionVariables.set('matrix_rev1_edit_payload', JSON.stringify(current));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Save a number and notes with the same version",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{matrix_record_id}}/current-version",
+            "body": {
+              "mode": "raw",
+              "raw": "{{matrix_rev1_edit_payload}}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Save a number and notes with the same version\", function () {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject a stale Edit/Renew form",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{matrix_record_id}}/current-version",
+            "body": {
+              "mode": "raw",
+              "raw": "{{matrix_rev1_edit_payload}}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reject a stale Edit/Renew form\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm edits and prepare an expiry change",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{matrix_record_id}}/current-version",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Confirm edits and prepare an expiry change\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const current = pm.response.json();",
+                  "  const previous = JSON.parse(pm.collectionVariables.get('matrix_rev1_version_snapshot'));",
+                  "  pm.expect(current.version_id).to.equal(previous.version_id);",
+                  "  pm.expect(current.expiry_date).to.equal(previous.expiry_date);",
+                  "  pm.expect(current.document_number).to.equal('00933779');",
+                  "  pm.expect(current.notes).to.equal('Corrected for the matrix');",
+                  "  current.expiry_date = '2034-12-31T00:00:00Z';",
+                  "  current.document_number = '00049877';",
+                  "  pm.collectionVariables.set('matrix_rev1_edit_payload', JSON.stringify(current));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Save a new expiry and number through Edit/Renew",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{matrix_record_id}}/current-version",
+            "body": {
+              "mode": "raw",
+              "raw": "{{matrix_rev1_edit_payload}}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Save a new expiry and number through Edit/Renew\", function () {",
+                  "  pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preview grouped record details with Role title",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/training-matrix/preview",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"person_ids\": [\n    \"{{matrix_person_id}}\"\n  ],\n  \"record_type_ids\": [\n    \"{{matrix_id_type_id}}\"\n  ]\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Preview grouped record details with Role title\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows = pm.response.json();",
+                  "  pm.expect(rows).to.have.lengthOf(1);",
+                  "  pm.expect(rows[0].role_title).to.equal('Safety Engineer');",
+                  "  pm.expect(rows[0].document_number).to.equal('00049877');",
+                  "  pm.expect(rows[0].expiry_date).to.equal('2034-12-31');",
+                  "  pm.expect(pm.response.text()).not.to.include('PMCONTRACT-PRIVATE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Omit unselected groups from the Rev. 1 preview",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/training-matrix/preview",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"person_ids\": [\n    \"{{matrix_person_id}}\"\n  ],\n  \"record_type_ids\": []\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Omit unselected groups from the Rev. 1 preview\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows = pm.response.json();",
+                  "  pm.expect(rows).to.have.lengthOf(1);",
+                  "  pm.expect(rows[0].role_title).to.equal('Safety Engineer');",
+                  "  pm.expect(rows[0].record_type_id).to.equal('');",
+                  "  pm.expect(rows[0].document_number).to.equal('');",
+                  "  pm.expect(rows[0].expiry_date).to.equal('');",
                   "});"
                 ]
               }

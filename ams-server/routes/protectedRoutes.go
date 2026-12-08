@@ -318,6 +318,8 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	hrWrite.POST("/compliance-record-documents", controller.UploadComplianceRecordDocument(pool))
 	hrWrite.POST("/compliance-records", controller.CreateComplianceRecord(pool, riverClient))
 	hrWrite.POST("/compliance-records/:record_id/versions", controller.RenewComplianceRecord(pool, riverClient))
+	hrWrite.GET("/compliance-records/:record_id/current-version", controller.GetComplianceVersionForEdit(pool))
+	hrWrite.PUT("/compliance-records/:record_id/current-version", controller.SaveComplianceVersion(pool, riverClient))
 	hrWrite.GET("/compliance-records/:record_id/document-number", controller.GetComplianceDocumentNumber(pool))
 	hrWrite.PUT("/compliance-records/:record_id/versions/:version_id/document-number", controller.CorrectComplianceDocumentNumber(pool))
 	hrWrite.GET("/training-matrix", controller.GetHRTrainingMatrixOptions(pool))

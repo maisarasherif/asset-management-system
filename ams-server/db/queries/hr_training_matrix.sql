@@ -11,7 +11,7 @@ WHERE subject_type = 'PERSON'
 ORDER BY lower(type_name), record_type_id;
 
 -- name: GetHRTrainingMatrixRows :many
-SELECT p.person_id, p.full_name,
+SELECT p.person_id, p.full_name, p.role_title,
        COALESCE(records.record_type_id::text, '')::text AS record_type_id,
        COALESCE(to_char(records.expiry_date AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD'), '')::text AS expiry_date,
        COALESCE(records.document_number, '')::text AS document_number

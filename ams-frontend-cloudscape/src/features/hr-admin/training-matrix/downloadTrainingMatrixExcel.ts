@@ -1,7 +1,7 @@
 import writeExcelFile, { type Row } from "write-excel-file/browser";
 import { insertElementMarkupAccordingToOrderOfSiblings } from "write-excel-file/utility";
 import { loadMatrixLogo, matrixFileName, matrixGenerationLabel, matrixSampleLabel, matrixTitle } from "./matrixBranding";
-import type { TrainingMatrix } from "./trainingMatrixData";
+import { matrixHeaderRows, type TrainingMatrix } from "./trainingMatrixData";
 
 export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, generatedAt: Date, sample = false) {
   const logo = await loadMatrixLogo();
@@ -11,7 +11,8 @@ export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, genera
       else reject(new Error("Could not export the PMS logo."));
     });
   });
-  const { columns, rows } = matrix;
+  const { headers, rows } = matrix;
+  const columns = headers.flatMap(({ label, subcolumns }) => subcolumns ?? [label]);
   const generation = matrixGenerationLabel(generatedAt);
   const shortMatrix = columns.length < 3;
   const title = { value: matrixTitle, fontWeight: "bold", fontSize: 16, alignVertical: "center" } as const;
@@ -24,19 +25,28 @@ export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, genera
   const sampleNotice: Row[] = sample
     ? [[{ value: matrixSampleLabel, columnSpan: columns.length, height: 18, textColor: "#516277" }]]
     : [];
+  const headerStyle = {
+    fontWeight: "bold",
+    backgroundColor: "#e9eff5",
+    wrap: true,
+    height: 24,
+    alignVertical: "center",
+  } as const;
+  const headerRows: Row[] = matrixHeaderRows(matrix).map((row, index) => [
+    ...(index > 0 ? headers.filter(({ subcolumns }) => !subcolumns).map(() => null) : []),
+    ...row.flatMap(({ label, colSpan, rowSpan }) => [
+      { ...headerStyle, value: label, columnSpan: colSpan, rowSpan },
+      ...Array<null>(colSpan - 1).fill(null),
+    ]),
+  ]);
+  const printHeaderStart = branding.length + sampleNotice.length + 1;
+  const printHeaderEnd = printHeaderStart + headerRows.length - 1;
   const data: Row[] = [
     ...branding,
     ...sampleNotice,
-    columns.map((value) => ({
-      value,
-      fontWeight: "bold",
-      backgroundColor: "#e9eff5",
-      wrap: true,
-      height: 24,
-      alignVertical: "center",
-    })),
+    ...headerRows,
     ...rows.map(({ cells }): Row => cells.map((value) => (
-      value instanceof Date ? { value, type: Date, format: "dd mmm yyyy" } : { value, type: String }
+      value instanceof Date ? { value, type: Date, format: "dd mmm yyyy" } : { value, type: String, wrap: true }
     ))),
     [],
     [{ value: generation, columnSpan: columns.length, height: 18, textColor: "#516277" }],
@@ -47,7 +57,7 @@ export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, genera
     columns: columns.map((column, index) => ({
       width: shortMatrix && index === 0 ? 55 : index < matrix.identityColumnCount ? 28 : Math.max(20, column.length + 3),
     })),
-    stickyRowsCount: branding.length + sampleNotice.length + 1,
+    stickyRowsCount: printHeaderEnd,
     stickyColumnsCount: matrix.identityColumnCount,
     orientation: "landscape",
     images: [{
@@ -65,13 +75,20 @@ export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, genera
     features: [{
       files: {
         transform: {
+          "xl/workbook.xml": {
+            transformElementContent: (tag, content) => tag === "definedNames"
+              ? `${content ?? ""}<definedName name="_xlnm.Print_Titles" localSheetId="0">'PMS Training &amp; Compliance'!$${printHeaderStart}:$${printHeaderEnd}</definedName>`
+              : content,
+          },
           "xl/worksheets/sheet{id}.xml": {
-            transform: (xml) => insertElementMarkupAccordingToOrderOfSiblings(
-              xml,
-              "xl/worksheets/sheet{id}.xml",
-              "worksheet",
-              `<headerFooter><oddFooter>&amp;L${generation}</oddFooter></headerFooter>`,
-            ),
+            transformElementAttributes: (tag, attrs) => tag === "pageSetup" ? { ...attrs, fitToWidth: "1", fitToHeight: "0" } : attrs,
+            transform: (xml) => {
+              const file = "xl/worksheets/sheet{id}.xml";
+              const fitted = insertElementMarkupAccordingToOrderOfSiblings(xml, file, "worksheet",
+                '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+              return insertElementMarkupAccordingToOrderOfSiblings(fitted, file, "worksheet",
+                `<headerFooter><oddFooter>&amp;L${generation}</oddFooter></headerFooter>`);
+            },
           },
         },
       },

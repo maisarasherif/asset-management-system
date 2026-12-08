@@ -25,6 +25,7 @@ import type {
   ClientAssetDetail,
   ComplianceRecord,
   ComplianceDocumentNumber,
+  ComplianceVersionForEdit,
   HRTrainingMatrixOptions,
   HRTrainingMatrixRow,
   HRTrainingMatrixSelection,
@@ -195,6 +196,17 @@ export function correctComplianceDocumentNumber(recordId: string, versionId: str
   return apiRequest<void>(`/v1/hr-admin/compliance-records/${recordId}/versions/${versionId}/document-number`, {
     method: "PUT",
     body: JSON.stringify({ document_number: documentNumber }),
+  }, { responseMode: "void" });
+}
+
+export function getComplianceVersionForEdit(recordId: string, signal: AbortSignal) {
+  return apiRequest<ComplianceVersionForEdit>(`/v1/hr-admin/compliance-records/${recordId}/current-version`, { signal });
+}
+
+export function saveComplianceVersion(recordId: string, versionId: string, updatedAt: string, payload: ComplianceRecordVersionInput) {
+  return apiRequest<void>(`/v1/hr-admin/compliance-records/${recordId}/current-version`, {
+    method: "PUT",
+    body: JSON.stringify({ ...payload, version_id: versionId, updated_at: updatedAt }),
   }, { responseMode: "void" });
 }
 

@@ -182,11 +182,12 @@ async function downloadMatrix(
   label: string,
   included: string[],
   excluded: string[],
+  formats: ("PDF" | "Excel")[] = ["PDF", "Excel"],
 ) {
   const generationDate = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Dubai", year: "numeric", month: "short", day: "2-digit",
   });
-  for (const format of ["PDF", "Excel"] as const) {
+  for (const format of formats) {
     const extension = format === "PDF" ? "pdf" : "xlsx";
     const expectedFilename = `PMS Training and Compliance Matrix.${extension}`;
     const before = generationDate.format(new Date());
@@ -208,6 +209,12 @@ async function downloadMatrix(
     for (const value of included) expect(content).toContain(value);
     for (const value of excluded) expect(content).not.toContain(value);
   }
+}
+
+function matrixLayout(path: string) {
+  return execFileSync("python3", [resolve(__dirname, "../support/inspect-training-matrix.py"), path, "--layout"], {
+    encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
+  });
 }
 
 function escapeRegExp(value: string) {
@@ -488,19 +495,17 @@ test.describe("HR/Admin product E2E", () => {
       );
 
       await openRowActions(page, personRecordType);
-      await page.getByText("Add version", { exact: true }).click();
-      const versionDialog = page.getByRole("dialog", { name: /Add version for/ });
+      await page.getByRole("menuitem", { name: "Edit/Renew" }).click();
+      const versionDialog = page.getByRole("dialog", { name: "Edit/Renew" });
       await expect(versionDialog).toBeVisible();
       await versionDialog
         .getByRole("textbox", { name: "Issue date" })
         .fill("01/01/2028");
-      await expect(
-        versionDialog.getByRole("textbox", { name: "Expiry date" }),
-      ).toHaveValue("01/01/2030");
+      await versionDialog.getByRole("textbox", { name: "Expiry date" }).fill("01/01/2030");
       await versionDialog.getByLabel("Issuing authority").fill("Dubai Authority Renewal");
       await versionDialog.getByLabel("Notes").fill("Renewed by browser regression");
-      await versionDialog.getByRole("button", { name: "Add version" }).click();
-      await expect(page.getByText("Record version added")).toBeVisible();
+      await versionDialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByText("Compliance record saved")).toBeVisible();
       await expect(page.getByText(/v2/)).toBeVisible();
 
       await createRecordThroughUi(
@@ -939,7 +944,7 @@ test.describe("HR/Admin product E2E", () => {
       await userPage.goto("/hr-admin/records");
       await expect(userPage.getByText(recordType.type_name)).toBeVisible();
       await openRowActions(userPage, recordType.type_name);
-      await expect(userPage.getByText("Add version", { exact: true })).toBeVisible();
+      await expect(userPage.getByRole("menuitem", { name: "Edit/Renew" })).toBeVisible();
       await expect(userPage.getByText("Archive", { exact: true })).toHaveCount(0);
       await userContext.close();
 
@@ -1007,23 +1012,24 @@ test.describe("HR/Admin product E2E", () => {
     const token = await loginApi(setupRequest);
     const suffix = `matrix-${Date.now()}`;
     const personName = `PW Matrix Person ${suffix}`;
+    const roleTitle = "QHSE Engineer";
     const expires = "2025-11-29T21:00:00Z";
     const emiratesNumber = "000-0000-1234567-0";
     const renewedPassport = "00033779";
-    const legacyNumber = "PWLEGACY3380";
+    const contractNumber = "PWCONTRACT-001";
     const user = await createHRAdminUser(setupRequest, token, suffix, "USER");
 
     try {
-      const [emirates, passport, contract, legacy] = await Promise.all([
+      const [emirates, passport, contract] = await Promise.all([
         createRecordType(setupRequest, token, "PERSON", "Residency / Emirates ID", "RENEWABLE"),
         createRecordType(setupRequest, token, "PERSON", "Passport Number", "RENEWABLE"),
         createRecordType(setupRequest, token, "PERSON", `PW Matrix Contract ${suffix}`, "RENEWABLE"),
-        createRecordType(setupRequest, token, "PERSON", `PW Legacy Passport ${suffix}`, "RENEWABLE"),
       ]);
       const person = await postJson<{ person_id: string }>(setupRequest, token, "/hr-admin/persons", {
         full_name: personName,
         person_code: `PW-${suffix}`,
         department: "HR & Administration",
+        role_title: roleTitle,
       });
       const recordBase = {
         subject_id: person.person_id, subject_type: "PERSON",
@@ -1032,14 +1038,9 @@ test.describe("HR/Admin product E2E", () => {
       const { record } = await postJson<{ record: { record_id: string; display_id: string } }>(
         setupRequest, token, "/hr-admin/compliance-records", { ...recordBase, record_type_id: passport.record_type_id },
       );
-      await Promise.all([
-        postJson(setupRequest, token, "/hr-admin/compliance-records", {
-          ...recordBase, record_type_id: contract.record_type_id, document_number: "PWCONTRACT-PRIVATE",
-        }),
-        postJson(setupRequest, token, "/hr-admin/compliance-records", {
-          ...recordBase, record_type_id: legacy.record_type_id, document_number: legacyNumber,
-        }),
-      ]);
+      await postJson(setupRequest, token, "/hr-admin/compliance-records", {
+        ...recordBase, record_type_id: contract.record_type_id, document_number: contractNumber,
+      });
 
       await loginStaff(page, user.email, user.password);
       await createRecordThroughUi(page, "PERSON", personName, emirates.type_name,
@@ -1048,25 +1049,25 @@ test.describe("HR/Admin product E2E", () => {
       await page.getByRole("searchbox", { name: "Search records" }).fill(record.display_id);
       const recordActions = page.getByRole("button", { name: `Actions for ${record.display_id}` });
       await recordActions.click();
-      await page.getByRole("menuitem", { name: "Edit document number" }).click();
-      const correction = page.getByRole("dialog", { name: "Edit document number" });
+      await page.getByRole("menuitem", { name: "Edit/Renew" }).click();
+      const correction = page.getByRole("dialog", { name: "Edit/Renew" });
       await correction.getByRole("textbox", { name: "Document number" }).fill("00022468");
-      await correction.getByRole("button", { name: "Save document number" }).click();
+      await correction.getByLabel("Notes").fill("Number corrected");
+      await correction.getByRole("button", { name: "Save", exact: true }).click();
       await expect(correction).toBeHidden();
-      await expect(page.getByText("Document number saved", { exact: true })).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: personName })).toContainText("v1");
 
       await recordActions.click();
-      await page.getByRole("menuitem", { name: "Add version" }).click();
-      const renewal = page.getByRole("dialog", { name: /Add version for/ });
-      await expect(renewal.getByText("00022468", { exact: true })).toBeVisible();
-      const newNumber = renewal.getByRole("textbox", { name: "New document number" });
-      await expect(newNumber).toHaveValue("");
-      await renewal.getByRole("button", { name: "Add version" }).click();
-      await expect(renewal.getByText("Enter the number on the new document or confirm it has no document number.")).toBeVisible();
-      await newNumber.fill(renewedPassport);
-      await renewal.getByRole("button", { name: "Add version" }).click();
+      await page.getByRole("menuitem", { name: "Edit/Renew" }).click();
+      const renewal = page.getByRole("dialog", { name: "Edit/Renew" });
+      const number = renewal.getByRole("textbox", { name: "Document number" });
+      await expect(number).toHaveValue("00022468");
+      await expect(renewal.getByLabel("Notes")).toHaveValue("Number corrected");
+      await renewal.getByRole("textbox", { name: "Expiry date" }).fill("31/12/2029");
+      await number.fill(renewedPassport);
+      await renewal.getByRole("button", { name: "Save", exact: true }).click();
       await expect(renewal).toBeHidden();
-      await expect(page.getByText("Record version added", { exact: true })).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: personName })).toContainText("v2");
 
       await page.goto("/hr-admin/persons");
       await page.getByRole("link", { name: "Training matrix", exact: true }).click();
@@ -1076,8 +1077,8 @@ test.describe("HR/Admin product E2E", () => {
       const searchColumns = page.getByRole("searchbox", { name: "Search columns" });
       await searchColumns.fill(contract.type_name);
       await page.getByRole("checkbox", { name: contract.type_name, exact: true }).check();
-      await searchColumns.fill("Emirates ID Number");
-      const emiratesColumn = page.getByRole("checkbox", { name: "Emirates ID Number", exact: true });
+      await searchColumns.fill(emirates.type_name);
+      const emiratesColumn = page.getByRole("checkbox", { name: emirates.type_name, exact: true });
       await expect(emiratesColumn).not.toBeChecked();
       await emiratesColumn.check();
       await searchColumns.fill("Passport Number");
@@ -1085,26 +1086,36 @@ test.describe("HR/Admin product E2E", () => {
       await expect(passportColumn).not.toBeChecked();
       await passportColumn.check();
       const row = page.getByRole("row", { name: new RegExp(escapeRegExp(personName)) });
+      await expect(row.getByRole("cell", { name: roleTitle, exact: true })).toBeVisible();
       await expect(row.getByRole("cell", { name: emiratesNumber, exact: true })).toBeVisible();
       await expect(row.getByRole("cell", { name: renewedPassport, exact: true })).toBeVisible();
       await expect(row.getByRole("cell", { name: "30 Nov 2025", exact: true })).toBeVisible();
+      await expect(row.getByRole("cell", { name: "31 Dec 2029", exact: true })).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: "Expiry", exact: true })).toHaveCount(3);
+      await expect(page.getByRole("columnheader", { name: "Number", exact: true })).toHaveCount(3);
 
-      await page.getByRole("button", { name: "ID number sources" }).click();
-      await chooseSelectOption(page, "Passport Number source", new RegExp(escapeRegExp(legacy.type_name)));
-      await expect(row.getByRole("cell", { name: legacyNumber, exact: true })).toBeVisible();
-      await searchColumns.fill("Emirates ID Number");
+      await searchColumns.fill(emirates.type_name);
       await emiratesColumn.uncheck();
-      await expect(page.getByRole("columnheader", { name: "Emirates ID Number" })).toHaveCount(0);
+      await expect(page.getByRole("columnheader", { name: emirates.type_name, exact: true })).toHaveCount(0);
       await downloadMatrix(page, testInfo, "training-matrix-passport-only",
-        [personName, contract.type_name, "Passport Number", legacyNumber],
-        [emiratesNumber, "Emirates ID Number", renewedPassport, "PWCONTRACT-PRIVATE"]);
+        [personName, roleTitle, contract.type_name, "Passport Number", "Expiry", renewedPassport, contractNumber],
+        [emiratesNumber, emirates.type_name, "00022468"]);
+      const narrowPages = JSON.parse(matrixLayout(testInfo.outputPath("training-matrix-passport-only.pdf")));
+      expect(narrowPages).toHaveLength(1);
+      expect(narrowPages[0].width).toBeCloseTo(841.89, 1);
+      expect(narrowPages[0].height).toBeCloseTo(595.28, 1);
+      const workbook = JSON.parse(matrixLayout(testInfo.outputPath("training-matrix-passport-only.xlsx")));
+      expect(workbook.paper).toMatchObject({ fitToWidth: "1", fitToHeight: "0", orientation: "landscape" });
+      expect(workbook.fit_to_page).toBe("1");
+      expect(workbook.merges).toEqual(expect.arrayContaining(["A2:A3", "B2:B3", "C2:D2", "E2:F2"]));
+      expect(workbook.print_titles).toContain("!$2:$3");
 
       await searchColumns.fill("Passport Number");
       await passportColumn.uncheck();
       await expect(page.getByRole("columnheader", { name: "Passport Number", exact: true })).toHaveCount(0);
       await downloadMatrix(page, testInfo, "training-matrix-without-id-numbers",
-        [personName, contract.type_name],
-        ["Passport Number", "Emirates ID Number", renewedPassport, legacyNumber, emiratesNumber, "PWCONTRACT-PRIVATE"]);
+        [personName, roleTitle, contract.type_name, contractNumber],
+        ["Passport Number", emirates.type_name, renewedPassport, emiratesNumber]);
     } finally {
       try {
         await deleteIfPresent(setupRequest, token, `/user/${user.user_id}`);
@@ -1112,5 +1123,55 @@ test.describe("HR/Admin product E2E", () => {
         await setupRequest.dispose();
       }
     }
+  });
+
+  test("training matrix keeps all columns on every A3 PDF page", async ({ page }, testInfo) => {
+    const people = Array.from({ length: 132 }, (_, index) => ({
+      person_id: `person-${index + 1}`, full_name: `Matrix Person ${String(index + 1).padStart(3, "0")}`,
+      person_code: `P${index + 1}`, department: "",
+    }));
+    const types = Array.from({ length: 10 }, (_, index) => ({
+      record_type_id: `type-${index + 1}`, type_name: `Record ${String(index + 1).padStart(2, "0")}`,
+    }));
+    await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+    await page.route("**/hr-admin/training-matrix", (route) => route.fulfill({ json: { people, record_types: types } }));
+    await page.route("**/hr-admin/training-matrix/preview", async (route) => {
+      const selection = route.request().postDataJSON() as { person_ids: string[]; record_type_ids: string[] };
+      const rows = people.filter(({ person_id }) => selection.person_ids.includes(person_id))
+        .flatMap(({ person_id, full_name }) =>
+          (selection.record_type_ids.length ? selection.record_type_ids : [""]).map((record_type_id) => ({
+            person_id, full_name, role_title: "Technician", record_type_id,
+            expiry_date: record_type_id ? "2029-12-31" : "", document_number: record_type_id ? "001923" : "",
+          })),
+        );
+      await route.fulfill({ json: rows });
+    });
+    await page.goto("/hr-admin/persons/training-matrix");
+    await page.getByRole("group", { name: "People to include" }).getByRole("checkbox", { name: "Select all", exact: true }).check();
+    const columns = page.getByRole("group", { name: "Columns to include" });
+    for (const type of types.slice(0, 4)) await columns.getByRole("checkbox", { name: type.type_name }).check();
+    await downloadMatrix(page, testInfo, "training-matrix-a3",
+      ["Record 01", "Record 04", "Matrix Person 132"], ["Record 05"], ["PDF"]);
+    const a3 = JSON.parse(matrixLayout(testInfo.outputPath("training-matrix-a3.pdf")));
+    expect(a3[0].width).toBeCloseTo(1190.55, 1);
+    expect(a3[0].height).toBeCloseTo(841.89, 1);
+
+    await columns.getByRole("checkbox", { name: "Select all", exact: true }).check();
+    await downloadMatrix(page, testInfo, "training-matrix-a3-scaled",
+      ["Record 01", "Record 10", "Matrix Person 001", "Matrix Person 132"], [], ["PDF"]);
+    const pages = JSON.parse(matrixLayout(testInfo.outputPath("training-matrix-a3-scaled.pdf"))) as
+      { width: number; height: number; text: string }[];
+    expect(pages.length).toBeGreaterThan(1);
+    const renderedPeople: string[] = [];
+    for (const page of pages) {
+      expect(page.width).toBeCloseTo(1190.55, 1);
+      expect(page.height).toBeCloseTo(841.89, 1);
+      const text = page.text.split("\n");
+      expect(text).toEqual(expect.arrayContaining(["Name", "Role title", ...types.map(({ type_name }) => type_name)]));
+      expect(text.filter((value) => value === "Expiry")).toHaveLength(types.length);
+      expect(text.filter((value) => value === "Number")).toHaveLength(types.length);
+      renderedPeople.push(...text.filter((value) => value.startsWith("Matrix Person")));
+    }
+    expect(renderedPeople).toEqual(people.map(({ full_name }) => full_name));
   });
 });

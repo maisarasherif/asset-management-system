@@ -102,13 +102,13 @@ export interface HRTrainingMatrixOptions {
 
 export interface HRTrainingMatrixSelection {
   person_ids: string[];
-  expiry_type_ids: string[];
-  number_type_ids: string[];
+  record_type_ids: string[];
 }
 
 export interface HRTrainingMatrixRow {
   person_id: string;
   full_name: string;
+  role_title: string;
   record_type_id: string;
   expiry_date: string;
   document_number: string;
@@ -117,6 +117,15 @@ export interface HRTrainingMatrixRow {
 export interface ComplianceDocumentNumber {
   version_id: string;
   document_number: string | null;
+}
+
+export interface ComplianceVersionForEdit extends ComplianceDocumentNumber {
+  updated_at: string;
+  issue_date: string | null;
+  expiry_date: string | null;
+  document_file: string;
+  issuing_authority: string;
+  notes: string;
 }
 
 export interface HRAdminVehicle {

@@ -83,7 +83,7 @@ func (q *Queries) GetHRTrainingMatrixRecordTypes(ctx context.Context) ([]GetHRTr
 }
 
 const getHRTrainingMatrixRows = `-- name: GetHRTrainingMatrixRows :many
-SELECT p.person_id, p.full_name,
+SELECT p.person_id, p.full_name, p.role_title,
        COALESCE(records.record_type_id::text, '')::text AS record_type_id,
        COALESCE(to_char(records.expiry_date AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD'), '')::text AS expiry_date,
        COALESCE(records.document_number, '')::text AS document_number
@@ -115,6 +115,7 @@ type GetHRTrainingMatrixRowsParams struct {
 type GetHRTrainingMatrixRowsRow struct {
 	PersonID       uuid.UUID `json:"person_id"`
 	FullName       string    `json:"full_name"`
+	RoleTitle      string    `json:"role_title"`
 	RecordTypeID   string    `json:"record_type_id"`
 	ExpiryDate     string    `json:"expiry_date"`
 	DocumentNumber string    `json:"document_number"`
@@ -132,6 +133,7 @@ func (q *Queries) GetHRTrainingMatrixRows(ctx context.Context, arg GetHRTraining
 		if err := rows.Scan(
 			&i.PersonID,
 			&i.FullName,
+			&i.RoleTitle,
 			&i.RecordTypeID,
 			&i.ExpiryDate,
 			&i.DocumentNumber,

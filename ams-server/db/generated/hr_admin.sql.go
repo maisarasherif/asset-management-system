@@ -1149,6 +1149,41 @@ func (q *Queries) GetCurrentComplianceDocumentNumber(ctx context.Context, record
 	return i, err
 }
 
+const getCurrentComplianceVersionForEdit = `-- name: GetCurrentComplianceVersionForEdit :one
+SELECT v.version_id, v.updated_at, v.issue_date, v.expiry_date, v.document_file,
+       v.document_number, v.issuing_authority, v.notes
+FROM compliance_record_versions v
+JOIN compliance_records r ON r.record_id = v.record_id
+WHERE r.record_id = $1 AND r.status = 'ACTIVE' AND v.is_current
+`
+
+type GetCurrentComplianceVersionForEditRow struct {
+	VersionID        uuid.UUID   `json:"version_id"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+	IssueDate        *time.Time  `json:"issue_date"`
+	ExpiryDate       *time.Time  `json:"expiry_date"`
+	DocumentFile     string      `json:"document_file"`
+	DocumentNumber   pgtype.Text `json:"document_number"`
+	IssuingAuthority string      `json:"issuing_authority"`
+	Notes            string      `json:"notes"`
+}
+
+func (q *Queries) GetCurrentComplianceVersionForEdit(ctx context.Context, recordID uuid.UUID) (GetCurrentComplianceVersionForEditRow, error) {
+	row := q.db.QueryRow(ctx, getCurrentComplianceVersionForEdit, recordID)
+	var i GetCurrentComplianceVersionForEditRow
+	err := row.Scan(
+		&i.VersionID,
+		&i.UpdatedAt,
+		&i.IssueDate,
+		&i.ExpiryDate,
+		&i.DocumentFile,
+		&i.DocumentNumber,
+		&i.IssuingAuthority,
+		&i.Notes,
+	)
+	return i, err
+}
+
 const getDueHRAdminComplianceReminderCandidateByRecordID = `-- name: GetDueHRAdminComplianceReminderCandidateByRecordID :many
 SELECT
     cr.record_id,
@@ -1845,6 +1880,32 @@ func (q *Queries) UpdateComplianceRecordType(ctx context.Context, arg UpdateComp
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const updateCurrentComplianceVersionDetails = `-- name: UpdateCurrentComplianceVersionDetails :exec
+UPDATE compliance_record_versions
+SET document_number = $1::text,
+    issuing_authority = $2,
+    notes = $3,
+    updated_at = clock_timestamp()
+WHERE version_id = $4 AND is_current
+`
+
+type UpdateCurrentComplianceVersionDetailsParams struct {
+	DocumentNumber   pgtype.Text `json:"document_number"`
+	IssuingAuthority string      `json:"issuing_authority"`
+	Notes            string      `json:"notes"`
+	VersionID        uuid.UUID   `json:"version_id"`
+}
+
+func (q *Queries) UpdateCurrentComplianceVersionDetails(ctx context.Context, arg UpdateCurrentComplianceVersionDetailsParams) error {
+	_, err := q.db.Exec(ctx, updateCurrentComplianceVersionDetails,
+		arg.DocumentNumber,
+		arg.IssuingAuthority,
+		arg.Notes,
+		arg.VersionID,
+	)
+	return err
 }
 
 const updateHRAdminCompany = `-- name: UpdateHRAdminCompany :execrows

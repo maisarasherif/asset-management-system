@@ -634,6 +634,21 @@ FROM compliance_record_versions v
 JOIN compliance_records r ON r.record_id = v.record_id
 WHERE r.record_id = $1 AND r.status = 'ACTIVE' AND v.is_current;
 
+-- name: GetCurrentComplianceVersionForEdit :one
+SELECT v.version_id, v.updated_at, v.issue_date, v.expiry_date, v.document_file,
+       v.document_number, v.issuing_authority, v.notes
+FROM compliance_record_versions v
+JOIN compliance_records r ON r.record_id = v.record_id
+WHERE r.record_id = $1 AND r.status = 'ACTIVE' AND v.is_current;
+
+-- name: UpdateCurrentComplianceVersionDetails :exec
+UPDATE compliance_record_versions
+SET document_number = sqlc.narg(document_number)::text,
+    issuing_authority = sqlc.arg(issuing_authority),
+    notes = sqlc.arg(notes),
+    updated_at = clock_timestamp()
+WHERE version_id = sqlc.arg(version_id) AND is_current;
+
 -- name: CorrectComplianceDocumentNumber :execrows
 UPDATE compliance_record_versions
 SET document_number = sqlc.narg(document_number)::text,

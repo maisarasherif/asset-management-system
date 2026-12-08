@@ -100,7 +100,7 @@ export function buildSampleMatrix(
   const ids = sampleIdColumns.filter(({ id }) => selectedColumns.includes(id));
   const types = sampleExpiryColumns.filter(({ id }) => selectedColumns.includes(id));
   return {
-    columns: ["Name", ...ids.map(({ label }) => label), ...types.map(({ label }) => label)],
+    headers: [{ label: "Name" }, ...ids.map(({ label }) => ({ label })), ...types.map(({ label }) => ({ label }))],
     identityColumnCount: 1 + ids.length,
     rows: people.map((person) => ({
       id: person.id,

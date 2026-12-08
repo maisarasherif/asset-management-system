@@ -1,6 +1,6 @@
 import { Box } from "@cloudscape-design/components";
 import { matrixTitle } from "./matrixBranding";
-import { displayMatrixCell, type TrainingMatrix } from "./trainingMatrixData";
+import { displayMatrixCell, matrixHeaderRows, type TrainingMatrix } from "./trainingMatrixData";
 import "./trainingMatrix.css";
 
 export function TrainingMatrixPreview({ matrix }: { matrix: TrainingMatrix }) {
@@ -11,17 +11,22 @@ export function TrainingMatrixPreview({ matrix }: { matrix: TrainingMatrix }) {
   return (
     <div className="training-matrix-scroll" role="region" aria-label="Scrollable matrix preview" tabIndex={0}>
       <table className="training-matrix-grid" aria-label={matrixTitle}>
+        {matrix.headers.map(({ subcolumns }, index) => <colgroup key={index} span={subcolumns?.length ?? 1} />)}
         <thead>
-          <tr>
-            {matrix.columns.map((column, index) => <th key={index} scope="col">{column}</th>)}
-          </tr>
+          {matrixHeaderRows(matrix).map((row, index) => (
+            <tr key={index}>
+              {row.map(({ label, colSpan, rowSpan }, index) => (
+                <th key={index} scope={colSpan > 1 ? "colgroup" : "col"} colSpan={colSpan} rowSpan={rowSpan}>{label}</th>
+              ))}
+            </tr>
+          ))}
         </thead>
         <tbody>
           {matrix.rows.map(({ id, cells }) => (
             <tr key={id}>
               <th scope="row">{displayMatrixCell(cells[0])}</th>
               {cells.slice(1).map((cell, index) => (
-                <td key={index} translate={index + 1 < matrix.identityColumnCount ? "no" : undefined}>
+                <td key={index} translate="no">
                   {displayMatrixCell(cell)}
                 </td>
               ))}

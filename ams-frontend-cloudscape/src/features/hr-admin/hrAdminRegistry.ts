@@ -15,11 +15,14 @@ export const expiryLabels: Record<ComplianceRecord["expiry_status"], string> = {
 };
 
 export type RecordEditor = {
-  mode: "create" | "renew";
+  mode: "create" | "renew" | "edit";
   policy?: Pick<ComplianceRecordType, "default_validity_months" | "requires_document" | "renewal_behavior">;
   record_id?: string;
   version_id?: string | null;
   record_label?: string;
+  subject_name?: string;
+  record_type_name?: string;
+  version_updated_at?: string;
   subject_type: HRAdminSubjectType;
   subject_id: string;
   record_type_id: string;

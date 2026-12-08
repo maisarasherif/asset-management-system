@@ -9,7 +9,7 @@ export function rasterizeUnsupportedPdfText(text: string, width: number, fontSiz
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Could not render matrix text.");
   const font = `${bold ? "bold " : ""}${fontSize}pt Arial, sans-serif`;
-  const widthPx = Math.floor(width * cssPixelsPerMillimetre);
+  const widthPx = Math.max(1, Math.floor(width * cssPixelsPerMillimetre));
   context.font = font;
 
   const lines: string[] = [];

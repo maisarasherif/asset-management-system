@@ -793,19 +793,7 @@ func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 			return
 		}
 
-		if err := queries.SupersedeCurrentComplianceRecordVersion(ctx, recordID); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to supersede current compliance record version"})
-			return
-		}
-		version, err := queries.CreateComplianceRecordVersion(ctx, db.CreateComplianceRecordVersionParams{
-			RecordID:         recordID,
-			IssueDate:        input.IssueDate,
-			ExpiryDate:       input.ExpiryDate,
-			DocumentFile:     input.DocumentFile,
-			DocumentNumber:   documentNumber,
-			IssuingAuthority: input.IssuingAuthority,
-			Notes:            input.Notes,
-		})
+		version, err := createNextComplianceVersion(ctx, queries, recordID, input, documentNumber)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create compliance record version"})
 			return

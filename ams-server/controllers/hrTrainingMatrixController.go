@@ -141,9 +141,22 @@ func PreviewHRTrainingMatrix(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
-		var input db.GetHRTrainingMatrixRowsParams
-		if err := c.ShouldBindJSON(&input); err != nil || len(input.PersonIds) == 0 ||
-			len(input.NumberTypeIds) > 2 || slices.Contains(input.PersonIds, uuid.Nil) ||
+		var selection struct {
+			db.GetHRTrainingMatrixRowsParams
+			RecordTypeIDs []uuid.UUID `json:"record_type_ids"`
+		}
+		if err := c.ShouldBindJSON(&selection); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "select personnel and valid record types"})
+			return
+		}
+		input := selection.GetHRTrainingMatrixRowsParams
+		// Older clients request expiry and number fields independently.
+		if selection.RecordTypeIDs != nil {
+			input.ExpiryTypeIds = selection.RecordTypeIDs
+			input.NumberTypeIds = selection.RecordTypeIDs
+		}
+		if len(input.PersonIds) == 0 || (selection.RecordTypeIDs == nil && len(input.NumberTypeIds) > 2) ||
+			slices.Contains(input.PersonIds, uuid.Nil) ||
 			slices.Contains(input.ExpiryTypeIds, uuid.Nil) || slices.Contains(input.NumberTypeIds, uuid.Nil) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "select personnel and valid record types"})
 			return
