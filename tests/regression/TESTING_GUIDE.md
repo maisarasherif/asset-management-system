@@ -75,6 +75,31 @@ Default Playwright specs:
 
 Other feature-specific and mocked specs are opt-in through `E2E_SPECS`. The whole-app spec covers route health and selected behavior, not every feature workflow. Mocked page tests do not replace real end-to-end feature checks.
 
+### HR Training and Compliance Matrix
+
+Run the focused gate from the repository root in the isolated Fedora test checkout, or from Git Bash on a configured Windows workstation. The runner applies migration `000061` to a disposable database and runs the existing HR/Admin suites with the matrix cases.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- Go uses [hr_training_matrix_integration_test.go](../../ams-server/hr_training_matrix_integration_test.go) to check scoped data, Viewer permissions, in-place correction, renewal, and preservation of the superseded issued number.
+- Newman uses [hr-admin-product.postman_collection.json](./api/hr-admin-product.postman_collection.json), folder **05 Training and Compliance Matrix**. It creates its fixtures and checks expiry-only and names-only previews, Dubai dates, role boundaries, invalid input, and document-number changes.
+- Playwright uses [hr-admin-product.spec.ts](./e2e/hr-admin-product.spec.ts). It creates an Emirates ID record through the UI, corrects and renews a passport number, checks the optional ID columns and source override, then downloads both formats. The browser report retains the files for the passport-only and no-ID selections. Review the PMS logo, table headers, dash values, and Dubai generation date. The spec also checks for omitted ID values within the downloaded files.
+
+Before deployment, run the default broader regression with both selection overrides empty. The default runner already includes the HR/Admin collection and spec. Go discovers the focused file automatically, and the existing database reset covers Compliance Record Versions.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='' E2E_SPECS='' E2E_PROFILE=default \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The focused Go tests passed against disposable PostgreSQL during implementation. The updated Newman and real-browser gates are pending. Keep the runner's evidence path, layer results, and cleanup summary before deployment.
+
 ### Central maintenance and spare parts verification
 
 Run the focused gate from the repository root. Use the maintained Fedora test checkout for release verification. The Windows runner is available through Git Bash for local verification.

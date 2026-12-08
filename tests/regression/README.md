@@ -61,6 +61,8 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 By default, the isolated runner includes the HR/Admin and generated-renewal collections/specs. The latter cover atomic external renewal, own ADMIN signing profiles, SUPER_ADMIN competent-person signature management, admin category assignment, generated signing/issuance and combined generated/external/Legacy history. Override `NEWMAN_COLLECTIONS` or `E2E_SPECS` for focused feature-step verification or diagnosis.
 
+The HR/Admin suites include the training matrix, document numbers on issued versions, and PDF and Excel export checks. [Focused and broader test commands](./TESTING_GUIDE.md#hr-training-and-compliance-matrix)
+
 For the generated certificate **Step 8 final gate**, select `E2E_PROFILE=certificates-final`. This runs the maintained Newman collections and expands browser coverage to 11 specs. Clear earlier focused overrides so they cannot restrict this run:
 
 ```bash
