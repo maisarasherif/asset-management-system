@@ -21,8 +21,12 @@ def pdf_text(path: Path) -> str:
         length = re.search(rb"/Length\s+(\d+)", attributes)
         if length and b"/FlateDecode" in attributes:
             body = zlib.decompress(pdf[stream.end():stream.end() + int(length[1])])
-            if b"BT\n" in body and b"ET" in body:
-                text.append(body.decode("latin-1"))
+            for text_object in re.finditer(rb"^BT\r?\n(.*?)^ET\r?$", body, re.MULTILINE | re.DOTALL):
+                # jsPDF uses one text object per cell, with a separate Tj for each wrapped line.
+                literals = re.findall(rb"\(((?:\\.|[^\\()])*)\)\s+Tj\b", text_object[1])
+                if literals:
+                    lines = [re.sub(rb"\\([\\()])", rb"\1", literal).decode("latin-1") for literal in literals]
+                    text.append(" ".join(lines))
     if not text:
         raise ValueError("No matrix text streams found in PDF")
     return "\n".join(text)

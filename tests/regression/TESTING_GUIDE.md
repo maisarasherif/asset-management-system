@@ -106,7 +106,9 @@ The runner installs the locked dependencies into a fresh workspace inside the ru
 
 **Fedora run `run.gkiBxn`.** The staged build and startup passed. Six of seven HR/Admin browser tests passed. The matrix test created the Emirates ID record and then stopped at a subject-name assertion that matched four rows. The assertion now identifies the created row using both the Record Type and the subject. The supplied log ends while the failure report is being served. Close it with Ctrl+C in the run terminal and check the cleanup summary before starting the next run.
 
-After synchronizing the selector fix, rerun the matrix case from the Fedora test checkout:
+**Fedora run `run.r9ptZ7`.** The focused test completed the preview and downloaded the PDF with Passport Number selected. Its file check failed because the PDF put the employee name on two lines and the test searched the raw drawing instructions for the full name. The PDF test helper now extracts text and joins wrapped lines within each cell. The supplied PDF passes the existing content checks with the updated helper. The test stopped before downloading Excel.
+
+After synchronizing the PDF test helper fix, rerun the matrix case from the Fedora test checkout:
 
 ```bash
 RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
