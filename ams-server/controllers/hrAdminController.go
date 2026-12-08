@@ -616,6 +616,7 @@ func GetHRAdminRenewalQueue(pool *pgxpool.Pool) gin.HandlerFunc {
 
 func CreateComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
 		var input dto.ComplianceRecordInput
 		if err := c.ShouldBindJSON(&input); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input"})
@@ -631,6 +632,11 @@ func CreateComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx
 			return
 		}
 		recordTypeID, err := utils.ParseUUID(input.RecordTypeID, "record_type_id")
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		documentNumber, err := parseComplianceDocumentNumber(input.DocumentNumber)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
@@ -698,6 +704,7 @@ func CreateComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx
 			IssueDate:        input.IssueDate,
 			ExpiryDate:       input.ExpiryDate,
 			DocumentFile:     input.DocumentFile,
+			DocumentNumber:   documentNumber,
 			IssuingAuthority: input.IssuingAuthority,
 			Notes:            input.Notes,
 		})
@@ -716,6 +723,7 @@ func CreateComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx
 
 func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
 		recordID, ok := utils.ParseUUIDParam(c, "record_id")
 		if !ok {
 			return
@@ -727,6 +735,11 @@ func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 		}
 		if err := validate.Struct(input); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
+			return
+		}
+		documentNumber, err := parseComplianceDocumentNumber(input.DocumentNumber)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
@@ -751,6 +764,17 @@ func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 		if record.Status != "ACTIVE" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "archived compliance records cannot be renewed"})
 			return
+		}
+		if input.DocumentNumber == nil {
+			current, err := queries.GetCurrentComplianceDocumentNumber(ctx, recordID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check the current document number"})
+				return
+			}
+			if current.DocumentNumber.Valid {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "confirm the document number for the new version or explicitly leave it blank"})
+				return
+			}
 		}
 		recordType, err := queries.GetComplianceRecordTypeByID(ctx, record.RecordTypeID)
 		if err != nil {
@@ -778,6 +802,7 @@ func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 			IssueDate:        input.IssueDate,
 			ExpiryDate:       input.ExpiryDate,
 			DocumentFile:     input.DocumentFile,
+			DocumentNumber:   documentNumber,
 			IssuingAuthority: input.IssuingAuthority,
 			Notes:            input.Notes,
 		})

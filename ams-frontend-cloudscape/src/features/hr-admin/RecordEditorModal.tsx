@@ -2,6 +2,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   FileUpload,
   Input,
   FormField,
@@ -9,13 +10,14 @@ import {
   SpaceBetween,
   Textarea,
 } from "@cloudscape-design/components";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AppDatePicker } from "../../components/shared/AppDatePicker";
 import type { SelectProps } from "@cloudscape-design/components/select";
 import { PagedSelect } from "../../components/shared/PagedSelect";
 import { Select } from "../../components/shared/OptimizedSelect";
-import { createComplianceRecord, listComplianceRecordTypes, listHRAdminPersons, listHRAdminVehicles, listHRAdminCompanies, renewComplianceRecord, uploadComplianceRecordDocument } from "../../lib/api/ams";
+import { createComplianceRecord, getComplianceDocumentNumber, listComplianceRecordTypes, listHRAdminPersons, listHRAdminVehicles, listHRAdminCompanies, renewComplianceRecord, uploadComplianceRecordDocument } from "../../lib/api/ams";
+import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type {
   ComplianceRecordType,
@@ -90,6 +92,7 @@ function toVersionInput(editor: NonNullable<RecordEditor>): ComplianceRecordVers
     issue_date: editor.issue_date ? toIsoDate(editor.issue_date) : null,
     expiry_date: editor.expiry_date ? toIsoDate(editor.expiry_date) : null,
     document_file: editor.document_file.trim(),
+    document_number: editor.document_number?.trim() ?? "",
     issuing_authority: editor.issuing_authority.trim(),
     notes: editor.notes.trim(),
   };
@@ -123,15 +126,27 @@ export function RecordEditorModal({
 }) {
   const queryClient = useQueryClient();
   const { success } = useFlashbar();
+  const { session } = useAuth();
   const [errorMessage, setModalError] = useState("");
   const [draft, setDraft] = useState<RecordEditor>(editor);
   const [issueDateError, setIssueDateError] = useState("");
   const [expiryDateError, setExpiryDateError] = useState("");
+  const [noDocumentNumber, setNoDocumentNumber] = useState(false);
 
   const subjectType = draft?.subject_type ?? "PERSON";
   const [selectedSubject, setSelectedSubject] = useState<SelectProps.Option | null>(null);
   const [selectedRecordType, setSelectedRecordType] = useState<SelectProps.Option | null>(null);
   const currentRecordType = draft?.policy;
+  const renewalRecordId = draft?.mode === "renew" && draft.version_id ? draft.record_id : undefined;
+  const numberQuery = useQuery({
+    queryKey: ["hr-admin", "document-number", session?.userId, renewalRecordId],
+    queryFn: ({ signal }) => getComplianceDocumentNumber(renewalRecordId!, signal),
+    enabled: Boolean(renewalRecordId),
+    gcTime: 0,
+    staleTime: 0,
+  });
+  const previousNumber = numberQuery.data?.document_number;
+  const numberUnconfirmed = Boolean(previousNumber && !draft?.document_number?.trim() && !noDocumentNumber);
 
   const saveRecordMutation = useMutation<unknown, Error, NonNullable<RecordEditor>>({
     mutationFn: async (draft) => {
@@ -173,6 +188,14 @@ export function RecordEditorModal({
     }
     if (draft.mode === "create" && !draft.record_type_id) {
       setModalError("Choose the compliance record type.");
+      return;
+    }
+    if (numberUnconfirmed) {
+      setModalError("Enter the number on the new document or confirm it has no document number.");
+      return;
+    }
+    if (Array.from(draft.document_number?.trim() ?? "").length > 100) {
+      setModalError("The document number can contain up to 100 characters.");
       return;
     }
     if (recordType?.renewal_behavior === "RENEWABLE" && !draft.expiry_date) {
@@ -224,7 +247,7 @@ export function RecordEditorModal({
             Cancel
           </Button>
           <Button
-            disabled={Boolean(issueDateError || expiryDateError)}
+            disabled={Boolean(issueDateError || expiryDateError || (renewalRecordId && !numberQuery.isSuccess))}
             loading={loading}
             variant="primary"
             onClick={() => draft && saveRecord(draft)}
@@ -342,6 +365,32 @@ export function RecordEditorModal({
             <Box color="text-body-secondary">Current document will be retained unless a new file is selected.</Box>
           ) : null}
         </FormField>
+        {renewalRecordId && numberQuery.isError && (
+          <Alert type="error" action={<Button onClick={() => void numberQuery.refetch()}>Retry</Button>}>
+            The current document number could not be loaded.
+          </Alert>
+        )}
+        {renewalRecordId && numberQuery.isPending && <Box>Loading the current document number…</Box>}
+        <FormField
+          label={draft?.mode === "renew" ? "New document number" : "Document number"}
+          description={previousNumber ? <>Previous number <span translate="no">{previousNumber}</span></> : undefined}
+          constraintText="Up to 100 characters. Optional."
+        >
+          <Input
+            autoComplete={false}
+            spellcheck={false}
+            value={draft?.document_number || ""}
+            onChange={({ detail }) => {
+              setNoDocumentNumber(false);
+              setDraft((current) => current && { ...current, document_number: detail.value });
+            }}
+          />
+        </FormField>
+        {previousNumber && !draft?.document_number?.trim() && (
+          <Checkbox checked={noDocumentNumber} onChange={({ detail }) => setNoDocumentNumber(detail.checked)}>
+            The new version has no document number
+          </Checkbox>
+        )}
         <FormField label="Issuing authority">
           <Input
             value={draft?.issuing_authority || ""}

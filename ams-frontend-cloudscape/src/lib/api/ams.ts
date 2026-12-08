@@ -24,6 +24,10 @@ import type {
   CertificateWithContext,
   ClientAssetDetail,
   ComplianceRecord,
+  ComplianceDocumentNumber,
+  HRTrainingMatrixOptions,
+  HRTrainingMatrixRow,
+  HRTrainingMatrixSelection,
   ComplianceRecordInput,
   ComplianceRecordType,
   ComplianceRecordTypeInput,
@@ -169,6 +173,29 @@ export function listHRAdminPersons(page = 1, limit = 100, filters: ListQuery | s
 
 export function listHRAdminDepartments() {
   return apiRequest<HRAdminDepartment[]>("/v1/hr-admin/departments");
+}
+
+export function getHRTrainingMatrixOptions(signal: AbortSignal) {
+  return apiRequest<HRTrainingMatrixOptions>("/v1/hr-admin/training-matrix", { signal });
+}
+
+export function previewHRTrainingMatrix(selection: HRTrainingMatrixSelection, signal: AbortSignal) {
+  return apiRequest<HRTrainingMatrixRow[]>("/v1/hr-admin/training-matrix/preview", {
+    method: "POST",
+    body: JSON.stringify(selection),
+    signal,
+  });
+}
+
+export function getComplianceDocumentNumber(recordId: string, signal: AbortSignal) {
+  return apiRequest<ComplianceDocumentNumber>(`/v1/hr-admin/compliance-records/${recordId}/document-number`, { signal });
+}
+
+export function correctComplianceDocumentNumber(recordId: string, versionId: string, documentNumber: string) {
+  return apiRequest<void>(`/v1/hr-admin/compliance-records/${recordId}/versions/${versionId}/document-number`, {
+    method: "PUT",
+    body: JSON.stringify({ document_number: documentNumber }),
+  }, { responseMode: "void" });
 }
 
 export function createHRAdminPerson(payload: HRAdminPersonInput) {

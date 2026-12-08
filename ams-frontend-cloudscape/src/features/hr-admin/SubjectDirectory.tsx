@@ -16,6 +16,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageError } from "../../components/shared/PageStates";
+import { TableCellActions } from "../../components/shared/TableCells";
 import {
   listComplianceRecords,
   listHRAdminCompanies,
@@ -25,6 +26,7 @@ import {
 import type { ComplianceRecord, HRAdminSubjectStatus, HRAdminSubjectType } from "../../types/ams";
 import { humanizeEnum } from "../../utils/format";
 import { formatDocumentDate } from "./hrAdminDates";
+import { DocumentNumberModal } from "./DocumentNumberModal";
 import { RecordEditorModal } from "./RecordEditorModal";
 import { expiryLabels, subjectGroups, renewalDraft, type RecordEditor } from "./hrAdminRegistry";
 
@@ -95,6 +97,7 @@ function SubjectRecords({
 }) {
   const controls = useListControls(`subject-records.${subject.id}`, ["status", "expiry_status"], pageSize);
   const [editor, setEditor] = useState<RecordEditor>(null);
+  const [numberRecord, setNumberRecord] = useState<ComplianceRecord | null>(null);
   const records = useQuery({
     queryKey: ["hr-admin", "compliance-records", type, subject.id, controls.query],
     queryFn: () => listComplianceRecords(controls.page, pageSize, { type, id: subject.id }, controls.query),
@@ -149,10 +152,15 @@ function SubjectRecords({
                     id: "actions",
                     header: "Actions",
                     cell: (r: ComplianceRecord) =>
-                      r.status === "ACTIVE" &&
-                      r.subject_status === "ACTIVE" &&
-                      r.renewal_behavior === "RENEWABLE" ? (
-                        <Button onClick={() => setEditor(renewalDraft(r))}>Renew</Button>
+                      r.status === "ACTIVE" && r.subject_status === "ACTIVE" ? (
+                        <TableCellActions>
+                          {r.renewal_behavior === "RENEWABLE" && (
+                            <Button onClick={() => setEditor(renewalDraft(r))}>Renew</Button>
+                          )}
+                          {r.version_id && (
+                            <Button onClick={() => setNumberRecord(r)}>Edit document number</Button>
+                          )}
+                        </TableCellActions>
                       ) : null,
                   },
                 ]
@@ -163,6 +171,7 @@ function SubjectRecords({
       {editor && (
         <RecordEditorModal editor={editor} onDismiss={() => setEditor(null)} onSaved={() => setEditor(null)} />
       )}
+      {numberRecord && <DocumentNumberModal record={numberRecord} onDismiss={() => setNumberRecord(null)} />}
     </Container>
   );
 }

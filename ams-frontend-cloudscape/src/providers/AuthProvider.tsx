@@ -8,6 +8,7 @@ import {
 } from "react";
 import { getSession, listPlatformProducts, logoutRequest } from "../lib/api/ams";
 import { configureApiClient } from "../lib/api/client";
+import { trainingMatrixPrototypePath } from "../features/hr-admin/training-matrix-prototype/path";
 import { sessionFromLoginResponse } from "./auth-session";
 import { AuthContext, type AuthContextValue } from "./auth-context";
 import type { AuthSession, ProductAccess, ProductKey, ProductRole } from "../types/ams";
@@ -15,7 +16,12 @@ import type { AuthSession, ProductAccess, ProductKey, ProductRole } from "../typ
 const ASSET_STORAGE_KEY = "ams-cloudscape-selected-asset";
 const LOGOUT_BROADCAST_KEY = "ams-cloudscape-logout";
 const SESSION_EXPIRY_GRACE_MS = 5000;
-const GUEST_PATHS = new Set(["/login", "/forgot-password", "/reset-password"]);
+const GUEST_PATHS = new Set([
+  "/login",
+  "/forgot-password",
+  "/reset-password",
+  ...(import.meta.env.DEV ? [trainingMatrixPrototypePath] : []),
+]);
 const EMPTY_PRODUCTS: ProductAccess[] = [];
 
 type ProductAccessResult = {

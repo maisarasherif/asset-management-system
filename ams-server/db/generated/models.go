@@ -241,19 +241,20 @@ type ComplianceRecordType struct {
 }
 
 type ComplianceRecordVersion struct {
-	VersionID        uuid.UUID  `json:"version_id"`
-	DisplayID        string     `json:"display_id"`
-	RecordID         uuid.UUID  `json:"record_id"`
-	VersionNumber    int32      `json:"version_number"`
-	IssueDate        *time.Time `json:"issue_date"`
-	ExpiryDate       *time.Time `json:"expiry_date"`
-	DocumentFile     string     `json:"document_file"`
-	IssuingAuthority string     `json:"issuing_authority"`
-	Notes            string     `json:"notes"`
-	IsCurrent        bool       `json:"is_current"`
-	SupersededAt     *time.Time `json:"superseded_at"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	VersionID        uuid.UUID   `json:"version_id"`
+	DisplayID        string      `json:"display_id"`
+	RecordID         uuid.UUID   `json:"record_id"`
+	VersionNumber    int32       `json:"version_number"`
+	IssueDate        *time.Time  `json:"issue_date"`
+	ExpiryDate       *time.Time  `json:"expiry_date"`
+	DocumentFile     string      `json:"document_file"`
+	IssuingAuthority string      `json:"issuing_authority"`
+	Notes            string      `json:"notes"`
+	IsCurrent        bool        `json:"is_current"`
+	SupersededAt     *time.Time  `json:"superseded_at"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+	DocumentNumber   pgtype.Text `json:"document_number"`
 }
 
 type Component struct {

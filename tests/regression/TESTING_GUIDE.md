@@ -272,7 +272,9 @@ E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-**Status.** A local check of the filter logic passed for main and child categories, legacy category IDs, search, pagination reset, and clearing filters. Frontend type checking and lint, Go test compilation, Newman collection validation, and Playwright test discovery also passed. The focused Fedora run is pending and is sufficient for this update. The runner already includes these dedicated suites.
+**Status.** A local check of the filter logic passed for main and child categories, legacy category IDs, search, pagination reset, and clearing filters. Frontend type checking and lint, Go test compilation, Newman collection validation, and Playwright test discovery also passed. The runner already includes these dedicated suites.
+
+**Fedora VPS evidence, 5 December 2026.** Run `run.GgN7Rx` passed the focused gate. All 222 Go tests passed with zero failures or skips, and Newman and Playwright passed. Cleanup deleted 23 journaled storage objects, dropped `ams_e2e_20261205110735`, and exited with status 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.GgN7Rx`. Testing for this update is complete.
 
 ### App-wide search and filtering
 

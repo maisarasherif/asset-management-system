@@ -2,6 +2,7 @@ import { Suspense, lazy, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { PageLoading } from "../components/shared/PageStates";
 import { useAuth } from "../providers/auth-context";
+import type { ProductRole } from "../types/ams";
 
 export const AppChrome = lazy(() =>
   import("../components/layout/AppShellLayout").then((module) => ({
@@ -115,6 +116,12 @@ export const HRAdminOverviewPage = lazy(() =>
 export const HRAdminPersonsPage = lazy(() =>
   import("../features/hr-admin/HRAdminPersonsPage").then((module) => ({
     default: module.HRAdminPersonsPage,
+  }))
+);
+
+export const HRTrainingMatrixPage = lazy(() =>
+  import("../features/hr-admin/training-matrix/HRTrainingMatrixPage").then((module) => ({
+    default: module.HRTrainingMatrixPage,
   }))
 );
 
@@ -258,7 +265,10 @@ export function RequireSuperAdmin({ children }: { children: ReactNode }) {
   return children;
 }
 
-export function RequireProductAccess({ children }: { children: ReactNode }) {
+export function RequireProductAccess({ children, roles = ["ADMIN", "USER", "VIEWER"] }: {
+  children: ReactNode;
+  roles?: ProductRole[];
+}) {
   const { hasProductAccess, isAuthenticated, isProductAccessLoading, isSessionLoading } = useAuth();
 
   if (isSessionLoading || isProductAccessLoading) {
@@ -269,7 +279,7 @@ export function RequireProductAccess({ children }: { children: ReactNode }) {
     return <Navigate replace to="/login" />;
   }
 
-  if (!hasProductAccess("HR_ADMIN", ["ADMIN", "USER", "VIEWER"])) {
+  if (!hasProductAccess("HR_ADMIN", roles)) {
     return <Navigate replace to="/dashboard" />;
   }
 

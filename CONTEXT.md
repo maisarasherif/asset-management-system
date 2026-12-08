@@ -100,6 +100,18 @@ _Avoid_: Revision, replacement file, renewal row
 The file attached to a Compliance Record. Compliance Documents may have stricter visibility than the Compliance Record metadata.
 _Avoid_: Attachment, certificate file, upload
 
+**Document Number**:
+An optional identifier printed on a Compliance Document and captured on its Compliance Record Version. A renewal carries the number confirmed for the newly issued document.
+
+**Emirates ID Number**:
+The identifier printed on a Person's Emirates ID and captured on their Residency / Emirates ID Compliance Record. Adding or correcting the number preserves the issued cycle, its dates, and its Compliance Document.
+
+**Passport Number**:
+The identifier printed on a Person's passport and captured on their Passport Number Compliance Record.
+
+**Training and Compliance Matrix**:
+A client-facing report with one row per selected Person. For each attachment, HR selects which ID number columns to include and which Compliance Record Types to show as expiry columns. The matrix uses the relevant current issued cycles, including expired ones.
+
 **Archive**:
 The normal way to remove HR/Admin Product records from active use while preserving compliance history. Archive requires a reason.
 _Avoid_: Delete, remove, purge

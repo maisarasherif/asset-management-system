@@ -598,7 +598,8 @@ INSERT INTO compliance_record_versions (
     expiry_date,
     document_file,
     issuing_authority,
-    notes
+    notes,
+    document_number
 )
 VALUES (
     allocate_display_id('compliance_record_versions.display_id', 'compliance_record_versions'::REGCLASS),
@@ -608,7 +609,8 @@ VALUES (
     sqlc.arg(expiry_date),
     sqlc.arg(document_file),
     sqlc.arg(issuing_authority),
-    sqlc.arg(notes)
+    sqlc.arg(notes),
+    sqlc.narg(document_number)::text
 )
 RETURNING
     version_id,
@@ -623,7 +625,22 @@ RETURNING
     is_current,
     superseded_at,
     created_at,
-    updated_at;
+    updated_at,
+    document_number;
+
+-- name: GetCurrentComplianceDocumentNumber :one
+SELECT v.version_id, v.document_number
+FROM compliance_record_versions v
+JOIN compliance_records r ON r.record_id = v.record_id
+WHERE r.record_id = $1 AND r.status = 'ACTIVE' AND v.is_current;
+
+-- name: CorrectComplianceDocumentNumber :execrows
+UPDATE compliance_record_versions
+SET document_number = sqlc.narg(document_number)::text,
+    updated_at = NOW()
+WHERE record_id = sqlc.arg(record_id)
+  AND version_id = sqlc.arg(version_id)
+  AND is_current;
 
 -- name: GetComplianceRecordVersions :many
 SELECT

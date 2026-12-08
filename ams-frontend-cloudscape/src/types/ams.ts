@@ -95,6 +95,30 @@ export interface HRAdminPersonInput {
   role_title: string;
 }
 
+export interface HRTrainingMatrixOptions {
+  people: Pick<HRAdminPerson, "person_id" | "full_name" | "person_code" | "department">[];
+  record_types: Pick<ComplianceRecordType, "record_type_id" | "type_name">[];
+}
+
+export interface HRTrainingMatrixSelection {
+  person_ids: string[];
+  expiry_type_ids: string[];
+  number_type_ids: string[];
+}
+
+export interface HRTrainingMatrixRow {
+  person_id: string;
+  full_name: string;
+  record_type_id: string;
+  expiry_date: string;
+  document_number: string;
+}
+
+export interface ComplianceDocumentNumber {
+  version_id: string;
+  document_number: string | null;
+}
+
 export interface HRAdminVehicle {
   vehicle_id: string;
   display_id: string;
@@ -243,6 +267,7 @@ export interface ComplianceRecordInput {
   issue_date: string | null;
   expiry_date: string | null;
   document_file: string;
+  document_number?: string;
   issuing_authority: string;
   notes: string;
 }

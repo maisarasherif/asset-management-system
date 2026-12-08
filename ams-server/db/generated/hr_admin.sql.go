@@ -117,6 +117,29 @@ func (q *Queries) ArchiveHRAdminVehicle(ctx context.Context, arg ArchiveHRAdminV
 	return result.RowsAffected(), nil
 }
 
+const correctComplianceDocumentNumber = `-- name: CorrectComplianceDocumentNumber :execrows
+UPDATE compliance_record_versions
+SET document_number = $1::text,
+    updated_at = NOW()
+WHERE record_id = $2
+  AND version_id = $3
+  AND is_current
+`
+
+type CorrectComplianceDocumentNumberParams struct {
+	DocumentNumber pgtype.Text `json:"document_number"`
+	RecordID       uuid.UUID   `json:"record_id"`
+	VersionID      uuid.UUID   `json:"version_id"`
+}
+
+func (q *Queries) CorrectComplianceDocumentNumber(ctx context.Context, arg CorrectComplianceDocumentNumberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, correctComplianceDocumentNumber, arg.DocumentNumber, arg.RecordID, arg.VersionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countComplianceRecordTypes = `-- name: CountComplianceRecordTypes :one
 SELECT COUNT(*) FROM compliance_record_types
 WHERE strpos(lower(concat_ws(' ', display_id, subject_type, type_name,
@@ -429,7 +452,8 @@ INSERT INTO compliance_record_versions (
     expiry_date,
     document_file,
     issuing_authority,
-    notes
+    notes,
+    document_number
 )
 VALUES (
     allocate_display_id('compliance_record_versions.display_id', 'compliance_record_versions'::REGCLASS),
@@ -439,7 +463,8 @@ VALUES (
     $3,
     $4,
     $5,
-    $6
+    $6,
+    $7::text
 )
 RETURNING
     version_id,
@@ -454,16 +479,18 @@ RETURNING
     is_current,
     superseded_at,
     created_at,
-    updated_at
+    updated_at,
+    document_number
 `
 
 type CreateComplianceRecordVersionParams struct {
-	RecordID         uuid.UUID  `json:"record_id"`
-	IssueDate        *time.Time `json:"issue_date"`
-	ExpiryDate       *time.Time `json:"expiry_date"`
-	DocumentFile     string     `json:"document_file"`
-	IssuingAuthority string     `json:"issuing_authority"`
-	Notes            string     `json:"notes"`
+	RecordID         uuid.UUID   `json:"record_id"`
+	IssueDate        *time.Time  `json:"issue_date"`
+	ExpiryDate       *time.Time  `json:"expiry_date"`
+	DocumentFile     string      `json:"document_file"`
+	IssuingAuthority string      `json:"issuing_authority"`
+	Notes            string      `json:"notes"`
+	DocumentNumber   pgtype.Text `json:"document_number"`
 }
 
 func (q *Queries) CreateComplianceRecordVersion(ctx context.Context, arg CreateComplianceRecordVersionParams) (ComplianceRecordVersion, error) {
@@ -474,6 +501,7 @@ func (q *Queries) CreateComplianceRecordVersion(ctx context.Context, arg CreateC
 		arg.DocumentFile,
 		arg.IssuingAuthority,
 		arg.Notes,
+		arg.DocumentNumber,
 	)
 	var i ComplianceRecordVersion
 	err := row.Scan(
@@ -490,6 +518,7 @@ func (q *Queries) CreateComplianceRecordVersion(ctx context.Context, arg CreateC
 		&i.SupersededAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DocumentNumber,
 	)
 	return i, err
 }
@@ -890,15 +919,31 @@ WHERE record_id = $1
 ORDER BY version_number DESC
 `
 
-func (q *Queries) GetComplianceRecordVersions(ctx context.Context, recordID uuid.UUID) ([]ComplianceRecordVersion, error) {
+type GetComplianceRecordVersionsRow struct {
+	VersionID        uuid.UUID  `json:"version_id"`
+	DisplayID        string     `json:"display_id"`
+	RecordID         uuid.UUID  `json:"record_id"`
+	VersionNumber    int32      `json:"version_number"`
+	IssueDate        *time.Time `json:"issue_date"`
+	ExpiryDate       *time.Time `json:"expiry_date"`
+	DocumentFile     string     `json:"document_file"`
+	IssuingAuthority string     `json:"issuing_authority"`
+	Notes            string     `json:"notes"`
+	IsCurrent        bool       `json:"is_current"`
+	SupersededAt     *time.Time `json:"superseded_at"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+func (q *Queries) GetComplianceRecordVersions(ctx context.Context, recordID uuid.UUID) ([]GetComplianceRecordVersionsRow, error) {
 	rows, err := q.db.Query(ctx, getComplianceRecordVersions, recordID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ComplianceRecordVersion
+	var items []GetComplianceRecordVersionsRow
 	for rows.Next() {
-		var i ComplianceRecordVersion
+		var i GetComplianceRecordVersionsRow
 		if err := rows.Scan(
 			&i.VersionID,
 			&i.DisplayID,
@@ -1083,6 +1128,25 @@ func (q *Queries) GetComplianceRecordsPaginated(ctx context.Context, arg GetComp
 		return nil, err
 	}
 	return items, nil
+}
+
+const getCurrentComplianceDocumentNumber = `-- name: GetCurrentComplianceDocumentNumber :one
+SELECT v.version_id, v.document_number
+FROM compliance_record_versions v
+JOIN compliance_records r ON r.record_id = v.record_id
+WHERE r.record_id = $1 AND r.status = 'ACTIVE' AND v.is_current
+`
+
+type GetCurrentComplianceDocumentNumberRow struct {
+	VersionID      uuid.UUID   `json:"version_id"`
+	DocumentNumber pgtype.Text `json:"document_number"`
+}
+
+func (q *Queries) GetCurrentComplianceDocumentNumber(ctx context.Context, recordID uuid.UUID) (GetCurrentComplianceDocumentNumberRow, error) {
+	row := q.db.QueryRow(ctx, getCurrentComplianceDocumentNumber, recordID)
+	var i GetCurrentComplianceDocumentNumberRow
+	err := row.Scan(&i.VersionID, &i.DocumentNumber)
+	return i, err
 }
 
 const getDueHRAdminComplianceReminderCandidateByRecordID = `-- name: GetDueHRAdminComplianceReminderCandidateByRecordID :many

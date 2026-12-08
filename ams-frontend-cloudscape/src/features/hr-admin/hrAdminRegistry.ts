@@ -18,6 +18,7 @@ export type RecordEditor = {
   mode: "create" | "renew";
   policy?: Pick<ComplianceRecordType, "default_validity_months" | "requires_document" | "renewal_behavior">;
   record_id?: string;
+  version_id?: string | null;
   record_label?: string;
   subject_type: HRAdminSubjectType;
   subject_id: string;
@@ -25,6 +26,7 @@ export type RecordEditor = {
   issue_date: string;
   expiry_date: string;
   document_file: string;
+  document_number?: string;
   selected_file: File | null;
   issuing_authority: string;
   notes: string;
@@ -47,6 +49,7 @@ export function renewalDraft(item: ComplianceRecord): NonNullable<RecordEditor> 
     mode: "renew",
     policy: item,
     record_id: item.record_id,
+    version_id: item.version_id,
     record_label: item.display_id,
     subject_type: item.subject_type,
     subject_id: item.subject_id,

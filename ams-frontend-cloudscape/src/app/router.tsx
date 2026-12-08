@@ -1,5 +1,8 @@
+import { lazy } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { RouteErrorPage } from "../components/shared/RouteErrorPage";
+import { trainingMatrixPrototypePath } from "../features/hr-admin/training-matrix-prototype/path";
+import { trainingMatrixPath } from "../features/hr-admin/training-matrix/path";
 import { MaintenanceAccess } from "../features/maintenance/shared";
 import { LoginPage } from "../features/auth/LoginPage";
 import {
@@ -33,6 +36,7 @@ import {
   HRAdminRecordsPage,
   HRAdminReminderPolicyPage,
   HRAdminSchedulerPage,
+  HRTrainingMatrixPage,
   HRAdminVehiclesPage,
   RequireHRAdminAdmin,
   RequireAdmin,
@@ -48,7 +52,15 @@ import {
   TemplatesPage,
 } from "./route-components";
 
+const TrainingMatrixPrototype = import.meta.env.DEV
+  ? lazy(() => import("../features/hr-admin/training-matrix-prototype/TrainingMatrixPrototype"))
+  : null;
 export const router = createBrowserRouter([
+  ...(TrainingMatrixPrototype ? [{
+    path: trainingMatrixPrototypePath,
+    errorElement: <RouteErrorPage />,
+    element: <RouteSuspense><TrainingMatrixPrototype /></RouteSuspense>,
+  }] : []),
   {
     path: "/login",
     errorElement: <RouteErrorPage />,
@@ -321,6 +333,16 @@ export const router = createBrowserRouter([
           <RequireProductAccess>
             <RouteSuspense>
               <HRAdminPersonsPage />
+            </RouteSuspense>
+          </RequireProductAccess>
+        ),
+      },
+      {
+        path: trainingMatrixPath,
+        element: (
+          <RequireProductAccess roles={["ADMIN", "USER"]}>
+            <RouteSuspense>
+              <HRTrainingMatrixPage />
             </RouteSuspense>
           </RequireProductAccess>
         ),

@@ -271,6 +271,7 @@ type ComplianceRecordInput struct {
 	IssueDate        *time.Time `json:"issue_date"`
 	ExpiryDate       *time.Time `json:"expiry_date"`
 	DocumentFile     string     `json:"document_file"`
+	DocumentNumber   *string    `json:"document_number"`
 	IssuingAuthority string     `json:"issuing_authority"`
 	Notes            string     `json:"notes"`
 }
@@ -279,6 +280,7 @@ type ComplianceRecordVersionInput struct {
 	IssueDate        *time.Time `json:"issue_date"`
 	ExpiryDate       *time.Time `json:"expiry_date"`
 	DocumentFile     string     `json:"document_file"`
+	DocumentNumber   *string    `json:"document_number"`
 	IssuingAuthority string     `json:"issuing_authority"`
 	Notes            string     `json:"notes"`
 }

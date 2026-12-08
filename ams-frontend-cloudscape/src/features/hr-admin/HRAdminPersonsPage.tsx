@@ -36,6 +36,7 @@ import type { HRAdminDepartment, HRAdminPerson, HRAdminPersonInput } from "../..
 import { formatEventTime } from "./hrAdminDates";
 import { PermanentDeleteModal, type PermanentDeleteTarget } from "./PermanentDeleteModal";
 import { humanizeEnum } from "../../utils/format";
+import { trainingMatrixPath } from "./training-matrix/path";
 
 type PersonEditor =
   | {
@@ -472,21 +473,24 @@ export function HRAdminPersonsPage() {
         <Header
           actions={
             canWrite ? (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setModalError("");
-                  setEditor({
-                    mode: "create",
-                    person_code: "",
-                    full_name: "",
-                    department: "",
-                    role_title: "",
-                  });
-                }}
-              >
-                Create person
-              </Button>
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button href={trainingMatrixPath}>Training matrix</Button>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setModalError("");
+                    setEditor({
+                      mode: "create",
+                      person_code: "",
+                      full_name: "",
+                      department: "",
+                      role_title: "",
+                    });
+                  }}
+                >
+                  Create person
+                </Button>
+              </SpaceBetween>
             ) : undefined
           }
           description="People whose compliance records are maintained by the company."
