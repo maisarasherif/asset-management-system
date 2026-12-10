@@ -1,7 +1,5 @@
-import { lazy } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { RouteErrorPage } from "../components/shared/RouteErrorPage";
-import { trainingMatrixPrototypePath } from "../features/hr-admin/training-matrix-prototype/path";
 import { trainingMatrixPath } from "../features/hr-admin/training-matrix/path";
 import { MaintenanceAccess } from "../features/maintenance/shared";
 import { LoginPage } from "../features/auth/LoginPage";
@@ -52,15 +50,7 @@ import {
   TemplatesPage,
 } from "./route-components";
 
-const TrainingMatrixPrototype = import.meta.env.DEV
-  ? lazy(() => import("../features/hr-admin/training-matrix-prototype/TrainingMatrixPrototype"))
-  : null;
 export const router = createBrowserRouter([
-  ...(TrainingMatrixPrototype ? [{
-    path: trainingMatrixPrototypePath,
-    errorElement: <RouteErrorPage />,
-    element: <RouteSuspense><TrainingMatrixPrototype /></RouteSuspense>,
-  }] : []),
   {
     path: "/login",
     errorElement: <RouteErrorPage />,

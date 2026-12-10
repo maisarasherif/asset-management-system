@@ -248,6 +248,7 @@ test.describe("template and catalog browser flow", () => {
 
       await expect(page).toHaveURL(/\/dashboard$/);
 
+      await page.getByRole("button", { name: "Configuration", exact: true }).click();
       await page.getByRole("link", { name: "Catalog" }).click();
       await expect(page).toHaveURL(/\/catalog$/);
 

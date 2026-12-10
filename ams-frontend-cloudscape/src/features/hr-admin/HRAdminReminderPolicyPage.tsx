@@ -267,6 +267,7 @@ function ReminderPolicyForm({
               {previewRows.length > 0 ? `${previewRows.length} reminder checkpoints` : "Enter valid reminder days"}
             </StatusIndicator>
             <Table
+              className="hr-registry"
               columnDefinitions={columns}
               empty={
                 <Box color="text-body-secondary" textAlign="center">
@@ -291,6 +292,7 @@ function ReminderPolicyForm({
           }
         >
           <Table
+            className="hr-registry"
             columnDefinitions={recordTypeColumns}
             empty={
               <Box color="text-body-secondary" textAlign="center">

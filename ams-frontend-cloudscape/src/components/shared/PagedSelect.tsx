@@ -15,6 +15,7 @@ interface PagedSelectProps<T> {
   allLabel?: string;
   disabled?: boolean;
   placeholder?: string;
+  showSelectedDescription?: boolean;
 }
 
 function usePagedOptions<T>(queryKey: readonly unknown[], load: PagedSelectProps<T>["load"]) {
@@ -54,7 +55,7 @@ const loadingLabels = {
 };
 
 export function PagedSelect<T>({
-  label, queryKey, load, getOption, selected, onSelect, allLabel, disabled, placeholder,
+  label, queryKey, load, getOption, selected, onSelect, allLabel, disabled, placeholder, showSelectedDescription,
 }: PagedSelectProps<T>) {
   const { items, onLoadItems, statusType } = usePagedOptions(queryKey, load);
   const options = items.map(getOption);
@@ -70,6 +71,8 @@ export function PagedSelect<T>({
       filteringType="manual"
       options={options}
       selectedOption={current}
+      triggerVariant={showSelectedDescription ? "option" : undefined}
+      expandToViewport={showSelectedDescription}
       statusType={statusType}
       onLoadItems={onLoadItems}
       onChange={({ detail }) => {

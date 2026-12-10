@@ -1,39 +1,29 @@
 import {
   AppLayout,
-  Box,
+  BreadcrumbGroup,
   ButtonDropdown,
   Flashbar,
-  HelpPanel,
   SideNavigation,
-  TopNavigation,
   type SideNavigationProps,
 } from "@cloudscape-design/components";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { PagedSelect } from "../shared/PagedSelect";
 import { getAsset, getClientAsset, listAssets, listClientAssets, logoutRequest } from "../../lib/api/ams";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset, ProductAccess, ProductKey, Role } from "../../types/ams";
+import { trainingMatrixPath } from "../../features/hr-admin/training-matrix/path";
+import "../../features/hr-admin/hr-workspace.css";
 
-const TOP_NAV_I18N = {
-  searchDismissIconAriaLabel: "Close search",
-  searchIconAriaLabel: "Search",
-  searchPlaceholder: "Search",
-  searchClearAriaLabel: "Clear search",
-  overflowMenuTriggerText: "More",
-  overflowMenuTitleText: "All",
-};
+import "./app-shell.css";
 
 const APP_LAYOUT_ARIA_LABELS = {
   navigation: "Primary navigation",
   navigationClose: "Close primary navigation",
   navigationToggle: "Open primary navigation",
   notifications: "Notifications",
-  tools: "Page help",
-  toolsClose: "Close page help",
-  toolsToggle: "Open page help",
 };
 
 const DESKTOP_NAVIGATION_QUERY = "(min-width: 1101px)";
@@ -91,93 +81,6 @@ function isDesktopNavigation() {
   return typeof window !== "undefined" && window.matchMedia(DESKTOP_NAVIGATION_QUERY).matches;
 }
 
-function getHelpPanelContent(pathname: string) {
-  if (pathname.startsWith("/hr-admin")) {
-    return {
-      title: "HR/Admin",
-      content:
-        "Use this product area for company responsibility records across persons, vehicles, companies, and their compliance renewals.",
-    };
-  }
-
-  if (pathname.startsWith("/dashboard")) {
-    return {
-      title: "Asset dashboard",
-      content:
-        "This dashboard is scoped to the selected asset. Change the asset from the left navigation to update the donut summary and operational lists.",
-    };
-  }
-
-  if (pathname === "/assets") {
-    return {
-      title: "Assets directory",
-      content:
-        "Use this page to create assets and jump into the operational workspace for a specific asset.",
-    };
-  }
-
-  if (pathname.startsWith("/maintenance") || pathname.startsWith("/work-orders")) {
-    return {
-      title: "Inspection and Maintenance",
-      content: "Track inspections, maintenance work, equipment quarantine, and spare parts across stores.",
-    };
-  }
-
-  if (pathname.startsWith("/assets/")) {
-    return {
-      title: "Asset workspace",
-      content:
-        "The asset page is the primary workspace. Review asset details, select a component from the left pane, and manage that component's certificates on the right.",
-    };
-  }
-
-  if (pathname.startsWith("/templates")) {
-    return {
-      title: "Templates",
-      content:
-        "Templates define the component blueprint and default certificate tests for new assets. Use Configure to stage the component and test design before it is applied.",
-    };
-  }
-
-  if (pathname.startsWith("/catalog")) {
-    return {
-      title: "Catalog",
-      content:
-        "The catalog powers template and certificate workflows. Manage main categories, categories, and test types here before configuring templates.",
-    };
-  }
-
-  if (pathname.startsWith("/client-access")) {
-    return {
-      title: "Client access",
-      content:
-        "Create project records, connect client users to active projects, and suspend access when a project closes.",
-    };
-  }
-
-  if (pathname.startsWith("/scheduler")) {
-    return {
-      title: "Scheduler management",
-      content:
-        "Review notification jobs, inspect send failures, and run the certificate expiry scheduler manually when the cron schedule should not wait.",
-    };
-  }
-
-  if (pathname.startsWith("/administration")) {
-    return {
-      title: "Administration",
-      content:
-        "Manage system users, competent persons, and competency categories that are required for certificate upload audit history.",
-    };
-  }
-
-  return {
-    title: "AMS",
-    content:
-      "This app is structured around asset-first navigation and session-backed access to the live AMS API.",
-  };
-}
-
 function productLabel(productKey: ProductKey) {
   switch (productKey) {
     case "HR_ADMIN":
@@ -231,23 +134,17 @@ function ProductSwitcher({
 export function AppShellLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const queryClient = useQueryClient();
-  const { clearAll, items } = useFlashbar();
+  const { items } = useFlashbar();
   const {
     getProductRole,
     isAdmin,
     isClient,
     isSuperAdmin,
-    logout,
     selectedAssetId,
-    session,
     setSelectedAssetId,
   } = useAuth();
-  const [navigationOpen, setNavigationOpen] = useState(true);
+  const [navigationOpen, setNavigationOpen] = useState(() => isDesktopNavigation());
   const [desktopNavigation, setDesktopNavigation] = useState(() => isDesktopNavigation());
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
   const isHRAdminRoute = location.pathname.startsWith("/hr-admin");
   const hrAdminRole = getProductRole("HR_ADMIN");
@@ -268,21 +165,6 @@ export function AppShellLayout() {
   }, [assetsQuery.data, isHRAdminRoute, selectedAssetId, setSelectedAssetId]);
 
   useEffect(() => {
-    if (!profileMenuOpen) {
-      return;
-    }
-
-    const closeProfileMenu = (event: MouseEvent) => {
-      if (!profileMenuRef.current?.contains(event.target as Node)) {
-        setProfileMenuOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", closeProfileMenu);
-    return () => document.removeEventListener("mousedown", closeProfileMenu);
-  }, [profileMenuOpen]);
-
-  useEffect(() => {
     if (typeof window === "undefined") {
       return;
     }
@@ -291,9 +173,7 @@ export function AppShellLayout() {
     const syncNavigationMode = () => {
       const nextDesktopNavigation = mediaQuery.matches;
       setDesktopNavigation(nextDesktopNavigation);
-      if (nextDesktopNavigation) {
-        setNavigationOpen(true);
-      }
+      setNavigationOpen(nextDesktopNavigation);
     };
 
     syncNavigationMode();
@@ -301,23 +181,13 @@ export function AppShellLayout() {
     return () => mediaQuery.removeEventListener("change", syncNavigationMode);
   }, []);
 
-  const logoutMutation = useMutation({
-    mutationFn: logoutRequest,
-    onSettled: () => {
-      queryClient.clear();
-      clearAll();
-      logout();
-      navigate("/login", { replace: true });
-    },
-  });
-
   const selectedAsset = useQuery({
     queryKey: isClient ? ["client-asset", selectedAssetId, "sidebar"] : ["asset", selectedAssetId],
     queryFn: async () => isClient ? (await getClientAsset(selectedAssetId!, false)).asset : getAsset(selectedAssetId!),
     enabled: Boolean(!isHRAdminRoute && selectedAssetId),
   });
   const firstAsset = assetsQuery.data?.data[0];
-  const assetOption = (asset: Asset) => ({ label: asset.display_id + " - " + asset.name, value: asset.asset_id });
+  const assetOption = (asset: Asset) => ({ label: `${asset.display_id} - ${asset.name}`, value: asset.asset_id });
   const currentAsset = firstAsset?.asset_id === selectedAssetId ? firstAsset : selectedAsset.data;
 
   const navigationGroups = useMemo<NavigationGroup[]>(() => {
@@ -370,13 +240,13 @@ export function AppShellLayout() {
         label: "Overview",
         items: [
           { href: "/dashboard", text: "Dashboard" },
+          { href: "/assets", text: "Asset Directory" },
         ],
       },
       {
         label: "Inspection and Maintenance",
         items: [
           { href: "/work-orders", text: "Work Orders" },
-          { href: "/assets", text: "Asset Directory" },
           { href: "/maintenance/plans", text: "Routine Maintenance Plans" },
           { href: "/maintenance/quarantine", text: "Quarantine Zone" },
           { href: "/maintenance/inventory", text: "Spare parts inventory" },
@@ -410,7 +280,6 @@ export function AppShellLayout() {
     return groups;
   }, [hrAdminRole, isAdmin, isClient, isHRAdminRoute, isSuperAdmin]);
 
-  const helpPanel = getHelpPanelContent(location.pathname);
   const activeHref = location.pathname.startsWith("/hr-admin/persons")
     ? "/hr-admin/persons"
     : location.pathname.startsWith("/hr-admin/vehicles")
@@ -446,51 +315,78 @@ export function AppShellLayout() {
                 : (location.pathname.startsWith("/work-orders/") || location.pathname.startsWith("/maintenance/work-orders/") || location.pathname === "/maintenance")
                   ? "/work-orders"
                   : location.pathname;
-  const sideNavigationItems = useMemo<SideNavigationProps.Item[]>(
-    () =>
-      navigationGroups.map((group) => ({
-        type: "section-group",
-        title: group.label,
-        items: group.items.map((item) => ({
-          type: "link",
-          text: item.text,
-          href: item.href,
-        })),
-      })),
-    [navigationGroups]
-  );
-  const fullName = `${session?.firstName || ""} ${session?.lastName || ""}`.trim();
-  const profileName = fullName || fallbackName(session?.role);
-  const profileRole = roleDisplayName(session?.role);
-  const profileInitials = initialsForName(profileName);
+  const sideNavigationItems = useMemo<SideNavigationProps.Item[]>(() => {
+    const groups = navigationGroups.flatMap<SideNavigationProps.Item>((group) => {
+      const links = group.items.map((item) => ({ type: "link" as const, ...item }));
+      if (!isClient && group.label === "Overview") {
+        return [...links, { type: "divider" }];
+      }
+      if (group.label === "Configuration" || group.label === "Management") {
+        return [{
+          type: "section",
+          text: group.label,
+          items: links,
+          defaultExpanded: links.some(({ href }) => href === activeHref),
+        }];
+      }
+      const section: SideNavigationProps.Item = { type: "section-group", title: group.label, items: links };
+      if (isHRAdminRoute && (group.label === "Subjects" || (group.label === "Compliance" && hrAdminRole === "ADMIN"))) {
+        return [section, { type: "divider" }];
+      }
+      return group.label === "Inspection and Maintenance"
+        ? [{ ...section, title: "Inspection & maintenance" }, { type: "divider" }]
+        : [section];
+    });
+    return groups;
+  }, [activeHref, hrAdminRole, isClient, isHRAdminRoute, navigationGroups]);
+
+  const hrSection = navigationGroups.flatMap(({ items }) => items).find(({ href }) => href === activeHref);
+  const hrBreadcrumbs = [
+    { href: "/hr-admin", text: "HR/Admin" },
+    { href: activeHref, text: activeHref === "/hr-admin" ? "Overview" : hrSection?.text ?? "Page unavailable" },
+    ...(location.pathname === trainingMatrixPath ? [{ href: trainingMatrixPath, text: "Training matrix" }] : []),
+  ];
 
   return (
     <AppLayout
       ariaLabels={APP_LAYOUT_ARIA_LABELS}
-      content={<div className="app-layout-content"><Outlet /></div>}
+      className="porto-layout"
+      content={
+        <div id="main-content" className={isHRAdminRoute ? "app-layout-content hr-product" : "app-layout-content"} tabIndex={-1}>
+          {isHRAdminRoute && (
+            <div className="hr-product__breadcrumbs">
+              <BreadcrumbGroup ariaLabel="Breadcrumbs" items={hrBreadcrumbs} onFollow={(event) => {
+                event.preventDefault();
+                navigate(event.detail.href);
+              }} />
+            </div>
+          )}
+          <Outlet />
+        </div>
+      }
+      disableContentPaddings={location.pathname === "/dashboard"}
+      navigationWidth={264}
       navigation={
-        <div className={isHRAdminRoute ? "brand-sidebar brand-sidebar--hr-admin" : "brand-sidebar"}>
+        <div className={isHRAdminRoute ? "brand-sidebar brand-sidebar--hr" : "brand-sidebar"}>
           <SideNavigation
             activeHref={activeHref}
             className="brand-sidebar__side-navigation"
             items={sideNavigationItems}
             itemsControl={
-              isHRAdminRoute ? (
-                <div className="brand-sidebar__product">
-                  <span className="brand-sidebar__asset-label">Product</span>
-                  <strong>HR/Admin</strong>
-                  <span>Compliance registry</span>
-                </div>
-              ) : !location.pathname.startsWith("/maintenance") && !location.pathname.startsWith("/work-orders") ? (
+              !isHRAdminRoute && !location.pathname.startsWith("/maintenance") && !location.pathname.startsWith("/work-orders") ? (
                 <div className="brand-sidebar__asset">
                   <span className="brand-sidebar__asset-label">Current asset</span>
-                  <PagedSelect label="Select asset"
+                  <PagedSelect label="Select asset" showSelectedDescription
                     queryKey={[isClient ? "client-assets" : "assets", "picker"]}
                     load={(page, search) => isClient
                       ? listClientAssets(page, 20, { search })
                       : listAssets(page, 20, { search })}
                     getOption={assetOption}
-                    selected={currentAsset ? assetOption(currentAsset) : null}
+                    selected={currentAsset ? {
+                      label: currentAsset.name,
+                      description: currentAsset.display_id,
+                      value: currentAsset.asset_id,
+                    } : null}
                     onSelect={(option) => {
                       const nextAssetId = option?.value ?? null;
                       setSelectedAssetId(nextAssetId);
@@ -516,69 +412,20 @@ export function AppShellLayout() {
             onFollow={(event) => {
               event.preventDefault();
               navigate(event.detail.href);
+              if (!desktopNavigation) setNavigationOpen(false);
             }}
           />
-          <div className="brand-sidebar__profile" ref={profileMenuRef}>
-            {profileMenuOpen ? (
-              <div className="brand-sidebar__profile-menu" role="menu">
-                <button
-                  className="brand-sidebar__profile-menu-item"
-                  onClick={() => {
-                    setProfileMenuOpen(false);
-                    navigate("/account");
-                  }}
-                  role="menuitem"
-                  type="button"
-                >
-                  Account
-                </button>
-                <button
-                  className="brand-sidebar__profile-menu-item"
-                  disabled={logoutMutation.isPending}
-                  onClick={() => {
-                    if (!logoutMutation.isPending) {
-                      logoutMutation.mutate();
-                    }
-                  }}
-                  role="menuitem"
-                  type="button"
-                >
-                  Sign out
-                </button>
-              </div>
-            ) : null}
-            <button
-              aria-expanded={profileMenuOpen}
-              aria-haspopup="menu"
-              className="brand-sidebar__profile-trigger"
-              onClick={() => setProfileMenuOpen((open) => !open)}
-              type="button"
-            >
-              <span className="brand-sidebar__avatar" aria-hidden="true">
-                {profileInitials}
-              </span>
-              <span className="brand-sidebar__profile-copy">
-                <span className="brand-sidebar__profile-name">{profileName}</span>
-                <span className="brand-sidebar__profile-role">{profileRole}</span>
-              </span>
-            </button>
-          </div>
         </div>
       }
       navigationOpen={desktopNavigation ? true : navigationOpen}
       notifications={<Flashbar items={items} stackItems />}
       stickyNotifications
-      tools={
-        <HelpPanel header={<h2>{helpPanel.title}</h2>}>
-          <Box color="text-body-secondary">{helpPanel.content}</Box>
-        </HelpPanel>
-      }
-      toolsOpen={toolsOpen}
+      toolsHide
       onNavigationChange={({ detail }) => {
         setNavigationOpen(desktopNavigation ? true : detail.open);
       }}
-      onToolsChange={({ detail }) => setToolsOpen(detail.open)}
       headerSelector="#top-navigation"
+      footerSelector="#porto-footer"
     />
   );
 }
@@ -586,36 +433,62 @@ export function AppShellLayout() {
 export function AppChrome() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isClient, products, session } = useAuth();
+  const queryClient = useQueryClient();
+  const { clearAll } = useFlashbar();
+  const { isClient, logout, products, session } = useAuth();
   const currentProductKey: ProductKey = location.pathname.startsWith("/hr-admin") ? "HR_ADMIN" : "AMS";
-  const productHomeHref = location.pathname.startsWith("/hr-admin")
-    ? "/hr-admin"
-    : session?.role === "CLIENT"
-      ? "/client/assets"
-      : "/dashboard";
+  const productHomeHref = isClient ? "/client/assets" : productHref(currentProductKey);
+  const fullName = `${session?.firstName || ""} ${session?.lastName || ""}`.trim();
+  const profileName = fullName || fallbackName(session?.role);
+  const profileRole = roleDisplayName(session?.role);
+  const initials = initialsForName(profileName);
+
+  const logoutMutation = useMutation({
+    mutationFn: logoutRequest,
+    onSettled: () => {
+      queryClient.clear();
+      clearAll();
+      logout();
+      navigate("/login", { replace: true });
+    },
+  });
 
   return (
-    <>
-      <div id="top-navigation">
-        <TopNavigation
-          i18nStrings={TOP_NAV_I18N}
-          identity={{
-            href: productHomeHref,
-            logo: {
-              alt: "Porto Marine Services",
-              src: "/porto-marine-logo.svg",
-            },
-            onFollow: (event) => {
-              event.preventDefault();
-              navigate(productHomeHref);
-            },
-          }}
-        />
+    <div className="porto-shell">
+      <header id="top-navigation">
+        <a className="porto-skip-link" href="#main-content">Skip to main content</a>
+        <Link className="porto-home" to={productHomeHref}>
+          <img alt="Porto Marine Services" width="208" height="45" src="/porto-marine-logo.svg" />
+        </Link>
         <div className="product-switcher">
           <ProductSwitcher currentProductKey={currentProductKey} isClient={isClient} products={products} />
         </div>
-      </div>
+        <div className="porto-account">
+          <span className="porto-account__avatar" aria-hidden="true">{initials}</span>
+          <ButtonDropdown
+            ariaLabel={`Account, ${profileName}, ${profileRole}`}
+            loading={logoutMutation.isPending}
+            items={[{ id: "account", text: "Account", href: "/account" }, { id: "sign-out", text: "Sign out" }]}
+            onItemFollow={(event) => {
+              event.preventDefault();
+              navigate("/account");
+            }}
+            onItemClick={({ detail }) => {
+              if (detail.id === "sign-out") logoutMutation.mutate();
+            }}
+          >
+            <span className="porto-account__name">{profileName}</span>
+            <span className="porto-account__mobile">{initials}</span>
+          </ButtonDropdown>
+        </div>
+      </header>
       <AppShellLayout />
-    </>
+      <footer id="porto-footer">
+        <span className="porto-footer__mark" aria-hidden="true">
+          <img alt="" width="110" height="24" src="/porto-marine-logo.svg" />
+        </span>
+        <span>Porto Marine Services</span>
+      </footer>
+    </div>
   );
 }

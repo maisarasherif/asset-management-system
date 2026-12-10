@@ -562,7 +562,11 @@ test.describe("HR/Admin product E2E", () => {
       };
       const originalViewport = page.viewportSize();
       await page.setViewportSize({ width: 390, height: 844 });
+      const openNavigation = page.getByRole("button", { name: "Open primary navigation", exact: true });
+      await expect(openNavigation).toBeVisible();
+      await openNavigation.click();
       await page.getByRole("button", { name: "Close primary navigation", exact: true }).click();
+      await expect(openNavigation).toBeVisible();
       await openPermanentDelete(companyName);
       await expect(deleteDialog.getByText(companyName, { exact: true })).toBeVisible();
       await expect(deleteButton).toBeDisabled();
@@ -751,6 +755,12 @@ test.describe("HR/Admin product E2E", () => {
         const page = await context.newPage();
         await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
         await page.goto("/hr-admin");
+        await expect(page.getByRole("navigation", { name: "Breadcrumbs" })).toContainText("HR/Admin");
+        await expect(page.locator(".hr-compliance-totals dd")).toHaveText(
+          (["expired_count", "expiring_soon_count", "valid_count"] as const).map(key =>
+            new Intl.NumberFormat("en-US").format(overview.groups.reduce((sum, group) => sum + group[key], 0))
+          )
+        );
         const chart = page.getByRole("region", { name: "Compliance dashboard" });
         await expect(chart.getByRole("heading", { name: "Compliance status" })).toBeVisible();
         await expect(chart.getByRole("application", { name: "Compliance status by subject group" })).toBeVisible();

@@ -7,7 +7,6 @@ import {
   Box,
   Button,
   ButtonDropdown,
-  Container,
   ContentLayout,
   FormField,
   Header,
@@ -504,46 +503,27 @@ export function HRAdminPersonsPage() {
         {hrRole === "VIEWER" ? (
           <Alert type="info">Viewer access allows you to inspect and download records, but not change person records.</Alert>
         ) : null}
-        <Container>
-          <SpaceBetween size="m">
-            <ListFilters controls={controls} label="Search people" facets={[{ key: "status", label: "Status", options: activeArchived }, { key: "department", label: "Department", options: departments.map((row) => ({ value: row.department_name, label: row.department_name })) }]} />
-            <Table
-              columnDefinitions={columns}
-              empty={
-                <PageEmpty
-                  action={
-                    canWrite ? (
-                      <Button
-                        onClick={() =>
-                          setEditor({
-                            mode: "create",
-                            person_code: "",
-                            full_name: "",
-                            department: "",
-                            role_title: "",
-                          })
-                        }
-                        variant="primary"
-                      >
-                        Create person
-                      </Button>
-                    ) : undefined
-                  }
-                  description={
-                    controls.hasCriteria
-                      ? "No person records match the current search."
-                      : "Create the first person before adding employment, certification, or other responsibility records."
-                  }
-                  title={controls.hasCriteria ? "No matching persons" : "No persons yet"}
-                />
+        <Table
+          className="hr-registry"
+          ariaLabels={{ tableLabel: "Person records" }}
+          filter={<ListFilters controls={controls} label="Search people" facets={[{ key: "status", label: "Status", options: activeArchived }, { key: "department", label: "Department", options: departments.map((row) => ({ value: row.department_name, label: row.department_name })) }]} />}
+          columnDefinitions={columns}
+          empty={
+            <PageEmpty
+              embedded
+              description={
+                controls.hasCriteria
+                  ? "No person records match the current search."
+                  : canWrite ? "Create the first person before adding employment, certification, or other responsibility records." : "No person records have been added."
               }
-              header={<Header counter={`(${peopleQuery.data?.meta.total ?? 0})`}>Person records</Header>}
-              items={filteredPeople}
-              pagination={<ListPagination controls={controls} meta={peopleQuery.data?.meta} />}
-              trackBy="person_id"
+              title={controls.hasCriteria ? "No matching persons" : "No persons yet"}
             />
-          </SpaceBetween>
-        </Container>
+          }
+          header={<Header counter={`(${peopleQuery.data?.meta.total ?? 0})`}>Person records</Header>}
+          items={filteredPeople}
+          pagination={<ListPagination controls={controls} meta={peopleQuery.data?.meta} />}
+          trackBy="person_id"
+        />
       </SpaceBetween>
 
       <PersonEditorModal

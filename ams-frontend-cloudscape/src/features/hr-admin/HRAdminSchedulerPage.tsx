@@ -257,6 +257,7 @@ export function HRAdminSchedulerPage() {
           }
         >
           <Table
+            className="hr-registry"
             columnDefinitions={taskColumns}
             empty={<Box color="text-body-secondary">No HR/Admin reminder jobs have been recorded.</Box>}
             items={tasksQuery.data?.data ?? []}
@@ -277,6 +278,7 @@ export function HRAdminSchedulerPage() {
           }
         >
           <Table
+            className="hr-registry"
             columnDefinitions={failureColumns}
             empty={<Box color="text-body-secondary">No failed HR/Admin reminder jobs have been recorded.</Box>}
             items={failuresQuery.data?.data ?? []}

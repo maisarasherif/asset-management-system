@@ -7,7 +7,6 @@ import {
   Box,
   Button,
   ButtonDropdown,
-  Container,
   ContentLayout,
   FormField,
   Header,
@@ -494,46 +493,27 @@ export function HRAdminCompaniesPage() {
         {hrRole === "VIEWER" ? (
           <Alert type="info">Viewer access allows you to inspect and download records, but not change company records.</Alert>
         ) : null}
-        <Container>
-          <SpaceBetween size="m">
-            <ListFilters controls={controls} label="Search companies" facets={[{ key: "status", label: "Status", options: activeArchived }, { key: "company_kind", label: "Company kind", options: companyKindOptions }]} />
-            <Table
-              columnDefinitions={columns}
-              empty={
-                <PageEmpty
-                  action={
-                    canWrite ? (
-                      <Button
-                        onClick={() =>
-                          setEditor({
-                            mode: "create",
-                            company_code: "",
-                            company_name: "",
-                            company_kind: "LEGAL_ENTITY",
-                            location: "",
-                          })
-                        }
-                        variant="primary"
-                      >
-                        Create company
-                      </Button>
-                    ) : undefined
-                  }
-                  description={
-                    controls.hasCriteria
-                      ? "No company records match the current search."
-                      : "Create the first company before adding office, license, tenancy, or staff housing records."
-                  }
-                  title={controls.hasCriteria ? "No matching companies" : "No companies yet"}
-                />
+        <Table
+          className="hr-registry"
+          ariaLabels={{ tableLabel: "Company records" }}
+          filter={<ListFilters controls={controls} label="Search companies" facets={[{ key: "status", label: "Status", options: activeArchived }, { key: "company_kind", label: "Company kind", options: companyKindOptions }]} />}
+          columnDefinitions={columns}
+          empty={
+            <PageEmpty
+              embedded
+              description={
+                controls.hasCriteria
+                  ? "No company records match the current search."
+                  : "Create the first company before adding office, license, tenancy, or staff housing records."
               }
-              header={<Header counter={`(${companiesQuery.data?.meta.total ?? 0})`}>Company records</Header>}
-              items={filteredCompanies}
-              pagination={<ListPagination controls={controls} meta={companiesQuery.data?.meta} />}
-              trackBy="company_id"
+              title={controls.hasCriteria ? "No matching companies" : "No companies yet"}
             />
-          </SpaceBetween>
-        </Container>
+          }
+          header={<Header counter={`(${companiesQuery.data?.meta.total ?? 0})`}>Company records</Header>}
+          items={filteredCompanies}
+          pagination={<ListPagination controls={controls} meta={companiesQuery.data?.meta} />}
+          trackBy="company_id"
+        />
       </SpaceBetween>
 
       <CompanyEditorModal

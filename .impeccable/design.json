@@ -1,0 +1,347 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T15:36:37.327Z",
+  "title": "Design System for Porto Marine Services Asset Management",
+  "extensions": {
+    "colorMeta": {
+      "navy": {
+        "role": "primary",
+        "displayName": "Porto navy",
+        "tonalRamp": [
+          "oklch(17% 0.020 253)",
+          "oklch(28% 0.037 253)",
+          "oklch(39% 0.048 253)",
+          "oklch(50% 0.056 253)",
+          "oklch(61% 0.054 253)",
+          "oklch(72% 0.039 253)",
+          "oklch(83% 0.025 253)",
+          "oklch(95% 0.010 253)"
+        ]
+      },
+      "navy-raised": {
+        "role": "primary",
+        "displayName": "Raised navy",
+        "tonalRamp": [
+          "oklch(17% 0.024 253)",
+          "oklch(28% 0.045 253)",
+          "oklch(39% 0.059 253)",
+          "oklch(50% 0.070 253)",
+          "oklch(61% 0.066 253)",
+          "oklch(72% 0.049 253)",
+          "oklch(83% 0.031 253)",
+          "oklch(95% 0.013 253)"
+        ]
+      },
+      "aqua": {
+        "role": "primary",
+        "displayName": "Navigation aqua",
+        "tonalRamp": [
+          "oklch(17% 0.021 192)",
+          "oklch(28% 0.038 192)",
+          "oklch(39% 0.050 192)",
+          "oklch(50% 0.059 192)",
+          "oklch(61% 0.056 192)",
+          "oklch(72% 0.041 192)",
+          "oklch(83% 0.027 192)",
+          "oklch(95% 0.011 192)"
+        ]
+      },
+      "aqua-focus": {
+        "role": "primary",
+        "displayName": "Rail focus aqua",
+        "tonalRamp": [
+          "oklch(17% 0.034 191)",
+          "oklch(28% 0.063 191)",
+          "oklch(39% 0.083 191)",
+          "oklch(50% 0.098 191)",
+          "oklch(61% 0.093 191)",
+          "oklch(72% 0.068 191)",
+          "oklch(83% 0.044 191)",
+          "oklch(95% 0.018 191)"
+        ]
+      },
+      "action-blue": {
+        "role": "primary",
+        "displayName": "Cloudscape action blue",
+        "tonalRamp": [
+          "oklch(17% 0.068 257)",
+          "oklch(28% 0.127 257)",
+          "oklch(39% 0.166 257)",
+          "oklch(50% 0.195 257)",
+          "oklch(61% 0.186 257)",
+          "oklch(72% 0.137 257)",
+          "oklch(83% 0.088 257)",
+          "oklch(95% 0.035 257)"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "tonalRamp": [
+          "oklch(17% 0.000 0)",
+          "oklch(28% 0.000 0)",
+          "oklch(39% 0.000 0)",
+          "oklch(50% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(83% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "mist": {
+        "role": "neutral",
+        "displayName": "Dashboard mist",
+        "tonalRamp": [
+          "oklch(17% 0.004 252)",
+          "oklch(28% 0.007 252)",
+          "oklch(39% 0.010 252)",
+          "oklch(50% 0.011 252)",
+          "oklch(61% 0.011 252)",
+          "oklch(72% 0.008 252)",
+          "oklch(83% 0.005 252)",
+          "oklch(95% 0.002 252)"
+        ]
+      },
+      "table-header": {
+        "role": "neutral",
+        "displayName": "Queue header mist",
+        "tonalRamp": [
+          "oklch(17% 0.004 252)",
+          "oklch(28% 0.007 252)",
+          "oklch(39% 0.010 252)",
+          "oklch(50% 0.011 252)",
+          "oklch(61% 0.011 252)",
+          "oklch(72% 0.008 252)",
+          "oklch(83% 0.005 252)",
+          "oklch(95% 0.002 252)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Dashboard ink",
+        "tonalRamp": [
+          "oklch(17% 0.014 254)",
+          "oklch(28% 0.026 254)",
+          "oklch(39% 0.035 254)",
+          "oklch(50% 0.041 254)",
+          "oklch(61% 0.039 254)",
+          "oklch(72% 0.028 254)",
+          "oklch(83% 0.018 254)",
+          "oklch(95% 0.007 254)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted dashboard ink",
+        "tonalRamp": [
+          "oklch(17% 0.018 256)",
+          "oklch(28% 0.034 256)",
+          "oklch(39% 0.045 256)",
+          "oklch(50% 0.053 256)",
+          "oklch(61% 0.050 256)",
+          "oklch(72% 0.037 256)",
+          "oklch(83% 0.024 256)",
+          "oklch(95% 0.009 256)"
+        ]
+      },
+      "shell-line": {
+        "role": "neutral",
+        "displayName": "Shell divider",
+        "tonalRamp": [
+          "oklch(17% 0.008 248)",
+          "oklch(28% 0.015 248)",
+          "oklch(39% 0.019 248)",
+          "oklch(50% 0.023 248)",
+          "oklch(61% 0.022 248)",
+          "oklch(72% 0.016 248)",
+          "oklch(83% 0.010 248)",
+          "oklch(95% 0.004 248)"
+        ]
+      },
+      "rail-text": {
+        "role": "neutral",
+        "displayName": "Rail text",
+        "tonalRamp": [
+          "oklch(17% 0.004 248)",
+          "oklch(28% 0.008 248)",
+          "oklch(39% 0.010 248)",
+          "oklch(50% 0.012 248)",
+          "oklch(61% 0.011 248)",
+          "oklch(72% 0.008 248)",
+          "oklch(83% 0.005 248)",
+          "oklch(95% 0.002 248)"
+        ]
+      },
+      "rail-muted": {
+        "role": "neutral",
+        "displayName": "Rail group text",
+        "tonalRamp": [
+          "oklch(17% 0.011 248)",
+          "oklch(28% 0.021 248)",
+          "oklch(39% 0.027 248)",
+          "oklch(50% 0.032 248)",
+          "oklch(61% 0.030 248)",
+          "oklch(72% 0.022 248)",
+          "oklch(83% 0.014 248)",
+          "oklch(95% 0.006 248)"
+        ]
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Success",
+        "tonalRamp": [
+          "oklch(17% 0.054 148)",
+          "oklch(28% 0.099 148)",
+          "oklch(39% 0.130 148)",
+          "oklch(50% 0.153 148)",
+          "oklch(61% 0.145 148)",
+          "oklch(72% 0.107 148)",
+          "oklch(83% 0.069 148)",
+          "oklch(95% 0.028 148)"
+        ]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Warning",
+        "tonalRamp": [
+          "oklch(17% 0.037 76)",
+          "oklch(28% 0.068 76)",
+          "oklch(39% 0.089 76)",
+          "oklch(50% 0.105 76)",
+          "oklch(61% 0.100 76)",
+          "oklch(72% 0.074 76)",
+          "oklch(83% 0.047 76)",
+          "oklch(95% 0.019 76)"
+        ]
+      },
+      "error": {
+        "role": "status",
+        "displayName": "Error",
+        "tonalRamp": [
+          "oklch(17% 0.080 29)",
+          "oklch(28% 0.149 29)",
+          "oklch(39% 0.195 29)",
+          "oklch(50% 0.230 29)",
+          "oklch(61% 0.218 29)",
+          "oklch(72% 0.161 29)",
+          "oklch(83% 0.103 29)",
+          "oklch(95% 0.041 29)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "shell": {
+        "displayName": "Shell",
+        "purpose": "Base font stack for shared Porto chrome."
+      },
+      "page-heading": {
+        "displayName": "Dashboard title",
+        "purpose": "Page name and highest heading level."
+      },
+      "asset-heading": {
+        "displayName": "Asset name",
+        "purpose": "Name of the currently selected asset."
+      },
+      "queue-heading": {
+        "displayName": "Queue title",
+        "purpose": "Desktop certificate action queue heading."
+      },
+      "asset-id": {
+        "displayName": "Asset ID",
+        "purpose": "Record identifier in the asset summary."
+      }
+    },
+    "breakpoints": [
+      {
+        "name": "shell-narrow-max",
+        "value": "360px"
+      },
+      {
+        "name": "search-full-row-max",
+        "value": "460px"
+      },
+      {
+        "name": "dashboard-compact-max",
+        "value": "700px"
+      },
+      {
+        "name": "shell-compact-max",
+        "value": "760px"
+      },
+      {
+        "name": "shell-pinned-min",
+        "value": "1101px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Open workspace",
+      "kind": "button",
+      "refersTo": "workspace-button",
+      "description": "Cloudscape normal button with a visible label and trailing arrow.",
+      "html": "<button type=\"button\" class=\"ds-workspace\">Open workspace <svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M1 8h12M8 3l5 5-5 5\"/></svg></button>",
+      "css": ".ds-workspace{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:2px 20px;border:2px solid #006ce0;border-radius:20px;background:#fff;color:#006ce0;font:700 14px/20px \"Open Sans\",Arial,sans-serif;cursor:pointer}.ds-workspace:hover{background:#f0fbff;color:#002b66;border-color:#002b66}.ds-workspace:focus-visible{outline:2px solid #006ce0;outline-offset:2px}.ds-workspace:active{background:#d1f1ff;color:#002b66;border-color:#002b66}"
+    },
+    {
+      "name": "Certificate search",
+      "kind": "input",
+      "refersTo": "certificate-search",
+      "description": "A Cloudscape search input at the start of the queue filter group.",
+      "html": "<label class=\"ds-search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"4.5\"/><path d=\"m10.5 10.5 4 4\"/></svg><input type=\"search\" aria-label=\"Search certificates\" placeholder=\"Search certificates\"></label>",
+      "css": ".ds-search{position:relative;display:inline-flex;align-items:center;width:min(100%,224px);color:#656871}.ds-search svg{position:absolute;left:12px;pointer-events:none}.ds-search input{box-sizing:border-box;width:100%;min-height:32px;padding:4px 12px 4px 36px;border:1px solid #8c8c94;border-radius:8px;background:#fff;color:#0f141a;font:400 14px/20px \"Open Sans\",Arial,sans-serif}.ds-search input::placeholder{color:#656871;font-style:italic}.ds-search input:focus-visible{outline:2px solid #006ce0;outline-offset:-2px}"
+    },
+    {
+      "name": "Current asset picker",
+      "kind": "input",
+      "refersTo": "asset-picker",
+      "description": "Cloudscape asset selection trigger with the asset name and asset ID.",
+      "html": "<div class=\"ds-picker\"><span id=\"ds-asset-label\">Current asset</span><button type=\"button\" aria-labelledby=\"ds-asset-label ds-asset-value\" aria-expanded=\"false\" aria-haspopup=\"listbox\"><span id=\"ds-asset-value\">Atlas Dive Spread<small>001</small></span><svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M1 3h10L6 10Z\"/></svg></button></div>",
+      "css": ".ds-picker{width:min(100%,228px);padding:8px;background:#071e37;color:#edf4fb;font:700 14px/20px \"Open Sans\",Arial,sans-serif}.ds-picker button{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:51px;margin-top:7px;padding:6px 12px;border:1px solid #849eb7;border-radius:8px;background:#112f50;color:#fff;font:inherit;text-align:left;cursor:pointer}.ds-picker button:hover{background:#1b4064}.ds-picker button:focus-visible{outline:2px solid #7ce4df;outline-offset:1px}.ds-picker small{display:block;color:#afe9e6;font:400 12px/16px \"Open Sans\",Arial,sans-serif}"
+    },
+    {
+      "name": "Current navigation destination",
+      "kind": "nav",
+      "refersTo": "active-destination",
+      "description": "Aqua selection on the Porto rail with an icon, label, and visible focus.",
+      "html": "<nav class=\"ds-rail\" aria-label=\"Primary navigation\"><a href=\"/dashboard\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1m0 12h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1m10-4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1m0-8h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1\"/></svg>Dashboard</a><a href=\"/assets\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2\"/></svg>Asset Directory</a></nav>",
+      "css": ".ds-rail{width:min(100%,244px);padding:10px;background:#071e37}.ds-rail a{box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:38px;padding:8px 10px;border-radius:8px;color:#edf4fb;font:400 15px/20px \"Open Sans\",Arial,sans-serif;text-decoration:none}.ds-rail a:hover{background:#193957;color:#fff}.ds-rail a[aria-current=\"page\"]{background:#afe9e6;color:#071e37;font-weight:750}.ds-rail a:focus-visible{outline:2px solid #7ce4df;outline-offset:1px}"
+    },
+    {
+      "name": "Asset summary",
+      "kind": "card",
+      "refersTo": "asset-summary",
+      "description": "Cloudscape Container layout for asset identity and context when a photo is unavailable.",
+      "html": "<article class=\"ds-asset\"><span class=\"ds-asset-id\">001</span><h3>Atlas Dive Spread</h3><span class=\"ds-asset-status\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"7\"/><path d=\"m4.5 8 2.5 2.5 4.5-5\"/></svg>Green tag · Available</span><p>Jebel Ali · Offshore operations</p></article>",
+      "css": ".ds-asset{box-sizing:border-box;display:grid;align-content:center;justify-items:start;gap:7px;min-height:190px;padding:20px clamp(18px,3vw,37px);border:1px solid #c6c6cd;border-radius:16px;background:#fff;color:#101f31;font:400 14px/20px \"Open Sans\",Arial,sans-serif}.ds-asset h3{margin:0;font-size:2.3rem;font-weight:750;line-height:1.12;letter-spacing:-.02em;overflow-wrap:anywhere}.ds-asset-id{color:#445975;font:650 .88rem/1.4 Consolas,\"Liberation Mono\",monospace}.ds-asset-status{display:inline-flex;align-items:center;gap:5px;color:#00802f}.ds-asset p{margin:0;color:#445975}@media(max-width:700px){.ds-asset{min-height:0;padding:16px 18px 18px}.ds-asset h3{font-size:1.65rem}}"
+    },
+    {
+      "name": "Certificate status",
+      "kind": "custom",
+      "description": "Cloudscape status indicator with its warning icon and readable status text.",
+      "html": "<span class=\"ds-status\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 2 1 14h14L8 2Z\"/><path d=\"M8 6v4m0 1v1\"/></svg>Expiring Soon</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;gap:5px;color:#855900;font:400 14px/20px \"Open Sans\",Arial,sans-serif}.ds-status svg{flex:none}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Porto Marine operations",
+    "overview": "The shared shell gives operators a recognizable place to work. Its navy rail keeps the current destination visible, and white content surfaces make asset details and certificate risk easy to scan.\n\nOn the AMS dashboard, the selected asset leads into the certificate action queue. Maintenance and reporting follow the queue.",
+    "keyCharacteristics": [
+      "Porto mark and product on the left of the white header, with account access on the right.",
+      "Navy navigation with aqua for the current destination and subtle depth contours at the foot of the desktop rail.",
+      "White Cloudscape work surfaces on a cool mist dashboard canvas."
+    ],
+    "rules": [
+      {
+        "name": "The Navigation and Status Rule",
+        "body": "Use aqua for current location and pair certificate status colors with the Cloudscape icon and label.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cloudscape Rule",
+        "body": "Start new workflows with Cloudscape components and reuse the shared Porto shell for product identity and navigation.",
+        "section": "components"
+      }
+    ]
+  }
+}

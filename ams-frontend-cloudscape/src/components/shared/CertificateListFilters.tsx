@@ -13,14 +13,16 @@ const certificateStatusFacet = { key: "status", label: "Validity", options: [
 
 const toTestOption = (item: Pick<TestType, "test_id" | "test_name">) => ({ label: item.test_name, value: item.test_id });
 
-export function CertificateListFilters({ controls, clientAssetId, children }: {
+export function CertificateListFilters({ controls, clientAssetId, children, compact = false }: {
   controls: ListControls;
   clientAssetId?: string;
   children?: ReactNode;
+  compact?: boolean;
 }) {
   const [selected, setSelected] = useState<ReturnType<typeof toTestOption> | null>(null);
   const testId = controls.filters.test_id;
-  return <ListFilters controls={controls} label="Search certificates" facets={[certificateStatusFacet]}>
+  const facets = compact ? [{ ...certificateStatusFacet, label: "Status", allLabel: "All statuses" }] : [certificateStatusFacet];
+  return <ListFilters controls={controls} label="Search certificates" facets={facets} compact={compact}>
     <FormField label="Certificate type">
       <PagedSelect label="Certificate type" queryKey={["test-types", "certificate-filter", clientAssetId]}
         load={(page, search) => clientAssetId

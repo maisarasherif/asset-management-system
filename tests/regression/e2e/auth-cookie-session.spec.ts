@@ -25,8 +25,7 @@ test.describe("HTTP-only cookie session", () => {
     const secondTab = await context.newPage();
     await secondTab.goto("/assets");
     await expect(secondTab).toHaveURL(/\/assets$/);
-    await secondTab.getByRole("navigation", { name: "Primary navigation" })
-      .locator('button[aria-haspopup="menu"]').click();
+    await secondTab.getByRole("banner").getByRole("button", { name: /^Account,/ }).click();
     await secondTab.getByRole("menuitem", { name: "Account", exact: true }).click();
     await expect(secondTab).toHaveURL(/\/account$/);
     await expect(secondTab.getByRole("heading", { name: "Account", exact: true })).toBeVisible();

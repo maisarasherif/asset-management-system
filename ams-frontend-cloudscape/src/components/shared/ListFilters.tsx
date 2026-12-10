@@ -1,4 +1,4 @@
-import { Button, FormField, Input, Pagination, SpaceBetween, TextFilter } from "@cloudscape-design/components";
+import { Button, FormField, Input, Pagination, Popover, SpaceBetween, TextFilter } from "@cloudscape-design/components";
 import { useEffect, useState, type ReactNode } from "react";
 import type { PaginationMeta } from "../../types/ams";
 import { Select } from "./OptimizedSelect";
@@ -12,6 +12,7 @@ interface FilterOption {
 export interface ListFacet {
   key: string;
   label: string;
+  allLabel?: string;
   options: readonly FilterOption[];
   clear?: readonly string[] | ((value: string) => readonly string[]);
 }
@@ -21,35 +22,65 @@ export function ListFilters({
   label,
   facets = [],
   children,
+  compact = false,
 }: {
   controls: ListControls;
   label: string;
   facets?: readonly ListFacet[];
   children?: ReactNode;
+  compact?: boolean;
 }) {
+  const search = <TextFilter filteringAriaLabel={label} filteringPlaceholder={label} filteringText={controls.text}
+    onChange={({ detail }) => controls.onSearch(detail.filteringText.slice(0, 200))} />;
+
+  const facetSelect = ({ key, label: title, options, clear = [], allLabel = "All" }: ListFacet) => {
+    const all = { label: allLabel, value: "" };
+    return <Select
+      ariaLabel={title}
+      filteringType="none"
+      options={[all, ...options]}
+      selectedOption={options.find(({ value }) => value === controls.filters[key]) ?? all}
+      onChange={({ detail }) => {
+        const value = detail.selectedOption.value ?? "";
+        const fieldsToClear = typeof clear === "function" ? clear(value) : clear;
+        controls.setFilters({
+          ...Object.fromEntries(fieldsToClear.map((field) => [field, ""])),
+          [key]: value,
+        });
+      }}
+    />;
+  };
+  const clearButton = controls.hasCriteria && <Button onClick={controls.clear}>Clear filters</Button>;
+
+  if (compact) {
+    return (
+      <div className="compact-list-filters">
+        <div className="compact-list-filters__search">{search}</div>
+        {facets.map((facet) => <div key={facet.key} className="compact-list-filters__facet">{facetSelect(facet)}</div>)}
+        <Popover
+          header="Certificate filters"
+          dismissAriaLabel="Close certificate filters"
+          position="bottom"
+          size="medium"
+          fixedWidth
+          triggerType="custom"
+          renderWithPortal
+          content={<SpaceBetween size="s">{children}{clearButton}</SpaceBetween>}
+        >
+          <Button ariaLabel="More certificate filters">Filters</Button>
+        </Popover>
+      </div>
+    );
+  }
+
   return (
     <SpaceBetween size="s">
-      <TextFilter filteringAriaLabel={label} filteringPlaceholder={label} filteringText={controls.text}
-        onChange={({ detail }) => controls.onSearch(detail.filteringText.slice(0, 200))} />
+      {search}
       {(facets.length > 0 || children || controls.hasCriteria) && (
         <div className="list-filter-facets">
-          {facets.map(({ key, label: title, options, clear = [] }) => {
-            const all = { label: "All", value: "" };
-            return <FormField key={key} label={title}>
-              <Select ariaLabel={title} filteringType="none" options={[all, ...options]}
-                selectedOption={options.find(({ value }) => value === controls.filters[key]) ?? all}
-                onChange={({ detail }) => {
-                  const value = detail.selectedOption.value ?? "";
-                  const fieldsToClear = typeof clear === "function" ? clear(value) : clear;
-                  controls.setFilters({
-                    ...Object.fromEntries(fieldsToClear.map((field) => [field, ""])),
-                    [key]: value,
-                  });
-                }} />
-            </FormField>;
-          })}
+          {facets.map((facet) => <FormField key={facet.key} label={facet.label}>{facetSelect(facet)}</FormField>)}
           {children}
-          {controls.hasCriteria && <Button onClick={controls.clear}>Clear filters</Button>}
+          {clearButton}
         </div>
       )}
     </SpaceBetween>

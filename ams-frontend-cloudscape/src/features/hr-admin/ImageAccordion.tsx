@@ -100,7 +100,7 @@ function SubjectPanel({
       }}
       onClick={onSelect}
     >
-      <img src={`/hr-admin/${label.toLowerCase()}.jpg`} alt="" draggable={false} />
+      <img src={`/hr-admin/${label.toLowerCase()}.jpg`} alt="" width="480" height="144" draggable={false} />
       <span className="hr-subject-panel__caption">
         <strong>
           {selected && <Icon name="status-positive" />} {label} ({group.subject_count})

@@ -576,7 +576,7 @@ test.describe("whole app regression", () => {
         "Work Orders",
         "Operating hours",
         "Asset details",
-        "Compliance Certificates Quick Navigation",
+        "Certificate action queue",
       ]);
       await expectRoute(page, "/assets", [
         "Assets directory",

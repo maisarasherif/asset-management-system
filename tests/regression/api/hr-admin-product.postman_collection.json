@@ -2021,6 +2021,10 @@
                   "  pm.expect(person.valid_count).to.eql(previousPerson.valid_count + 1);",
                   "  pm.expect(person.expiring_soon_count).to.eql(previousPerson.expiring_soon_count);",
                   "  pm.expect(groups.find(g => g.subject_type === 'COMPANY')).to.eql(before.find(g => g.subject_type === 'COMPANY'));",
+                  "  const total = (rows, key) => rows.reduce((sum, group) => sum + group[key], 0);",
+                  "  pm.expect(total(groups, 'expired_count')).to.eql(total(before, 'expired_count') - 1);",
+                  "  pm.expect(total(groups, 'expiring_soon_count')).to.eql(total(before, 'expiring_soon_count'));",
+                  "  pm.expect(total(groups, 'valid_count')).to.eql(total(before, 'valid_count') + 1);",
                   "});"
                 ]
               }

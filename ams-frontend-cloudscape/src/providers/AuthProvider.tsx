@@ -8,7 +8,6 @@ import {
 } from "react";
 import { getSession, listPlatformProducts, logoutRequest } from "../lib/api/ams";
 import { configureApiClient } from "../lib/api/client";
-import { trainingMatrixPrototypePath } from "../features/hr-admin/training-matrix-prototype/path";
 import { sessionFromLoginResponse } from "./auth-session";
 import { AuthContext, type AuthContextValue } from "./auth-context";
 import type { AuthSession, ProductAccess, ProductKey, ProductRole } from "../types/ams";
@@ -20,7 +19,6 @@ const GUEST_PATHS = new Set([
   "/login",
   "/forgot-password",
   "/reset-password",
-  ...(import.meta.env.DEV ? [trainingMatrixPrototypePath] : []),
 ]);
 const EMPTY_PRODUCTS: ProductAccess[] = [];
 

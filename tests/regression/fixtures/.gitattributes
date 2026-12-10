@@ -1,0 +1,2 @@
+# The external renewal regression checks the SHA-256 of the original PDF bytes.
+sample-certificate.pdf -text

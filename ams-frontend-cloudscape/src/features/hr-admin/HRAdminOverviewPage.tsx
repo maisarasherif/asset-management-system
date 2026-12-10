@@ -1,4 +1,4 @@
-import { Button, Container, ContentLayout, Header, SpaceBetween } from "@cloudscape-design/components";
+import { Button, ContentLayout, Header, SpaceBetween } from "@cloudscape-design/components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -6,19 +6,9 @@ import { PageEmpty, PageError, PageLoading } from "../../components/shared/PageS
 import { getHRAdminOverview } from "../../lib/api/ams";
 import { useAuth } from "../../providers/auth-context";
 import type { HRAdminSubjectType } from "../../types/ams";
-import { ComplianceStatusChart } from "./ComplianceStatusChart";
+import { ComplianceStatusChart, ComplianceTotals } from "./ComplianceStatusChart";
 import { ImageAccordion } from "./ImageAccordion";
 import { SubjectDirectory } from "./SubjectDirectory";
-
-const SECTION_TITLES: Record<string, string> = {
-  persons: "Persons",
-  vehicles: "Vehicles",
-  companies: "Companies",
-  records: "Compliance records",
-  "record-types": "Record types",
-  "reminder-policy": "Reminder policy",
-  "notification-config": "Notification config",
-};
 
 export function HRAdminOverviewPage() {
   const navigate = useNavigate();
@@ -73,28 +63,12 @@ export function HRAdminOverviewPage() {
 
   if (section) {
     return (
-      <ContentLayout
-        header={
-          <Header
-            actions={isAdmin ? <Button variant="primary">Create record</Button> : undefined}
-            description="This product area is ready for the dedicated HR/Admin workflow pages."
-            variant="h1"
-          >
-            {SECTION_TITLES[section] ?? "HR/Admin"}
-          </Header>
-        }
-      >
-        <Container>
-          <PageEmpty
-            action={
-              <Button onClick={() => navigate("/hr-admin")} variant="normal">
-                Back to overview
-              </Button>
-            }
-            description="The separate HR/Admin shell is active. This route is reserved for the focused page implementation."
-            title={`${SECTION_TITLES[section] ?? "HR/Admin"} page is next`}
-          />
-        </Container>
+      <ContentLayout header={<Header variant="h1">Page unavailable</Header>}>
+        <PageEmpty
+          action={<Button href="/hr-admin">Back to overview</Button>}
+          description="Return to the overview or choose a page from the HR/Admin navigation."
+          title="This page isn’t available"
+        />
       </ContentLayout>
     );
   }
@@ -105,12 +79,12 @@ export function HRAdminOverviewPage() {
         <Header
           actions={
             isAdmin ? (
-              <SpaceBetween direction="horizontal" size="xs">
+              <div className="hr-header-actions">
                 <Button onClick={() => navigate("/hr-admin/record-types")}>Manage record types</Button>
                 <Button onClick={() => navigate("/hr-admin/records")} variant="primary">
-                  Create record
+                  View records
                 </Button>
-              </SpaceBetween>
+              </div>
             ) : (
               <Button onClick={() => navigate("/hr-admin/records")} variant="primary">
                 View records
@@ -126,6 +100,7 @@ export function HRAdminOverviewPage() {
     >
       {summary.data ? (
         <SpaceBetween size="l">
+          <ComplianceTotals groups={summary.data.groups} />
           <div ref={photoPanels} data-hr-overview-region>
             <ImageAccordion groups={summary.data.groups} selected={selected} onSelect={setSelected} />
           </div>

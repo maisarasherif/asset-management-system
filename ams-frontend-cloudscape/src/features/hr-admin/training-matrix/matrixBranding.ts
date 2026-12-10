@@ -2,10 +2,8 @@ import { formatDocumentDate } from "../hrAdminDates";
 
 export const matrixTitle = "PMS Training and Compliance Matrix";
 export const matrixLogoUrl = `${import.meta.env.BASE_URL}porto-marine-logo.svg`;
-export const matrixSampleLabel = "Sample personnel and compliance records";
-
-export function matrixFileName(sample: boolean, extension: "pdf" | "xlsx") {
-  return `${matrixTitle}${sample ? " - SAMPLE" : ""}.${extension}`;
+export function matrixFileName(extension: "pdf" | "xlsx") {
+  return `${matrixTitle}.${extension}`;
 }
 
 export function matrixGenerationLabel(generatedAt: Date) {

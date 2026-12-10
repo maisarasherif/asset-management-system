@@ -300,7 +300,7 @@ test.describe("client asset certificates browser flow", () => {
 
       await expect(page).toHaveURL(/\/client\/assets$/);
       await expect(page.getByRole("heading", { name: "Client asset portal" })).toBeVisible();
-      await expect(page.getByText(assetName, { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: assetName, exact: true })).toBeVisible();
       await expect(page.locator(`img[alt="${assetName} asset"]`)).toBeVisible();
       await expect(page.getByRole("link", { name: "Datasheet" })).toHaveAttribute(
         "href",

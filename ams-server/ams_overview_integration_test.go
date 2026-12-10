@@ -43,6 +43,22 @@ func TestAMSOverviewWorkOrderFilters(t *testing.T) {
 		}
 	})
 
+	t.Run("Certificate queue is asset scoped and ordered by expiry before pagination", func(t *testing.T) {
+		path := "/v1/certificates/dashboard?asset_id=" + assetID + "&limit=1"
+		first := get(path + "&page=1")
+		second := get(path + "&page=2")
+		assertField(t, first["meta"].(map[string]any), "total", 2)
+		for index, response := range []map[string]any{first, second} {
+			items := response["data"].([]any)
+			if len(items) != 1 {
+				t.Fatalf("page %d: got %d rows, want one", index+1, len(items))
+			}
+			row := items[0].(map[string]any)
+			assertField(t, row, "asset_id", assetID)
+			assertField(t, row, "certificate_name", []string{"Expired certificate", "Inspection at thirty days"}[index])
+		}
+	})
+
 	for _, fixture := range []struct {
 		name, dueDate, status string
 		dueHours              *int64

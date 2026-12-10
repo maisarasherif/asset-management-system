@@ -117,6 +117,7 @@ function SubjectRecords({
         <PageError description="Could not load this subject’s records." onRetry={() => void records.refetch()} />
       ) : (
         <Table<ComplianceRecord>
+          className="hr-registry"
           variant="embedded"
           trackBy="record_id"
           wrapLines
@@ -223,6 +224,7 @@ export function SubjectDirectory({ type, canWrite }: { type: HRAdminSubjectType;
             <PageError description="Could not load the directory." onRetry={() => void directory.refetch()} />
           ) : (
             <Table<Subject>
+              className="hr-registry"
               variant="embedded"
               selectionType="single"
               trackBy="id"
@@ -255,11 +257,11 @@ export function SubjectDirectory({ type, canWrite }: { type: HRAdminSubjectType;
       </Container>
       {selected ? (
         <SubjectRecords key={selected.id} subject={selected} type={type} canWrite={canWrite} />
-      ) : (
+      ) : items.length > 0 ? (
         <Container header={<Header variant="h2">Compliance records</Header>}>
           <Box color="text-body-secondary">Select a subject to view its records.</Box>
         </Container>
-      )}
+      ) : null}
     </SpaceBetween>
   );
 }

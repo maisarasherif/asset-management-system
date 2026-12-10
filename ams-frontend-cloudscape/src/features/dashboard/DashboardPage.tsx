@@ -3,18 +3,20 @@ import { CertificateListFilters } from "../../components/shared/CertificateListF
 import { ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
 import {
-  Box,
+  BreadcrumbGroup,
+  Cards,
   Button,
   ButtonDropdown,
   Container,
   ContentLayout,
   Header,
   SpaceBetween,
+  StatusIndicator,
   Table,
   type TableProps,
 } from "@cloudscape-design/components";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { PageEmpty, PageError, PageLoading } from "../../components/shared/PageStates";
 import { RouterLink } from "../../components/shared/RouterLink";
@@ -28,8 +30,12 @@ import {
 } from "../../lib/api/ams";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
-import { formatDate } from "../../utils/format";
+import type { Asset, CertificateWithContext } from "../../types/ams";
+import { formatDate, humanizeEnum } from "../../utils/format";
+import { certificateStatusType } from "../../utils/status";
+import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { DashboardOverview } from "./DashboardOverview";
+import "./dashboard.css";
 
 function filenameSegment(value: string | null | undefined) {
   return (value || "asset")
@@ -48,6 +54,62 @@ function downloadBlob(blob: Blob, filename: string) {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
+
+const compactQuery = window.matchMedia("(max-width: 700px)");
+function subscribeToCompact(onChange: () => void) {
+  compactQuery.addEventListener("change", onChange);
+  return () => compactQuery.removeEventListener("change", onChange);
+}
+
+function CurrentAsset({ asset }: { asset: Asset }) {
+  const [failedPhoto, setFailedPhoto] = useState<string>();
+  const photo = asset.photo && asset.photo !== failedPhoto ? asset.photo : null;
+  return (
+    <Container disableContentPaddings>
+      <div className={photo ? "dashboard-asset dashboard-asset--with-photo" : "dashboard-asset"}>
+        {photo && (
+          <div className="dashboard-asset__media">
+            <img
+              alt={`Photo of ${asset.name}`}
+              src={photo}
+              width="480"
+              height="192"
+              fetchPriority="high"
+              onError={() => setFailedPhoto(photo)}
+            />
+          </div>
+        )}
+        <div className="dashboard-asset__context">
+          <h2>{asset.name}</h2>
+          <span className="dashboard-asset__id" translate="no">{asset.display_id}</span>
+          <Availability quarantined={asset.quarantined} status={asset.status} />
+          {(asset.location || asset.assigned_project) && (
+            <ul className="dashboard-asset__location">
+              {asset.location && <li>{asset.location}</li>}
+              {asset.assigned_project && <li>{asset.assigned_project}</li>}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Container>
+  );
+}
+
+const certificateName = (item: CertificateWithContext) => (
+  <RouterLink to={`/assets/${item.asset_id}/components/${item.component_id}/certificates/${item.certificate_id}`}>
+    {item.certificate_name}
+  </RouterLink>
+);
+const certificateStatus = (item: CertificateWithContext) => (
+  <StatusIndicator type={certificateStatusType(item.status)}>{humanizeEnum(item.status)}</StatusIndicator>
+);
+const certificateExpiry = (item: CertificateWithContext) => formatDate(item.expiry_date);
+const certificateColumns: TableProps<CertificateWithContext>["columnDefinitions"] = [
+  { id: "name", header: "Certificate", width: "30%", cell: (item) => <TableCellText title={item.certificate_name}>{certificateName(item)}</TableCellText> },
+  { id: "component", header: "Component", width: "27%", cell: (item) => <TableCellText title={item.component_name}>{item.component_name}</TableCellText> },
+  { id: "status", header: "Status", width: "24%", cell: certificateStatus },
+  { id: "expiry", header: "Expiry", cell: certificateExpiry },
+];
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -87,6 +149,8 @@ export function DashboardPage() {
       { ...certificateControls.query, asset_id: activeAssetId ?? undefined }),
     enabled: Boolean(activeAssetId),
   });
+
+  const compact = useSyncExternalStore(subscribeToCompact, () => compactQuery.matches);
 
   const trackerMutation = useMutation({
     mutationFn: () => getAssetComponentCertificateSheet(activeAssetId!),
@@ -131,134 +195,114 @@ export function DashboardPage() {
     );
   }
 
-  const dashboard = dashboardQuery.data;
-  const latestColumns: TableProps<import("../../types/ams").CertificateWithContext>["columnDefinitions"] = [
-    {
-      id: "name",
-      header: "Certificate",
-      width: "28%",
-      minWidth: 220,
-      cell: (item) => (
-        <TableCellText title={item.certificate_name}>
-          <RouterLink to={`/assets/${item.asset_id}/components/${item.component_id}/certificates/${item.certificate_id}`}>
-            {item.certificate_name}
-          </RouterLink>
-        </TableCellText>
-      ),
-    },
-    {
-      id: "component",
-      header: "Component",
-      width: "24%",
-      minWidth: 200,
-      cell: (item) => <TableCellText title={item.component_name}>{item.component_name}</TableCellText>,
-    },
-    {
-      id: "issue",
-      header: "Issue date",
-      width: 130,
-      minWidth: 120,
-      cell: (item) => formatDate(item.issue_date),
-    },
-    {
-      id: "expiry",
-      header: "Expiry date",
-      width: 130,
-      minWidth: 120,
-      cell: (item) => formatDate(item.expiry_date),
-    },
-    {
-      id: "authority",
-      header: "Issuing authority",
-      width: "24%",
-      minWidth: 200,
-      cell: (item) => (
-        <TableCellText title={item.issuing_authority || "Not set"}>
-          {item.issuing_authority || "Not set"}
-        </TableCellText>
-      ),
-    },
-  ];
+  const { asset, summary } = dashboardQuery.data;
+  const workspaceHref = `/assets/${asset.asset_id}`;
+  const items = certificates.data?.data ?? [];
+  const total = certificates.data?.meta.total;
+  const queueFilters = (
+    <CertificateListFilters controls={certificateControls} compact>
+      <AssetComponentFilter assetId={asset.asset_id} controls={certificateControls} />
+      <AssetCategoryFilter assetId={asset.asset_id} controls={certificateControls} />
+    </CertificateListFilters>
+  );
+  const queueHeader = (
+    <Header variant="h2" counter={total == null ? undefined : `(${total})`} actions={compact ? undefined : queueFilters}>
+      Certificate action queue
+    </Header>
+  );
+  const queueEmpty = (
+    <div className="dashboard-queue__empty">
+      {certificates.isError ? (
+        <>
+          <p>Could not load certificates.</p>
+          <Button onClick={() => void certificates.refetch()}>Retry</Button>
+        </>
+      ) : certificateControls.hasCriteria ? (
+        <>
+          <p>No certificates match your filters.</p>
+          <Button onClick={certificateControls.clear}>Clear filters</Button>
+        </>
+      ) : <p>No certificates recorded for this asset.</p>}
+    </div>
+  );
+  const queueProps = {
+    header: queueHeader,
+    items,
+    empty: queueEmpty,
+    loading: certificates.isPending,
+    loadingText: "Loading certificates…",
+    trackBy: "certificate_id",
+    pagination: <ListPagination controls={certificateControls} meta={certificates.data?.meta} />,
+  };
 
   return (
-    <ContentLayout
-      header={
-        <Header
-          actions={
-            <div className="app-header-actions">
-              <div className="app-header-actions__desktop">
-                <SpaceBetween direction="horizontal" size="xs">
-                  <Button variant="primary" onClick={() => navigate(`/assets/${dashboard.asset.asset_id}`)}>
-                    Open workspace
-                  </Button>
-                  <Button
-                    loading={trackerMutation.isPending}
-                    onClick={() => trackerMutation.mutate()}
-                  >
-                    Download tracker
-                  </Button>
-                  {isAdmin ? (
-                    <Button onClick={() => navigate(`/assets/${dashboard.asset.asset_id}/edit`)}>
-                      Edit asset
-                    </Button>
-                  ) : null}
-                </SpaceBetween>
-              </div>
-              <div className="app-header-actions__mobile">
-                <Button variant="primary" onClick={() => navigate(`/assets/${dashboard.asset.asset_id}`)}>
+    <div className="porto-dashboard">
+      <BreadcrumbGroup
+        ariaLabel="Breadcrumbs"
+        items={[{ href: "/dashboard", text: "Asset Management" }, { href: "/dashboard", text: "Dashboard" }]}
+        onFollow={(event) => { event.preventDefault(); navigate(event.detail.href); }}
+      />
+      <ContentLayout
+        header={
+          <Header
+            variant="h1"
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button href={workspaceHref} iconName="arrow-right" iconAlign="right"
+                  onFollow={(event) => { event.preventDefault(); navigate(workspaceHref); }}>
                   Open workspace
                 </Button>
                 <ButtonDropdown
+                  variant="icon"
+                  ariaLabel="More asset actions"
+                  loading={trackerMutation.isPending}
                   items={[
-                    {
-                      id: "download-tracker",
-                      text: "Download tracker",
-                      disabled: trackerMutation.isPending,
-                    },
-                    ...(isAdmin
-                      ? [{ id: "edit-asset", text: "Edit asset" }]
-                      : []),
+                    { id: "download-tracker", text: "Download tracker" },
+                    ...(isAdmin ? [{ id: "edit-asset", text: "Edit asset", href: `${workspaceHref}/edit` }] : []),
                   ]}
                   onItemClick={({ detail }) => {
-                    if (detail.id === "download-tracker") {
-                      trackerMutation.mutate();
-                    }
-                    if (detail.id === "edit-asset") {
-                      navigate(`/assets/${dashboard.asset.asset_id}/edit`);
-                    }
+                    if (detail.id === "download-tracker") trackerMutation.mutate();
                   }}
-                >
-                  More actions
-                </ButtonDropdown>
-              </div>
-            </div>
-          }
-          description={`${dashboard.asset.display_id} - ${dashboard.asset.location || "No location set"}`}
-          variant="h1"
-        >
-          {dashboard.asset.name}
-        </Header>
-      }
-    >
-      <SpaceBetween direction="vertical" size="l">
-        <DashboardOverview key={dashboard.asset.asset_id} asset={dashboard.asset} summary={dashboard.summary} />
-
-        <Container header={<Header variant="h2">Compliance Certificates Quick Navigation</Header>}>
-          <Table
-            columnDefinitions={latestColumns}
-            empty={<Box color="text-body-secondary">No certificate data is available for this asset.</Box>}
-            items={certificates.data?.data ?? []}
-            loading={certificates.isPending}
-            loadingText="Loading certificates"
-            filter={<CertificateListFilters controls={certificateControls}>
-              <AssetComponentFilter assetId={dashboard.asset.asset_id} controls={certificateControls} />
-              <AssetCategoryFilter assetId={dashboard.asset.asset_id} controls={certificateControls} />
-            </CertificateListFilters>}
-            pagination={<ListPagination controls={certificateControls} meta={certificates.data?.meta} />}
-            variant="embedded"
-          />
-        </Container>
-      </SpaceBetween>
-    </ContentLayout>
+                  onItemFollow={(event) => {
+                    event.preventDefault();
+                    navigate(`${workspaceHref}/edit`);
+                  }}
+                />
+              </SpaceBetween>
+            }
+          >
+            Asset dashboard
+          </Header>
+        }
+      >
+        <SpaceBetween direction="vertical" size="l">
+          <CurrentAsset key={asset.asset_id} asset={asset} />
+          {compact ? (
+            <Cards
+              {...queueProps}
+              filter={queueFilters}
+              cardsPerRow={[{ cards: 1 }, { cards: 2, minWidth: 500 }]}
+              cardDefinition={{
+                header: certificateName,
+                sections: [
+                  { id: "component", header: "Component", content: (item: CertificateWithContext) => item.component_name },
+                  { id: "status", header: "Status", content: certificateStatus, width: 50 },
+                  { id: "expiry", header: "Expiry", content: certificateExpiry, width: 50 },
+                ],
+              }}
+            />
+          ) : (
+            <Table
+              {...queueProps}
+              className="dashboard-queue"
+              ariaLabels={{ tableLabel: "Certificate action queue" }}
+              columnDefinitions={certificateColumns}
+              wrapLines
+            />
+          )}
+          <DashboardOverview key={asset.asset_id} asset={asset} summary={summary} />
+        </SpaceBetween>
+      </ContentLayout>
+    </div>
   );
 }

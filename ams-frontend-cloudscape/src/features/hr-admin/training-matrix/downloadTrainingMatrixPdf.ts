@@ -1,10 +1,10 @@
 import { jsPDF } from "jspdf";
 import { autoTable, type Cell } from "jspdf-autotable";
-import { loadMatrixLogo, matrixFileName, matrixGenerationLabel, matrixSampleLabel, matrixTitle } from "./matrixBranding";
+import { loadMatrixLogo, matrixFileName, matrixGenerationLabel, matrixTitle } from "./matrixBranding";
 import { displayMatrixCell, matrixHeaderRows, type TrainingMatrix } from "./trainingMatrixData";
 import { rasterizeUnsupportedPdfText } from "./pdfCellText";
 
-export async function downloadTrainingMatrixPdf(matrix: TrainingMatrix, generatedAt: Date, sample = false) {
+export async function downloadTrainingMatrixPdf(matrix: TrainingMatrix, generatedAt: Date) {
   const logo = await loadMatrixLogo();
   const margin = 13;
   const preferredWidths = matrix.headers.flatMap(({ subcolumns }, index) =>
@@ -23,7 +23,7 @@ export async function downloadTrainingMatrixPdf(matrix: TrainingMatrix, generate
   const widths = preferredWidths.map((width) => width * widthScale);
   const renderedText = new WeakMap<Cell, NonNullable<ReturnType<typeof rasterizeUnsupportedPdfText>>>();
   const padding = 3 * textScale;
-  pdf.setProperties({ title: matrixTitle, subject: sample ? matrixSampleLabel : matrixTitle });
+  pdf.setProperties({ title: matrixTitle, subject: matrixTitle });
   pdf.setCreationDate(generatedAt);
 
   autoTable(pdf, {
@@ -75,11 +75,7 @@ export async function downloadTrainingMatrixPdf(matrix: TrainingMatrix, generate
     willDrawPage: () => {
       pdf.addImage(logo, "PNG", margin, 13, logoWidth, logoWidth * logo.height / logo.width, "pms-logo");
       pdf.setFont("helvetica", "bold").setFontSize(19).setTextColor("#0f2941");
-      pdf.text(matrixTitle, titleX, sample ? 19 : 21);
-      if (sample) {
-        pdf.setFont("helvetica", "normal").setFontSize(10).setTextColor("#516277");
-        pdf.text(matrixSampleLabel, titleX, 26);
-      }
+      pdf.text(matrixTitle, titleX, 21);
       pdf.setDrawColor("#d5dbe4").line(margin, 31, right, 31);
     },
     didDrawPage: ({ pageNumber }) => {
@@ -89,5 +85,5 @@ export async function downloadTrainingMatrixPdf(matrix: TrainingMatrix, generate
     },
   });
 
-  await pdf.save(matrixFileName(sample, "pdf"), { returnPromise: true });
+  await pdf.save(matrixFileName("pdf"), { returnPromise: true });
 }

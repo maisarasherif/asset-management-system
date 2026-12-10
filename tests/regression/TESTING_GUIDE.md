@@ -135,17 +135,23 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Newman](./api/hr-admin-product.postman_collection.json) verifies the selected expiry and number, Role title, omitted record groups, and the single-save API.
 - [Playwright](./e2e/hr-admin-product.spec.ts) verifies the Records form and matrix workflow, leading zeros, grouped PDF and Excel headers, A4 and A3 sizing, shrink-to-fit, row pagination, and Excel print settings. Review the retained PDF and Excel downloads together with the runner's cleanup and exit status.
 
-The existing runner already selects these maintained suites and stages their current fixtures. Run the broader default regression command in the preceding section before deployment. Local verification covers the Go test build, frontend build, Playwright test discovery, and direct generation and inspection of synthetic PDF and Excel files. The live Rev. 1 gate is pending.
+The existing runner already selects these maintained suites and stages their current fixtures. Run the broader default regression command in the preceding section before deployment. Local verification covers the Go test build, frontend build, Playwright test discovery, and direct generation and inspection of synthetic PDF and Excel files.
 
 **Fedora run `run.Ku6e0h`, 8 December 2026.** Go reported 223 passes and one failure. The runner stopped before Newman and Playwright, deleted 23 journaled objects, dropped `ams_e2e_20261208153530`, and exited with status 1. The supplied summary omits the per-test error. The new Go reminder case had a fixture that omitted the required Department. It now uses the shared Person fixture, which supplies an active Department. Rerun the HR/Admin gate above after synchronizing the fixture fix. The per-test log is `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.Ku6e0h/go-results.jsonl`.
 
-**Fedora run `run.2Vph2c`, 8 December 2026.** Seven of eight HR/Admin Playwright tests passed, including the A3 pagination case. The remaining case saved the passport correction and stopped because its version assertion matched two Records rows for the same Person. The assertions now use the passport's exact record ID to check versions 1 and 2. The full matrix export case still needs a passing rerun.
+**Fedora run `run.2Vph2c`, 8 December 2026.** Seven of eight HR/Admin Playwright tests passed, including the A3 pagination case. The remaining case saved the passport correction and stopped because its version assertion matched two Records rows for the same Person. The assertions now use the passport's exact record ID to check versions 1 and 2.
+
+To repeat only the record editing and matrix export case, run:
 
 ```bash
 RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
 E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts --grep=renews.a.document.number' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
+
+**Fedora run `run.kVOGMR`, 8 December 2026.** All 224 Go tests passed with zero failures or skips, and Newman and Playwright passed in the same run. Storage cleanup deleted 75 journaled objects, the runner dropped `ams_e2e_20261208160034`, and the exit status was 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.kVOGMR`. The same directory contains `certificate-latency-summary.json` for successful, completed certificate requests.
+
+**Post-deployment cleanup, 9 December 2026.** The user confirmed successful deployment. The local development prototype and its route were removed, port `5175` was closed, and the production frontend type-check and build passed.
 
 ### Central maintenance and spare parts verification
 
@@ -347,6 +353,53 @@ bash tests/regression/run-vps-isolated-tests.sh
 **Status.** A local check of the filter logic passed for main and child categories, legacy category IDs, search, pagination reset, and clearing filters. Frontend type checking and lint, Go test compilation, Newman collection validation, and Playwright test discovery also passed. The runner already includes these dedicated suites.
 
 **Fedora VPS evidence, 5 December 2026.** Run `run.GgN7Rx` passed the focused gate. All 222 Go tests passed with zero failures or skips, and Newman and Playwright passed. Cleanup deleted 23 journaled storage objects, dropped `ams_e2e_20261205110735`, and exited with status 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.GgN7Rx`. Testing for this update is complete.
+
+### Porto shell and HR/Admin polish
+
+Run the focused gate from the repository root of a separate test checkout containing the current release candidate. On Windows, use Git Bash. The isolated runner uses a fresh test database and cleans up its own services and storage objects.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/ams-overview.postman_collection.json tests/regression/api/hr-admin-product.postman_collection.json tests/regression/api/template-catalog.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/ams-overview.spec.ts ../tests/regression/e2e/hr-admin-product.spec.ts ../tests/regression/e2e/template-catalog.spec.ts ../tests/regression/e2e/shared-work-orders.spec.ts ../tests/regression/e2e/whole-app-regression.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- Go and Newman verify asset-scoped certificate ordering before pagination and confirm that the HR/Admin totals agree across subject groups and renewal states. The dedicated coverage is in [AMS Overview Go](../../ams-server/ams_overview_integration_test.go), [HR/Admin Go](../../ams-server/hr_admin_integration_test.go), [AMS Overview Newman](./api/ams-overview.postman_collection.json), and [HR/Admin Newman](./api/hr-admin-product.postman_collection.json).
+- [AMS Overview Playwright](./e2e/ams-overview.spec.ts) checks the certificate queue placement and expiry, selected-asset context, and expanded sidebar workflows alongside the overview charts. [HR/Admin Playwright](./e2e/hr-admin-product.spec.ts) checks the breadcrumb and live compliance totals alongside subject browsing, renewal, permissions, and training-matrix exports. The template and catalog browser check covers navigation through the Configuration disclosure. The whole-app and work-order checks cover route and shared-shell behavior.
+- The runner's existing selections cover these suites. The broader gate uses the `maintenance-final` profile so it includes AMS Overview and the HR/Admin journeys alongside the other maintained release checks. Use the configured Fedora test checkout for release verification.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_PROFILE=maintenance-final NEWMAN_COLLECTIONS='' E2E_SPECS='' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+**Local Windows Go evidence.** Run `run.p4hvTW` tested `ams-wo` base `342bc07` with the uncommitted UI and test changes. Go reported 225 passed, zero failed, and zero skipped. Port 14175 became unavailable before API startup, so Newman and Playwright did not run in this attempt. Cleanup deleted 23 journaled test objects and dropped `ams_e2e_20261211000216`. The runner exited with status 1. Local evidence is under `C:/Users/maisa/.codex/worktrees/20261211-porto-ui-gate/asset-management-system/.vps-test-run/`.
+
+**Local Windows Newman and browser evidence.** Run `run.FvgKae` repeated the focused command with `RUN_GO_REGRESSION=0 API_PORT=19082 FRONTEND_PORT=15175 PLAYWRIGHT_BROWSER_CHANNEL=msedge npm_config_prefer_offline=true`. All three Newman collections passed with 183 requests, 120 assertions, and zero failures. TypeScript and Vite built successfully. Playwright reported 12 passed and two failed. The HR/Admin journey still expected the mobile navigation to open on resize, and the shared work-order journey expected the old sidebar caption. The updated assertions exercise opening and closing the mobile drawer and locate the rendered Inspection & maintenance heading by role. After closing the failure report on Windows, the runner exited with status 127. Cleanup deleted one journaled test object and dropped `ams_e2e_20261211000945`.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+API_PORT=19182 FRONTEND_PORT=15275 PLAYWRIGHT_BROWSER_CHANNEL=msedge npm_config_prefer_offline=true \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts ../tests/regression/e2e/shared-work-orders.spec.ts --grep=(without.AMS.asset.context|shared.inspection.and.maintenance.register)' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+**Local Windows browser rerun.** Run `run.HAzOyX` passed both corrected journeys with zero failures or skips. All 14 focused browser journeys have passing evidence across the two runs. Cleanup found zero journaled objects and dropped `ams_e2e_20261211002108`. The runner exited with status 0.
+
+**Local Windows `maintenance-final` evidence.** Run `run.to8uxp` used `API_PORT=19282 FRONTEND_PORT=15375 PLAYWRIGHT_BROWSER_CHANNEL=msedge npm_config_prefer_offline=true` with the broader command above. Go passed all 225 tests with zero failures or skips. Newman passed ten collections and stopped in the generated renewal collection at the original-PDF checksum assertion. The API returned HTTP 200 and the hash of the uploaded 632-byte file. Git had converted line endings in the Windows checkout, changing the 596-byte fixture. The fixture now has a Git `-text` attribute, and `git -c core.autocrlf=true cat-file --filters HEAD:tests/regression/fixtures/sample-certificate.pdf` produces the expected bytes with the current working-tree attribute. Playwright did not run after the Newman failure. Cleanup deleted 40 journaled objects and dropped `ams_e2e_20261211002519`. The runner exited with status 1.
+
+The local broader retry used `RUN_GO_REGRESSION=0 API_PORT=19382 FRONTEND_PORT=15475 PLAYWRIGHT_BROWSER_CHANNEL=msedge npm_config_prefer_offline=true` with the same profile and empty selection overrides. Run `run.77gDJL` passed all 11 Newman collections with 835 requests, 663 assertions, and zero failures. Playwright reported 28 passed and two failed with zero skips. The updated session test opens Account in the header. The updated client portal test targets the asset heading because the same asset name also appears in the sidebar picker. After closing the failure report, cleanup deleted 52 journaled objects and dropped `ams_e2e_20261211003439`. The runner summary recorded exit status 127.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+API_PORT=19482 FRONTEND_PORT=15575 PLAYWRIGHT_BROWSER_CHANNEL=msedge npm_config_prefer_offline=true \
+E2E_SPECS='../tests/regression/e2e/auth-cookie-session.spec.ts ../tests/regression/e2e/client-asset-certificates.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Run `run.SfqgqJ` passed all four session and client portal tests with zero failures or skips. Cleanup found zero journaled objects and dropped `ams_e2e_20261211005125`. The runner exited with status 0. Across the local runs, all 30 broader browser checks have passing evidence. Run the full `maintenance-final` command above against the same candidate in the configured Fedora test checkout before deployment.
 
 ### App-wide search and filtering
 

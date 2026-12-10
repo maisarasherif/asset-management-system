@@ -860,6 +860,15 @@ func TestHRAdminOverviewExpiryBoundaryAndDirectory(t *testing.T) {
 	assertField(t, companyCounts, "valid_count", 1)
 	assertField(t, companyCounts, "expiring_soon_count", 0)
 	assertField(t, companyCounts, "expired_count", 0)
+	for key, want := range map[string]int{"expired_count": 1, "expiring_soon_count": 2, "valid_count": 1} {
+		got := 0
+		for _, item := range get("overview")["groups"].([]any) {
+			got += intField(t, item.(map[string]any), key)
+		}
+		if got != want {
+			t.Fatalf("overview total %s: got %d, want %d", key, got, want)
+		}
+	}
 	first := get("vehicles?search=db-fleet&limit=1&page=1")
 	second := get("vehicles?search=db-fleet&limit=1&page=2")
 	assertField(t, first["meta"].(map[string]any), "total", 2)

@@ -8,7 +8,6 @@ import {
   Box,
   Button,
   ButtonDropdown,
-  Container,
   ContentLayout,
   FormField,
   Header,
@@ -20,7 +19,7 @@ import {
 } from "@cloudscape-design/components";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { PageEmpty, PageError } from "../../components/shared/PageStates";
+import { PageEmpty } from "../../components/shared/PageStates";
 import { TableCellActions, TableCellText } from "../../components/shared/TableCells";
 import {
   archiveComplianceRecord,
@@ -395,55 +394,37 @@ export function HRAdminRecordsPage() {
             Viewer access allows you to inspect and download records, but not change compliance records.
           </Alert>
         ) : null}
-        <Container>
-          <SpaceBetween size="m">
+        <Table
+          className="hr-registry"
+          ariaLabels={{ tableLabel: "Compliance records" }}
+          filter={
             <ListFilters controls={controls} label="Search records" facets={recordFacets}>
-                <RecordTypeFilter controls={controls} />
-              </ListFilters>
-            <Table
-              columnDefinitions={columns}
-              loading={recordsQuery.isPending}
-              loadingText="Loading records"
-              empty={recordsQuery.isError ? <PageError description="The compliance records could not be loaded." onRetry={() => void recordsQuery.refetch()} /> : (
-                <PageEmpty
-                  action={
-                    canWrite ? (
-                      <Button
-                        onClick={() =>
-                          setEditor({
-                            mode: "create",
-                            subject_type: "PERSON",
-                            subject_id: "",
-                            record_type_id: "",
-                            issue_date: "",
-                            expiry_date: "",
-                            document_file: "",
-                            selected_file: null,
-                            issuing_authority: "",
-                            notes: "",
-                          })
-                        }
-                        variant="primary"
-                      >
-                        Create record
-                      </Button>
-                    ) : undefined
-                  }
-                  description={
-                    controls.hasCriteria
-                      ? "No compliance records match the current search."
-                      : "Create the first compliance record after at least one active subject and record type exist."
-                  }
-                  title={controls.hasCriteria ? "No matching records" : "No records yet"}
-                />
-              )}
-              header={<Header counter={`(${recordsQuery.data?.meta.total ?? 0})`}>Compliance records</Header>}
-              items={filteredRecords}
-              pagination={<ListPagination controls={controls} meta={recordsQuery.data?.meta} />}
-              trackBy="record_id"
+              <RecordTypeFilter controls={controls} />
+            </ListFilters>
+          }
+          columnDefinitions={columns}
+          loading={recordsQuery.isPending}
+          loadingText="Loading records"
+          empty={recordsQuery.isError ? (
+            <Alert type="error" action={<Button onClick={() => void recordsQuery.refetch()}>Retry</Button>}>
+              The compliance records could not be loaded.
+            </Alert>
+          ) : (
+            <PageEmpty
+              embedded
+              description={
+                controls.hasCriteria
+                  ? "No compliance records match the current search."
+                  : canWrite ? "Create the first compliance record after at least one active subject and record type exist." : "No compliance records have been added."
+              }
+              title={controls.hasCriteria ? "No matching records" : "No records yet"}
             />
-          </SpaceBetween>
-        </Container>
+          )}
+          header={<Header counter={`(${recordsQuery.data?.meta.total ?? 0})`}>Compliance records</Header>}
+          items={filteredRecords}
+          pagination={<ListPagination controls={controls} meta={recordsQuery.data?.meta} />}
+          trackBy="record_id"
+        />
       </SpaceBetween>
 
       {editRecord && <EditComplianceRecordModal record={editRecord} onDismiss={() => setEditRecord(null)} />}

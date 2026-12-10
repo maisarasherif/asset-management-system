@@ -6,7 +6,6 @@ import {
   Badge,
   Button,
   Checkbox,
-  Container,
   ContentLayout,
   FormField,
   Header,
@@ -514,33 +513,27 @@ export function HRAdminRecordTypesPage() {
         </Header>
       }
     >
-      <Container>
-        <SpaceBetween size="m">
-          <ListFilters controls={controls} label="Search record types" facets={recordTypeFacets} />
-          <Table
-            columnDefinitions={columns}
-            empty={
-              <PageEmpty
-                action={
-                  <Button onClick={() => openEditor()} variant="primary">
-                    Create record type
-                  </Button>
-                }
-                description={
-                  controls.hasCriteria
-                    ? "No record types match the current search."
-                    : "Create the first record type so HR/Admin users can start adding compliance records."
-                }
-                title={controls.hasCriteria ? "No matching record types" : "No record types yet"}
-              />
+      <Table
+        className="hr-registry"
+        ariaLabels={{ tableLabel: "Record type configuration" }}
+        filter={<ListFilters controls={controls} label="Search record types" facets={recordTypeFacets} />}
+        columnDefinitions={columns}
+        empty={
+          <PageEmpty
+            embedded
+            description={
+              controls.hasCriteria
+                ? "No record types match the current search."
+                : "Create the first record type so HR/Admin users can start adding compliance records."
             }
-            header={<Header counter={`(${recordTypesQuery.data?.meta.total ?? 0})`}>Record type configuration</Header>}
-            items={filteredRecordTypes}
-              pagination={<ListPagination controls={controls} meta={recordTypesQuery.data?.meta} />}
-            trackBy="record_type_id"
+            title={controls.hasCriteria ? "No matching record types" : "No record types yet"}
           />
-        </SpaceBetween>
-      </Container>
+        }
+        header={<Header counter={`(${recordTypesQuery.data?.meta.total ?? 0})`}>Record type configuration</Header>}
+        items={filteredRecordTypes}
+          pagination={<ListPagination controls={controls} meta={recordTypesQuery.data?.meta} />}
+        trackBy="record_type_id"
+      />
 
       <RecordTypeEditorModal
         editor={editor}

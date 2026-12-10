@@ -90,7 +90,14 @@ test.describe("AMS Overview", () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.reload();
     await selectAsset(page, asset);
-    await expect(page.getByText(`${asset.display_id} - Overview workshop`, { exact: true })).toBeVisible();
+    const assetRecord = page.locator(".dashboard-asset");
+    await expect(assetRecord.getByText(asset.display_id, { exact: true })).toBeVisible();
+    await expect(assetRecord.getByText("Overview workshop", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /(?:page|workspace) help/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /workspace help/i })).toHaveCount(0);
+    const queue = page.getByRole("table", { name: "Certificate action queue" });
+    await expect(queue.getByRole("row").nth(1)).toContainText("Overview expired");
+    await expect(queue.getByRole("row").nth(1)).toContainText("Expired");
 
     const cards = page.locator(".ams-overview-grid > *");
     const assetPhoto = cards.nth(3).getByRole("img", { name: `Photo of ${asset.name}` });
@@ -143,9 +150,9 @@ test.describe("AMS Overview", () => {
       await expect(workOrderHeaders).toHaveText(["Work order", "Equipment", "Due"]);
       const tableBounds = (await workOrderTable.boundingBox())!;
       expect(tableBounds.x + tableBounds.width).toBeLessThanOrEqual(orders.left + orders.width + 1);
-      const certificatesHeading = page.getByRole("heading", { name: "Compliance Certificates Quick Navigation" });
+      const certificatesHeading = page.getByRole("heading", { name: "Certificate action queue" });
       await expect(certificatesHeading).toBeVisible();
-      expect((await certificatesHeading.boundingBox())!.y).toBeGreaterThan(details.bottom);
+      expect((await certificatesHeading.boundingBox())!.y).toBeLessThan(status.top);
     }
 
     await page.setViewportSize({ width: 1440, height: 1000 });

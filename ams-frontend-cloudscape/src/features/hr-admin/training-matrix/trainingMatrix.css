@@ -101,12 +101,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.training-matrix-id-sources {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-}
-
 @media (min-width: 56rem) {
   .training-matrix-builder {
     grid-template-columns: 16rem minmax(0, 1fr);

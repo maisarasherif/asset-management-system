@@ -7,7 +7,6 @@ import {
   Box,
   Button,
   ButtonDropdown,
-  Container,
   ContentLayout,
   FormField,
   Header,
@@ -500,48 +499,31 @@ export function HRAdminVehiclesPage() {
         {hrRole === "VIEWER" ? (
           <Alert type="info">Viewer access allows you to inspect and download records, but not change vehicle records.</Alert>
         ) : null}
-        <Container>
-          <SpaceBetween size="m">
+        <Table
+          className="hr-registry"
+          ariaLabels={{ tableLabel: "Vehicle records" }}
+          filter={
             <ListFilters controls={controls} label="Search vehicles" facets={[{ key: "status", label: "Status", options: activeArchived }]}>
-                <TextFacet key={controls.filters.make} label="Make" value={controls.filters.make} onApply={(make) => controls.setFilters({ make })} />
-              </ListFilters>
-            <Table
-              columnDefinitions={columns}
-              empty={
-                <PageEmpty
-                  action={
-                    canWrite ? (
-                      <Button
-                        onClick={() =>
-                          setEditor({
-                            mode: "create",
-                            plate_number: "",
-                            make: "",
-                            model: "",
-                            vehicle_year: "",
-                          })
-                        }
-                        variant="primary"
-                      >
-                        Create vehicle
-                      </Button>
-                    ) : undefined
-                  }
-                  description={
-                    controls.hasCriteria
-                      ? "No vehicle records match the current search."
-                      : "Create the first vehicle before adding registration, license, or other responsibility records."
-                  }
-                  title={controls.hasCriteria ? "No matching vehicles" : "No vehicles yet"}
-                />
+              <TextFacet key={controls.filters.make} label="Make" value={controls.filters.make} onApply={(make) => controls.setFilters({ make })} />
+            </ListFilters>
+          }
+          columnDefinitions={columns}
+          empty={
+            <PageEmpty
+              embedded
+              description={
+                controls.hasCriteria
+                  ? "No vehicle records match the current search."
+                  : "Create the first vehicle before adding registration, license, or other responsibility records."
               }
-              header={<Header counter={`(${vehiclesQuery.data?.meta.total ?? 0})`}>Vehicle records</Header>}
-              items={filteredVehicles}
-              pagination={<ListPagination controls={controls} meta={vehiclesQuery.data?.meta} />}
-              trackBy="vehicle_id"
+              title={controls.hasCriteria ? "No matching vehicles" : "No vehicles yet"}
             />
-          </SpaceBetween>
-        </Container>
+          }
+          header={<Header counter={`(${vehiclesQuery.data?.meta.total ?? 0})`}>Vehicle records</Header>}
+          items={filteredVehicles}
+          pagination={<ListPagination controls={controls} meta={vehiclesQuery.data?.meta} />}
+          trackBy="vehicle_id"
+        />
       </SpaceBetween>
 
       <VehicleEditorModal

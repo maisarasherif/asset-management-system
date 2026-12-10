@@ -1,9 +1,9 @@
 import writeExcelFile, { type Row } from "write-excel-file/browser";
 import { insertElementMarkupAccordingToOrderOfSiblings } from "write-excel-file/utility";
-import { loadMatrixLogo, matrixFileName, matrixGenerationLabel, matrixSampleLabel, matrixTitle } from "./matrixBranding";
+import { loadMatrixLogo, matrixFileName, matrixGenerationLabel, matrixTitle } from "./matrixBranding";
 import { matrixHeaderRows, type TrainingMatrix } from "./trainingMatrixData";
 
-export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, generatedAt: Date, sample = false) {
+export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, generatedAt: Date) {
   const logo = await loadMatrixLogo();
   const logoPng = await new Promise<Blob>((resolve, reject) => {
     logo.toBlob((blob) => {
@@ -22,9 +22,6 @@ export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, genera
       [{ ...title, columnSpan: columns.length, height: 24 }],
     ]
     : [[null, { ...title, columnSpan: columns.length - 1, height: 40 }]];
-  const sampleNotice: Row[] = sample
-    ? [[{ value: matrixSampleLabel, columnSpan: columns.length, height: 18, textColor: "#516277" }]]
-    : [];
   const headerStyle = {
     fontWeight: "bold",
     backgroundColor: "#e9eff5",
@@ -39,11 +36,10 @@ export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, genera
       ...Array<null>(colSpan - 1).fill(null),
     ]),
   ]);
-  const printHeaderStart = branding.length + sampleNotice.length + 1;
+  const printHeaderStart = branding.length + 1;
   const printHeaderEnd = printHeaderStart + headerRows.length - 1;
   const data: Row[] = [
     ...branding,
-    ...sampleNotice,
     ...headerRows,
     ...rows.map(({ cells }): Row => cells.map((value) => (
       value instanceof Date ? { value, type: Date, format: "dd mmm yyyy" } : { value, type: String, wrap: true }
@@ -93,5 +89,5 @@ export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, genera
         },
       },
     }],
-  }).toFile(matrixFileName(sample, "xlsx"));
+  }).toFile(matrixFileName("xlsx"));
 }
