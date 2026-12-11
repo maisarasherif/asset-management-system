@@ -12,6 +12,7 @@ import {
   ColumnLayout,
   Container,
   ContentLayout,
+  ExpandableSection,
   Header,
   SpaceBetween,
   StatusIndicator,
@@ -29,7 +30,6 @@ import {
   getSingleAssetEquipment,
   listAllCatalogScopeCategories,
   listCatalogScopes,
-
   listCertificatesByComponent,
   listComponentsByAsset,
   getComponent,
@@ -40,7 +40,6 @@ import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type {
   Asset,
-
   CatalogScopeCategory,
   Certificate,
   ComponentRecord,
@@ -48,7 +47,7 @@ import type {
   TestType,
 } from "../../types/ams";
 import { formatDate, formatRenewalDuration, humanizeEnum } from "../../utils/format";
-import { Availability, EquipmentMaintenanceSummary } from "../maintenance/EquipmentMaintenanceSummary";
+import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { certificateStatusType } from "../../utils/status";
 
 type ComponentGroupSection = {
@@ -82,11 +81,8 @@ type AssetWorkspaceViewProps = {
   groupedComponents: ComponentGroupSection[];
   isAdmin: boolean;
   isSingleEquipment: boolean;
-
-
   navigate: ReturnType<typeof useNavigate>;
   onComponentSelect: (componentId: string) => void;
-
   selectedComponent: ComponentRecord | null;
   setCollapsedGroups: Dispatch<SetStateAction<Record<string, boolean>>>;
 };
@@ -155,8 +151,10 @@ export function AssetWorkspacePage() {
     enabled: Boolean(assetId && assetQuery.data?.asset_kind !== "SINGLE_EQUIPMENT"),
   });
   const componentsQuery = useQuery({
-    queryKey: ["components", assetId, componentControls.query],
-    queryFn: () => listComponentsByAsset(assetId!, componentControls.page, componentControls.query.limit, componentControls.query),
+    queryKey: ["components", assetId, "catalog-order", componentControls.query],
+    queryFn: () => listComponentsByAsset(assetId!, componentControls.page, componentControls.query.limit, {
+      ...componentControls.query, sort: "CATALOG",
+    }),
     enabled: Boolean(assetId),
   });
 
@@ -175,8 +173,6 @@ export function AssetWorkspacePage() {
       ),
     enabled: Boolean(catalogScopesQuery.data?.length),
   });
-
-
   const testTypesQuery = useQuery({
     queryKey: ["test-types"],
     queryFn: listTestTypes,
@@ -278,7 +274,7 @@ export function AssetWorkspacePage() {
       const category = categoryKey ? categoryDetailMap.get(categoryKey) : undefined;
       const categoryName = category?.category_name || "Uncategorized";
       const mainCategoryName = category?.main_category_name || "Other categories";
-      const sectionKey = category?.main_category_id || mainCategoryName;
+      const sectionKey = category ? `${category.scope_id}:${category.main_category_id}` : mainCategoryName;
       const groupKey = category?.scope_category_id || `${sectionKey}::${categoryName}`;
       const existingSection = sections[sections.length - 1];
       const section =
@@ -465,11 +461,8 @@ export function AssetWorkspacePage() {
       groupedComponents={groupedComponents}
       isAdmin={isAdmin}
       isSingleEquipment={isSingleEquipment}
-
-
       navigate={navigate}
       onComponentSelect={handleComponentSelect}
-
       selectedComponent={selectedComponent}
       setCollapsedGroups={setCollapsedGroups}
     />
@@ -479,10 +472,11 @@ export function AssetWorkspacePage() {
 function AssetWorkspaceView(props: AssetWorkspaceViewProps) {
   return (
     <ContentLayout header={<AssetWorkspaceHeader {...props} />}>
-      <div className={`asset-workspace-grid${props.isSingleEquipment ? " asset-workspace-grid--single" : ""}`}>
-        {!props.isSingleEquipment ? <ComponentNavigation {...props} /> : null}
-        <AssetContextStrip {...props} />
-        <WorkspaceDetail {...props} />
+      <div className="asset-workspace">
+        <div className={`asset-workspace-grid${props.isSingleEquipment ? " asset-workspace-grid--single" : ""}`}>
+          {!props.isSingleEquipment && <ComponentNavigation {...props} />}
+          <WorkspaceDetail {...props} />
+        </div>
       </div>
     </ContentLayout>
   );
@@ -498,54 +492,28 @@ function AssetWorkspaceHeader({
   return (
     <Header
       actions={
-        <div className="app-header-actions">
-          <div className="app-header-actions__desktop">
-            <SpaceBetween direction="horizontal" size="xs">
-              <Button variant="primary" onClick={() => navigate("/dashboard")}>Open dashboard</Button>
-              <Button onClick={() => navigate(`/work-orders?asset_id=${assetId}`)}>
-                View work orders
-              </Button>
-              <Button disabled={!asset.datasheet} href={asset.datasheet || undefined} target="_blank">
-                Open datasheet
-              </Button>
-              {isAdmin ? <Button onClick={() => navigate(`/assets/${assetId}/edit`)}>Edit asset</Button> : null}
-              {isAdmin && !isSingleEquipment ? (
-                <Button onClick={() => navigate(`/assets/${assetId}/components/new`)}>
-                  Add component
-                </Button>
-              ) : null}
-            </SpaceBetween>
-          </div>
-          <div className="app-header-actions__mobile">
-            <Button variant="primary" onClick={() => navigate("/dashboard")}>Open dashboard</Button>
-            <ButtonDropdown
-              items={[
-                { id: "maintenance", text: "View work orders" },
-                { id: "datasheet", text: "Open datasheet", disabled: !asset.datasheet },
-                ...(isAdmin ? [{ id: "edit-asset", text: "Edit asset" }] : []),
-                ...(isAdmin && !isSingleEquipment ? [{ id: "add-component", text: "Add component" }] : []),
-              ]}
-              onItemClick={({ detail }) => {
-                if (detail.id === "maintenance") {
-                  navigate(`/work-orders?asset_id=${assetId}`);
-                }
-                if (detail.id === "datasheet" && asset.datasheet) {
-                  window.open(asset.datasheet, "_blank", "noopener,noreferrer");
-                }
-                if (detail.id === "edit-asset") {
-                  navigate(`/assets/${assetId}/edit`);
-                }
-                if (detail.id === "add-component") {
-                  navigate(`/assets/${assetId}/components/new`);
-                }
-              }}
-            >
-              More actions
-            </ButtonDropdown>
-          </div>
+        <div className="asset-workspace-actions">
+          <Button variant="primary" onClick={() => navigate("/dashboard")}>Open dashboard</Button>
+          {isAdmin && !isSingleEquipment && (
+            <Button onClick={() => navigate(`/assets/${assetId}/components/new`)}>Add component</Button>
+          )}
+          <ButtonDropdown
+            items={[
+              { id: "work-orders", text: "View work orders", href: `/work-orders?asset_id=${assetId}` },
+              { id: "datasheet", text: "Open datasheet", href: asset.datasheet || undefined,
+                external: true, externalIconAriaLabel: "Opens in a new tab", disabled: !asset.datasheet },
+              ...(isAdmin ? [{ id: "edit-asset", text: "Edit asset", href: `/assets/${assetId}/edit` }] : []),
+            ]}
+            onItemFollow={(event) => {
+              if (event.detail.id === "datasheet" || !event.detail.href) return;
+              event.preventDefault();
+              navigate(event.detail.href);
+            }}
+          >
+            More actions
+          </ButtonDropdown>
         </div>
       }
-      description={`${asset.display_id} - ${asset.location || "No location set"}`}
       variant="h1"
     >
       {asset.name}
@@ -557,45 +525,36 @@ function ComponentNavigation(props: AssetWorkspaceViewProps) {
   const { assetId, componentCount, groupedComponents, isAdmin, navigate, componentControls } = props;
   return (
     <div className="asset-workspace-grid__nav">
-      <Container
-        header={
-          <Header
-            counter={`(${componentCount})`}
-            description="Choose a component to update the certificate pane."
-            variant="h2"
-          >
-            Components
-          </Header>
-        }
-      >
-        <ListFilters controls={componentControls} label="Search components" facets={[componentKindFacet]}>
-          <AssetCategoryFilter assetId={assetId} controls={componentControls} />
-        </ListFilters>
-        {props.componentError ? <Alert type="error">Components could not be loaded.</Alert> :
-          props.componentLoading ? <Box>Loading components…</Box> :
-          groupedComponents.length === 0 && componentControls.hasCriteria ? <Box>No components match these filters.</Box> :
-          componentCount === 0 ? (
-          <PageEmpty
-            action={
-              isAdmin ? (
-                <Button variant="primary" onClick={() => navigate(`/assets/${assetId}/components/new`)}>
-                  Create first component
-                </Button>
-              ) : undefined
-            }
-            description="Components are managed inside the asset workspace. Add the first component to begin certificate tracking."
-            title="No components in this asset"
-          />
-        ) : (
-          <div className="component-list-scroll">
-            <div className="component-list">
-              {groupedComponents.map((section) => (
-                <ComponentMainGroup key={section.key} section={section} {...props} />
-              ))}
-            </div>
-          </div>
-        )}
-        <ListPagination controls={componentControls} meta={props.componentMeta} />
+      <Container header={<Header counter={`(${componentCount})`} variant="h2">Components</Header>}>
+        <SpaceBetween size="m">
+          <ListFilters controls={componentControls} label="Search components" facets={[componentKindFacet]}>
+            <AssetCategoryFilter assetId={assetId} controls={componentControls} sortByCatalog />
+          </ListFilters>
+          {props.componentError ? <Alert type="error">Components could not be loaded.</Alert> :
+            props.componentLoading ? <Box>Loading components…</Box> :
+            groupedComponents.length === 0 && componentControls.hasCriteria ? <Box>No components match these filters.</Box> :
+            groupedComponents.length === 0 ? (
+              <PageEmpty
+                embedded
+                action={isAdmin && (
+                  <Button variant="primary" onClick={() => navigate(`/assets/${assetId}/components/new`)}>
+                    Create first component
+                  </Button>
+                )}
+                title="No components in this asset"
+                description="Add a component to track its certificates."
+              />
+            ) : (
+              <div className="component-list-scroll">
+                <div className="component-list">
+                  {groupedComponents.map((section) => (
+                    <ComponentMainGroup key={section.key} section={section} {...props} />
+                  ))}
+                </div>
+              </div>
+            )}
+          <ListPagination controls={componentControls} meta={props.componentMeta} />
+        </SpaceBetween>
       </Container>
     </div>
   );
@@ -610,29 +569,22 @@ function ComponentMainGroup({
 }: AssetWorkspaceViewProps & { section: ComponentGroupSection }) {
   return (
     <div className="component-main-group">
-      <Box className="component-main-group__label" variant="awsui-key-label">
+      <Box className="component-main-group__label" variant="h3">
         {section.mainCategoryName}
       </Box>
       {section.groups.map((group) => (
-        <div key={group.key} className="component-list-group">
-          <button
-            aria-expanded={!collapsedGroups[group.key]}
-            type="button"
-            className="component-list-group__toggle"
-            onClick={() =>
-              setCollapsedGroups((current) => ({
-                ...current,
-                [group.key]: !(current[group.key] ?? false),
-              }))
-            }
-          >
-            <div className="component-list-group__header">
-              <Box fontWeight="bold">{group.categoryName}</Box>
-              <Box color="text-body-secondary" fontSize="heading-s">
-                {collapsedGroups[group.key] ? "\u25be" : "\u25b4"}
-              </Box>
-            </div>
-          </button>
+        <ExpandableSection
+          key={group.key}
+          headerText={group.categoryName}
+          headingTagOverride="h4"
+          expanded={!collapsedGroups[group.key]}
+          onChange={({ detail }) =>
+            setCollapsedGroups((current) => ({
+              ...current,
+              [group.key]: !detail.expanded,
+            }))
+          }
+        >
           {!collapsedGroups[group.key] && (
             <div className="component-list-group__items">
               {group.items.map((component) => (
@@ -645,7 +597,7 @@ function ComponentMainGroup({
               ))}
             </div>
           )}
-        </div>
+        </ExpandableSection>
       ))}
     </div>
   );
@@ -664,6 +616,7 @@ function ComponentListItem({
     <button
       className={`component-list-item${isSelected ? " is-active" : ""}`}
       type="button"
+      aria-pressed={isSelected}
       onClick={() => onComponentSelect(component.component_id)}
     >
       <SpaceBetween direction="vertical" size="xs">
@@ -671,52 +624,35 @@ function ComponentListItem({
           <Box fontWeight="bold">{component.name}</Box>
           <Box color="text-body-secondary">{component.display_id}</Box>
         </div>
-        <div className="component-list-item__meta">
-          <span>{component.serial_number || "No serial"}</span>
-          <span>{humanizeEnum(component.safety_critical)}</span>
-          {component.quarantined && <Availability quarantined />}
-        </div>
+        {(component.serial_number || component.quarantined) && (
+          <div className="component-list-item__meta">
+            {component.serial_number && <span>{component.serial_number}</span>}
+            {component.quarantined && <Availability quarantined />}
+          </div>
+        )}
       </SpaceBetween>
     </button>
   );
 }
 
-function AssetContextStrip({
-  asset,
-  componentCount,
-  equipment,
-  isSingleEquipment,
-
-
-
-}: AssetWorkspaceViewProps) {
+function AssetContextStrip({ asset }: { asset: Asset }) {
   return (
-    <div className="asset-workspace-grid__summary">
-      <Container>
-        <div className="asset-context-strip">
-          <div className="asset-context-strip__item">
-            <Box variant="awsui-key-label">Status</Box>
-            <Availability quarantined={asset.quarantined} status={asset.status} />
-          </div>
-          <div className="asset-context-strip__item">
-            <Box variant="awsui-key-label">Location</Box>
-            <Box>{asset.location || "Not set"}</Box>
-          </div>
-          <div className="asset-context-strip__item">
-            <Box variant="awsui-key-label">Assigned project</Box>
-            <Box>{asset.assigned_project || "Not set"}</Box>
-          </div>
-          <div className="asset-context-strip__item">
-            <Box variant="awsui-key-label">{isSingleEquipment ? "Equipment type" : "Components"}</Box>
-            <Box>{isSingleEquipment ? equipment?.equipment_type_name || "Not set" : componentCount}</Box>
-          </div>
-          <div className="asset-context-strip__item">
-            <Box variant="awsui-key-label">Routine maintenance</Box>
-            <EquipmentMaintenanceSummary asset={asset} />
-          </div>
+    <Container>
+      <div className="asset-context-strip">
+        <div className="asset-context-strip__item">
+          <Box variant="awsui-key-label">Status</Box>
+          <Availability quarantined={asset.quarantined} status={asset.status} />
         </div>
-      </Container>
-    </div>
+        <div className="asset-context-strip__item">
+          <Box variant="awsui-key-label">Location</Box>
+          <Box>{asset.location || "Not set"}</Box>
+        </div>
+        <div className="asset-context-strip__item">
+          <Box variant="awsui-key-label">Assigned project</Box>
+          <Box>{asset.assigned_project || "Not set"}</Box>
+        </div>
+      </div>
+    </Container>
   );
 }
 
@@ -724,6 +660,7 @@ function WorkspaceDetail(props: AssetWorkspaceViewProps) {
   return (
     <div className="asset-workspace-grid__detail">
       <SpaceBetween direction="vertical" size="l">
+        <AssetContextStrip asset={props.asset} />
         <ComponentDetailPanel {...props} />
         <CertificatesPanel {...props} />
       </SpaceBetween>

@@ -278,6 +278,7 @@ function useCatalogMutations({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["catalog-scope-main-categories"] }),
         queryClient.invalidateQueries({ queryKey: ["catalog-scope-categories"] }),
+        queryClient.invalidateQueries({ queryKey: ["components"] }),
       ]);
       onMainCategorySaved();
       success(
@@ -305,7 +306,10 @@ function useCatalogMutations({
         : updateCatalogScopeCategory(editor.id!, payload);
     },
     onSuccess: async (_, editor) => {
-      await queryClient.invalidateQueries({ queryKey: ["catalog-scope-categories"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["catalog-scope-categories"] }),
+        queryClient.invalidateQueries({ queryKey: ["components"] }),
+      ]);
       onCategorySaved();
       success(
         editor.mode === "create" ? "Category created" : "Category updated",

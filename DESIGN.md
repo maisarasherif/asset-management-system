@@ -106,7 +106,7 @@ The asset ID uses Consolas or Liberation Mono. Desktop queue cells use tabular n
 
 ## Layout
 
-The shared shell has a sticky header and a 264px navigation rail. At 1101px and above, the rail remains open and the footer stays at the viewport edge. Below 1101px, Cloudscape opens navigation on demand. At 760px and below, the header reduces to 58px and the account trigger displays initials. At 360px and below, the logo link and header triggers use tighter horizontal padding.
+The shared shell has a sticky header and a 264px navigation rail. At 1101px and above, the rail stays open. Below 1101px, Cloudscape opens navigation on demand. The current asset name wraps within its selector so the asset reference and dropdown remain visible. At 760px and below, the header reduces to 58px and the account trigger displays initials. At 360px and below, the logo link and header triggers use tighter horizontal padding.
 
 The dashboard uses a centered 112rem maximum width with fluid gutters. Place the breadcrumb and page title before the asset summary. At wider widths, the asset photo takes about 40% of the card and the queue filters sit beside the table heading. At 700px and below, the photo moves above the record and the queue uses Cloudscape Cards, with filters above the results. Search takes its own row at 460px and below.
 

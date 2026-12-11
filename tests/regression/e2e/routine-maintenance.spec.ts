@@ -38,13 +38,17 @@ test.describe("Central routine and non-routine maintenance", () => {
     await expect(page.getByRole("row", { name: /Oil service/ })).toContainText("100 h");
 
     await page.goto(`/assets/${asset.asset_id}`);
+    await expect(page.getByRole("button", { name: "Update working hours" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Open dashboard" }).click();
     await page.getByRole("button", { name: "Update working hours" }).click();
     const meter = page.getByRole("dialog", { name: "Update working hours" });
     await meter.getByRole("textbox", { name: "Working hours" }).fill("125");
     await meter.getByRole("button", { name: "Save", exact: true }).click();
     await expect(meter).toBeHidden();
+    await page.goto(`/assets/${asset.asset_id}`);
     await expect(page.getByText("Red tag · Quarantined", { exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "View work orders" }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "View work orders" }).click();
     await expect(page).toHaveURL(new RegExp("/work-orders\\?asset_id=" + asset.asset_id));
     await expect(page.getByRole("row", { name: /Oil service/ })).toBeVisible();
 
@@ -81,7 +85,8 @@ test.describe("Central routine and non-routine maintenance", () => {
     await expect(release).toBeHidden();
     await page.goto(`/assets/${asset.asset_id}`);
     await expect(page.getByText("Green tag · Available", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Oil service due at 225 h/)).toBeVisible();
+    await page.getByRole("link", { name: "Routine Maintenance Plans" }).click();
+    await expect(page.getByRole("row", { name: /Oil service/ })).toContainText("225 h");
   });
 
   test("shows a filtered equipment register across supported viewport widths", async ({ page, request }) => {

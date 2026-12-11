@@ -101,15 +101,17 @@ func GetComponentsByAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 		search := filters.Text("search")
 		filterCategory := filters.UUID("category_id")
 		filterKind := filters.Enum("component_kind", "NORMAL", "SELF")
+		sortBy := filters.Enum("sort", "CATALOG")
 		if !filters.Valid() {
 			return
 		}
 
 		components, err := queries.GetComponentsByAssetIDPaginated(ctx, db.GetComponentsByAssetIDPaginatedParams{
 			SearchText: search, FilterCategory: filterCategory, FilterKind: filterKind,
-			AssetID:    assetID,
-			PageLimit:  limit,
-			PageOffset: offset,
+			SortByCatalog: sortBy == "CATALOG",
+			AssetID:       assetID,
+			PageLimit:     limit,
+			PageOffset:    offset,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch components"})
@@ -467,6 +469,7 @@ func SearchAssetComponentCategories(pool *pgxpool.Pool, client bool) gin.Handler
 		}
 		filters := utils.ReadListFilters(c)
 		search := filters.Text("search")
+		sortBy := filters.Enum("sort", "CATALOG")
 		if !filters.Valid() {
 			return
 		}
@@ -476,6 +479,7 @@ func SearchAssetComponentCategories(pool *pgxpool.Pool, client bool) gin.Handler
 		limit, offset, page := utils.ParsePagination(c)
 		rows, err := queries.SearchAssetComponentCategories(ctx, db.SearchAssetComponentCategoriesParams{
 			AssetID: assetID, ClientUserID: userID, SearchText: search, PageLimit: limit, PageOffset: offset,
+			SortByCatalog: sortBy == "CATALOG",
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not load component categories."})

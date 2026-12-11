@@ -399,7 +399,32 @@ E2E_SPECS='../tests/regression/e2e/auth-cookie-session.spec.ts ../tests/regressi
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-Run `run.SfqgqJ` passed all four session and client portal tests with zero failures or skips. Cleanup found zero journaled objects and dropped `ams_e2e_20261211005125`. The runner exited with status 0. Across the local runs, all 30 broader browser checks have passing evidence. Run the full `maintenance-final` command above against the same candidate in the configured Fedora test checkout before deployment.
+Run `run.SfqgqJ` passed all four session and client portal tests with zero failures or skips. Cleanup found zero journaled objects and dropped `ams_e2e_20261211005125`. The runner exited with status 0. Across the local runs, all 30 broader browser checks have passing evidence.
+
+**Fedora VPS evidence.** Run `run.VcfRuK` passed the broader `maintenance-final` gate. Go passed 225 tests with zero failures or skips, Newman passed, and Playwright passed all 30 tests across 14 specs in 7.4 minutes. Cleanup deleted 75 journaled storage objects and dropped `ams_e2e_20261210210624`. The runner exited with status 0. The run and its certificate timing report are in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.VcfRuK`.
+
+### Sidebar sizing and Asset Directory workspace
+
+Run the focused checks from the root of the configured Fedora test checkout containing this change. The isolated runner covers all three layers and handles its disposable database and storage.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/template-catalog.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/ams-overview.spec.ts ../tests/regression/e2e/template-catalog.spec.ts ../tests/regression/e2e/routine-maintenance.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go catalog tests](../../ams-server/template_catalog_integration_test.go) and [Newman catalog checks](./api/template-catalog.postman_collection.json) verify configured ordering before pagination. Go also checks that changing a category order updates the result and that the default component list still returns the latest component first.
+- [AMS Overview](./e2e/ams-overview.spec.ts) checks that a long name and its asset reference stay inside the rail, the Configuration and Management controls fit, and the shell footer is gone. [Template and catalog](./e2e/template-catalog.spec.ts) checks the rendered parent/category order, filter options, and separation between the filters and list at 390, 1024, and 1440 pixels. [Routine maintenance](./e2e/routine-maintenance.spec.ts) updates working hours from the dashboard, opens the scoped work-order register from the workspace menu, and checks the next due reading on Routine Maintenance Plans. The opt-in [mocked workspace spec](./e2e/refactored-pages-mocked.spec.ts) also covers the menu navigation and the removal of the maintenance summary.
+- During visual review, check the sidebar with a long selected asset name and both sections expanded. Check the component filters, list, and certificate area on a narrow and wide viewport. Run the broader gate before deployment with its default selections. The runner already includes the affected live specs and collection in `maintenance-final`.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_PROFILE=maintenance-final NEWMAN_COLLECTIONS='' E2E_SPECS='' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Local static checks passed for SQLC generation, Go test compilation, the frontend production build and focused lint, strict TypeScript checking of the three live Playwright specs, and Newman JSON and script validation. The mocked spec introduced zero TypeScript diagnostics against its four pre-existing diagnostics. The live runner and visual review are pending for this change.
 
 ### App-wide search and filtering
 

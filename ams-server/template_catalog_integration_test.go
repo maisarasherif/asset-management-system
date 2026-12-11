@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -66,4 +67,76 @@ func TestTemplateConfigurationCategoryMappingsAcrossScopes(t *testing.T) {
 	if len(wantByName) != 0 {
 		t.Fatalf("configuration omitted components %v", wantByName)
 	}
+}
+
+func TestAssetWorkspaceCatalogOrder(t *testing.T) {
+	h := setupIntegrationTest(t)
+	call := func(method, path string, payload any, status int) map[string]any {
+		t.Helper()
+		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, method, "/v1"+path, payload, status))
+	}
+	scopeID := stringField(t, call(http.MethodPost, "/catalog-scope", map[string]any{
+		"scope_name": "Asset workspace order",
+	}, http.StatusCreated), "scope_id")
+	scopePath := "/catalog-scope/" + scopeID
+	parent := func(name string, order int) string {
+		t.Helper()
+		return stringField(t, call(http.MethodPost, scopePath+"/main-category", map[string]any{
+			"main_category_name": name, "sort_order": order,
+		}, http.StatusCreated), "main_category_id")
+	}
+	other := parent("A lower priority group", 2)
+	priority := parent("Z higher priority group", 1)
+	category := func(parentID, name string, order int) map[string]any {
+		t.Helper()
+		return call(http.MethodPost, scopePath+"/category", map[string]any{
+			"main_category_id": parentID, "category_name": name, "sort_order": order,
+		}, http.StatusCreated)
+	}
+	first := category(priority, "Z first category", 1)
+	second := category(priority, "M second category", 2)
+	third := category(other, "A later group category", 1)
+	assetID := stringField(t, createAsset(t, h, map[string]any{
+		"name": "Asset with catalog order", "status": "ACTIVE",
+	}), "asset_id")
+	add := func(mapping map[string]any, name string) string {
+		t.Helper()
+		payload := componentPayload(assetID, stringField(t, mapping, "category_id"), name)
+		payload["scope_category_id"] = stringField(t, mapping, "scope_category_id")
+		return stringField(t, createComponent(t, h, payload), "component_id")
+	}
+	firstID := add(first, "Priority first component")
+	thirdID := add(third, "Later group component")
+	secondID := add(second, "Priority second component")
+	componentsPath := "/components/asset/" + assetID
+	categoryPath := "/asset/" + assetID + "/component-categories"
+	for index, componentID := range []string{firstID, secondID, thirdID} {
+		query := fmt.Sprintf("?sort=CATALOG&limit=1&page=%d", index+1)
+		components := dataArray(t, call(http.MethodGet, componentsPath+query, nil, http.StatusOK))
+		if len(components) != 1 {
+			t.Fatalf("expected one component on page %d, got %d", index+1, len(components))
+		}
+		assertField(t, components[0], "component_id", componentID)
+
+		categories := dataArray(t, call(http.MethodGet, categoryPath+query, nil, http.StatusOK))
+		if len(categories) != 1 {
+			t.Fatalf("expected one category on page %d, got %d", index+1, len(categories))
+		}
+		mapping := []map[string]any{first, second, third}[index]
+		assertField(t, categories[0], "category_id", stringField(t, mapping, "scope_category_id"))
+	}
+	latest := dataArray(t, call(http.MethodGet, componentsPath+"?limit=1", nil, http.StatusOK))
+	if len(latest) != 1 {
+		t.Fatalf("expected one component in the default sort, got %d", len(latest))
+	}
+	assertField(t, latest[0], "component_id", secondID)
+
+	call(http.MethodPut, "/catalog-scope-category/"+stringField(t, first, "scope_category_id"), map[string]any{
+		"main_category_id": priority, "category_name": "Z first category", "sort_order": 3,
+	}, http.StatusOK)
+	reordered := dataArray(t, call(http.MethodGet, componentsPath+"?sort=CATALOG&limit=1", nil, http.StatusOK))
+	if len(reordered) != 1 {
+		t.Fatalf("expected one component after reordering, got %d", len(reordered))
+	}
+	assertField(t, reordered[0], "component_id", secondID)
 }

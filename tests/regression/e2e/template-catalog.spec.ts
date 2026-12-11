@@ -5,6 +5,7 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
+import { requestMaintenance, signInForMaintenance } from "../support/maintenance-playwright";
 
 const API_BASE_URL = process.env.PLAYWRIGHT_API_BASE_URL || "http://127.0.0.1:8080/v1";
 const ADMIN_EMAIL = process.env.PLAYWRIGHT_ADMIN_EMAIL;
@@ -202,6 +203,68 @@ test.describe("template and catalog browser flow", () => {
     !ADMIN_EMAIL || !ADMIN_PASSWORD,
     "Set PLAYWRIGHT_ADMIN_EMAIL and PLAYWRIGHT_ADMIN_PASSWORD to run E2E tests."
   );
+
+  test("asset workspace groups components in the configured catalog order", async ({ page, request }) => {
+    const token = await signInForMaintenance(page);
+    const suffix = Date.now();
+    const { scope_id } = await requestMaintenance<{ scope_id: string }>(request, token, "/catalog-scope", {
+      method: "POST", status: 201, data: { scope_name: `PW Workspace ${suffix}` },
+    });
+    const scopePath = `/catalog-scope/${scope_id}`;
+    const addParent = (name: string, sort_order: number) => requestMaintenance<{ main_category_id: string }>(
+      request, token, `${scopePath}/main-category`, {
+        method: "POST", status: 201, data: { main_category_name: name, sort_order },
+      });
+    const later = `A later group ${suffix}`;
+    const earlier = `Z earlier group ${suffix}`;
+    const other = await addParent(later, 2);
+    const priority = await addParent(earlier, 1);
+    const categories = [
+      { parent: priority, name: `Z first category ${suffix}`, order: 1 },
+      { parent: other, name: `A later category ${suffix}`, order: 1 },
+      { parent: priority, name: `M second category ${suffix}`, order: 2 },
+    ];
+    const assetName = `PW ordered workspace ${suffix}`;
+    const asset = await requestMaintenance<{ asset_id: string; display_id: string }>(request, token, "/asset", {
+      method: "POST", status: 201, data: { name: assetName, status: "ACTIVE", location: "Test workshop" },
+    });
+    for (const { parent, name, order } of categories) {
+      const mapping = await requestMaintenance<{ category_id: string; scope_category_id: string }>(request, token, `${scopePath}/category`, {
+        method: "POST", status: 201, data: { main_category_id: parent.main_category_id, category_name: name, sort_order: order },
+      });
+      await requestMaintenance(request, token, "/component", {
+        method: "POST", status: 201, data: { category_id: mapping.category_id, scope_category_id: mapping.scope_category_id,
+          asset_id: asset.asset_id, name: `Component for ${name}`, safety_critical: "NO" },
+      });
+    }
+
+    await page.goto(`/assets/${asset.asset_id}`);
+    await expect(page.getByRole("heading", { name: assetName, exact: true })).toBeVisible();
+    const picker = page.locator(".asset-workspace-grid__nav");
+    await expect(picker.getByRole("heading", { level: 3 })).toHaveText([earlier, later]);
+    const categoryOrder = [categories[0].name, categories[2].name, categories[1].name];
+    await expect(picker.getByRole("button", { name: /^(Z first|M second|A later) category/ })).toHaveText(categoryOrder);
+    await expect(page.getByRole("heading", { name: `Component for ${categories[0].name}` })).toBeVisible();
+    await expect(page.getByText(`${asset.display_id} - Test workshop`, { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Update working hours" })).toHaveCount(0);
+    await expect(page.getByText("Routine maintenance", { exact: true })).toHaveCount(0);
+
+    const categoryFilter = picker.getByRole("button", { name: /^Category\b.*All categories/i });
+    for (const width of [390, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(categoryFilter).toBeVisible();
+      const filterBounds = (await categoryFilter.boundingBox())!;
+      const panelBounds = (await picker.boundingBox())!;
+      const groupBounds = (await picker.getByRole("heading", { name: earlier, exact: true }).boundingBox())!;
+      expect(filterBounds.x + filterBounds.width).toBeLessThanOrEqual(panelBounds.x + panelBounds.width);
+      expect(groupBounds.y).toBeGreaterThan(filterBounds.y + filterBounds.height);
+    }
+
+    await categoryFilter.click();
+    await expect(page.getByRole("option", { name: /^(Z first|M second|A later) category/ })).toHaveText(categoryOrder);
+    await page.getByRole("option", { name: categories[2].name, exact: true }).click();
+    await expect(picker.getByRole("button", { name: /^(Z first|M second|A later) category/ })).toHaveText([categories[2].name]);
+  });
 
   test("admin can create catalog entries and configure a template", async ({
     page,

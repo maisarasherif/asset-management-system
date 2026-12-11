@@ -1894,20 +1894,13 @@ test.describe("mocked refactored page smoke coverage", () => {
     await expectNoUnexpectedApi(state);
   });
 
-  test("Asset workspace saves working hours and links to the central register", async ({ page }) => {
+  test("AssetWorkspacePage keeps maintenance details out of the component workspace and links to the central register", async ({ page }) => {
     const state = await bootMockedAdmin(page, "/assets/asset-1");
-    await page.getByRole("button", { name: "Update working hours" }).click();
-    const dialog = page.getByRole("dialog", { name: "Update working hours" });
-    await dialog.getByLabel("Working hours").fill("1550");
-    await dialog.getByLabel("Meter note").fill("Diver shift log");
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).toBeHidden();
-    expect(latestRequest(state, "PATCH", "/v1/asset/asset-1/working-hours").body).toMatchObject({
-      working_hours: 1550,
-      note: "Diver shift log",
-    });
-    await expect(page.getByText("1,550 working hours", { exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "View work orders" }).click();
+    await expect(page.getByRole("heading", { name: "Poseidon Lift Bag" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Update working hours" })).toHaveCount(0);
+    await expect(page.getByText("Routine maintenance", { exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "View work orders" }).click();
     await expect(page).toHaveURL(/\/work-orders\?asset_id=asset-1$/);
     await expect(page.getByRole("heading", { name: "Work Orders" })).toBeVisible();
     await expectNoUnexpectedApi(state);

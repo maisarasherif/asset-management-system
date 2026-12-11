@@ -425,7 +425,6 @@ export function AppShellLayout() {
         setNavigationOpen(desktopNavigation ? true : detail.open);
       }}
       headerSelector="#top-navigation"
-      footerSelector="#porto-footer"
     />
   );
 }
@@ -483,12 +482,6 @@ export function AppChrome() {
         </div>
       </header>
       <AppShellLayout />
-      <footer id="porto-footer">
-        <span className="porto-footer__mark" aria-hidden="true">
-          <img alt="" width="110" height="24" src="/porto-marine-logo.svg" />
-        </span>
-        <span>Porto Marine Services</span>
-      </footer>
     </div>
   );
 }

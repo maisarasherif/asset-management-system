@@ -12,15 +12,12 @@
   font-family: "Open Sans", "Helvetica Neue", Arial, sans-serif;
 }
 
-#top-navigation, #porto-footer {
+#top-navigation {
   display: flex;
   align-items: center;
   box-sizing: border-box;
   background: #fff;
   color: var(--porto-ink);
-}
-
-#top-navigation {
   position: sticky;
   inset-block-start: 0;
   z-index: 1000;
@@ -106,18 +103,6 @@
 .porto-home:focus-visible, .porto-skip-link:focus-visible { outline: 2px solid #006ce0; outline-offset: -2px; }
 #main-content { scroll-margin-block-start: 80px; }
 
-#porto-footer {
-  gap: 10px;
-  min-block-size: 46px;
-  padding: 6px 24px;
-  border-block-start: 1px solid var(--porto-line);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.porto-footer__mark { display: block; inline-size: 41px; block-size: 24px; overflow: clip; }
-.porto-footer__mark img { display: block; max-inline-size: none; }
-
 #root .porto-shell .porto-layout main:has(.porto-dashboard) { background-color: var(--porto-canvas); }
 .porto-layout main:has(.porto-dashboard) [class*="awsui_scrolling-background_"],
 .porto-dashboard [class*="awsui_has-default-background_"] { background-color: transparent !important; }
@@ -136,6 +121,7 @@
 
 .brand-sidebar {
   box-sizing: border-box;
+  min-inline-size: 0;
   min-block-size: 100%;
   padding-block: 18px 26px;
   color: var(--porto-nav-text);
@@ -144,6 +130,7 @@
 
 .brand-sidebar__asset {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   padding-block-end: 20px;
 }
@@ -152,6 +139,8 @@
 .brand-sidebar__side-navigation [class*="awsui_items-control_"]:not(#\9) { margin: 0; padding-inline: 18px; }
 
 .brand-sidebar__asset button[class*="awsui_button-trigger_"]:not(#\9) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   min-block-size: 51px;
   border-color: #849eb7;
   border-radius: 8px;
@@ -160,9 +149,14 @@
 }
 
 .brand-sidebar__asset button[class*="awsui_button-trigger_"]:hover:not(#\9) { background: #1b4064; }
-.brand-sidebar__asset button [class*="awsui_label_"]:not(#\9) { color: #fff; font-weight: 700; }
+.brand-sidebar__asset button [class*="awsui_label_"]:not(#\9) {
+  color: #fff;
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .brand-sidebar__asset button [class*="awsui_description_"]:not(#\9) { color: var(--porto-aqua); }
-.brand-sidebar__asset button [class*="awsui_arrow_"]:not(#\9) { color: #fff; }
+.brand-sidebar__asset button [class*="awsui_arrow_"]:not(#\9) { color: #fff; flex: none; }
 
 .brand-sidebar__side-navigation [class*="awsui_list-variant-root_"]:not(#\9) { margin: 0; padding-inline: 10px; }
 .brand-sidebar__side-navigation [class*="awsui_list-variant-section-group_"]:not(#\9) { padding: 0; }
@@ -211,7 +205,7 @@
   color: var(--porto-nav-text);
 }
 .brand-sidebar__side-navigation [class*="awsui_section_"] [role="button"]:hover { color: var(--porto-aqua); }
-.brand-sidebar__side-navigation [class*="awsui_section_"] [class*="awsui_icon-container_"] { order: 1; color: var(--porto-nav-muted); }
+.brand-sidebar__side-navigation [class*="awsui_section_"] [class*="awsui_icon-container_"] { order: 1; flex: none; color: var(--porto-nav-muted); }
 
 /* Tabler icons mirror the existing AMS icon set. */
 .brand-sidebar__side-navigation a::before {
@@ -271,10 +265,8 @@
 }
 
 @media (min-width: 1101px) {
-  #porto-footer { position: sticky; inset-block-end: 0; z-index: 2; }
   .porto-layout [class*="awsui_hide-navigation_"]:has(button[aria-label="Close primary navigation"]) { display: none; }
   .brand-sidebar {
-    padding-block-end: 142px;
     background-image: url("./porto-depth-contours.png");
     background-repeat: no-repeat;
     background-size: 100% auto;
@@ -293,7 +285,6 @@
   .porto-account { padding-inline: 0 4px; gap: 0; }
   .porto-account__avatar, .porto-account__name { display: none; }
   .porto-account__mobile { display: inline-grid; inline-size: 28px; block-size: 28px; }
-  #porto-footer { padding-inline: 12px; }
   #main-content { scroll-margin-block-start: 66px; }
 }
 

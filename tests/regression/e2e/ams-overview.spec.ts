@@ -47,7 +47,7 @@ test.describe("AMS Overview", () => {
     const asset = await requestMaintenance<Equipment>(request, token, "/asset", {
       method: "POST", status: 201,
       data: {
-        name: `Overview compressor ${suffix}`, status: "ACTIVE", asset_kind: "SINGLE_EQUIPMENT",
+        name: `Overview compressor and standby offshore diving system ${suffix}`, status: "ACTIVE", asset_kind: "SINGLE_EQUIPMENT",
         assigned_project: project.project_name, location: "Overview workshop", datasheet: datasheetUrl, photo: photoUrl,
         description: "Compressor on standby for workshop commissioning",
         single_equipment: { equipment_type_id: equipmentType.equipment_type_id, test_type_ids: [testType.test_id] },
@@ -90,6 +90,30 @@ test.describe("AMS Overview", () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.reload();
     await selectAsset(page, asset);
+    const sidebar = page.locator(".brand-sidebar");
+    const assetSelector = sidebar.getByRole("button", { name: /Select asset/ });
+    await expect(assetSelector).toContainText(asset.display_id);
+    await expect(assetSelector).toContainText(asset.name);
+    const configuration = sidebar.getByRole("button", { name: "Configuration", exact: true });
+    const management = sidebar.getByRole("button", { name: "Management", exact: true });
+    await configuration.click();
+    await management.click();
+    for (const control of [assetSelector, configuration, management,
+      sidebar.getByRole("link", { name: "Templates", exact: true }),
+      sidebar.getByRole("link", { name: "Administration", exact: true })]) {
+      await control.scrollIntoViewIfNeeded();
+      await expect(control).toBeInViewport();
+      const insideRail = await control.evaluate((element) => {
+        const rail = element.closest(".brand-sidebar")!;
+        const bounds = element.getBoundingClientRect();
+        const railBounds = rail.getBoundingClientRect();
+        return bounds.left >= railBounds.left && bounds.right <= railBounds.left + rail.clientWidth + 1;
+      });
+      expect(insideRail).toBe(true);
+    }
+    await management.click();
+    await configuration.click();
+    await expect(page.getByRole("contentinfo")).toHaveCount(0);
     const assetRecord = page.locator(".dashboard-asset");
     await expect(assetRecord.getByText(asset.display_id, { exact: true })).toBeVisible();
     await expect(assetRecord.getByText("Overview workshop", { exact: true })).toBeVisible();

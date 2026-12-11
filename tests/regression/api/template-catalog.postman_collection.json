@@ -418,6 +418,198 @@
           }
         }
       ]
+    },
+    {
+      "name": "Asset workspace catalog order",
+      "item": [
+        {
+          "name": "Create the category with the later configured rank",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/catalog-scope/{{alternateScope}}/category",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"main_category_id\": \"{{mainId}}\",\n  \"category_name\": \"A later workspace category {{suffix}}\",\n  \"sort_order\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create the category with the later configured rank\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const mapping = pm.response.json();",
+                  "  pm.collectionVariables.set(\"laterMapping\", mapping.scope_category_id);",
+                  "  pm.collectionVariables.set(\"laterCategoryId\", mapping.category_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create an asset for the ordered component list",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/asset",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Catalog order workspace {{suffix}}\",\n  \"status\": \"ACTIVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create an asset for the ordered component list\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"orderedAssetId\", pm.response.json().asset_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create the earlier-ranked component first",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/component",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"asset_id\": \"{{orderedAssetId}}\",\n  \"category_id\": \"{{categoryId}}\",\n  \"scope_category_id\": \"{{alternateMapping}}\",\n  \"name\": \"Earlier catalog component\",\n  \"safety_critical\": \"NO\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create the earlier-ranked component first\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create the later-ranked component most recently",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/component",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"asset_id\": \"{{orderedAssetId}}\",\n  \"category_id\": \"{{laterCategoryId}}\",\n  \"scope_category_id\": \"{{laterMapping}}\",\n  \"name\": \"Later catalog component\",\n  \"safety_critical\": \"NO\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create the later-ranked component most recently\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catalog component order on page 1",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/components/asset/{{orderedAssetId}}?sort=CATALOG&limit=1&page=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Catalog component order on page 1\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.map(item => item.name)).to.eql([\"Earlier catalog component\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catalog component order on page 2",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/components/asset/{{orderedAssetId}}?sort=CATALOG&limit=1&page=2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Catalog component order on page 2\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.map(item => item.name)).to.eql([\"Later catalog component\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Category selector uses configured order",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/asset/{{orderedAssetId}}/component-categories?sort=CATALOG"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Category selector uses configured order\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.map(item => item.category_id)).to.eql([pm.collectionVariables.get(\"alternateMapping\"), pm.collectionVariables.get(\"laterMapping\")]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

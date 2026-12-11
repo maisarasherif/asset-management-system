@@ -588,38 +588,47 @@ func (q *Queries) GetComponentByID(ctx context.Context, componentID uuid.UUID) (
 
 const getComponentsByAssetIDPaginated = `-- name: GetComponentsByAssetIDPaginated :many
 SELECT
-    component_id,
-    display_id,
-    asset_id,
-    category_id,
-    scope_category_id,
-    component_kind,
-    single_asset_equipment_id,
-    name,
-    serial_number,
-    manufacturer,
-    description,
-    equipment_type,
-    structure,
-    model,
-    class,
-    class_code,
-    safety_critical,
-    created_at,
-    updated_at,
-    location,
-    EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = components.asset_id AND (q.component_id IS NULL OR q.component_id = components.component_id) AND q.released_at IS NULL) AS quarantined,
-    assigned_project
-FROM components
-WHERE components.asset_id = $1
-  AND strpos(lower(concat_ws(' ', display_id, name, serial_number, manufacturer, model, description)), lower($2::text)) > 0
-  AND ($3::uuid = '00000000-0000-0000-0000-000000000000' OR category_id = $3 OR scope_category_id = $3)
-  AND ($4::text = '' OR lower(component_kind) = lower($4))
-ORDER BY created_at DESC, component_id
-LIMIT $6 OFFSET $5
+    c.component_id,
+    c.display_id,
+    c.asset_id,
+    c.category_id,
+    c.scope_category_id,
+    c.component_kind,
+    c.single_asset_equipment_id,
+    c.name,
+    c.serial_number,
+    c.manufacturer,
+    c.description,
+    c.equipment_type,
+    c.structure,
+    c.model,
+    c.class,
+    c.class_code,
+    c.safety_critical,
+    c.created_at,
+    c.updated_at,
+    c.location,
+    EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = c.asset_id AND (q.component_id IS NULL OR q.component_id = c.component_id) AND q.released_at IS NULL) AS quarantined,
+    c.assigned_project
+FROM components c
+LEFT JOIN catalog_scope_categories scoped ON $1::boolean AND scoped.scope_category_id = c.scope_category_id
+LEFT JOIN catalog_scope_main_categories scoped_main ON scoped_main.scope_id = scoped.scope_id AND scoped_main.main_category_id = scoped.main_category_id
+LEFT JOIN categories cat ON $1::boolean AND cat.category_id = c.category_id
+LEFT JOIN main_categories main ON main.main_category_id = COALESCE(scoped.main_category_id, cat.main_category_id)
+WHERE c.asset_id = $2
+  AND strpos(lower(concat_ws(' ', c.display_id, c.name, c.serial_number, c.manufacturer, c.model, c.description)), lower($3::text)) > 0
+  AND ($4::uuid = '00000000-0000-0000-0000-000000000000' OR c.category_id = $4 OR c.scope_category_id = $4)
+  AND ($5::text = '' OR lower(c.component_kind) = lower($5))
+ORDER BY COALESCE(scoped_main.sort_order, main.sort_order) NULLS LAST,
+    main.main_category_id, scoped.scope_id,
+    COALESCE(scoped.sort_order, cat.sort_order) NULLS LAST,
+    CASE WHEN $1::boolean THEN COALESCE(c.scope_category_id, c.category_id) END,
+    c.created_at DESC, c.component_id
+LIMIT $7 OFFSET $6
 `
 
 type GetComponentsByAssetIDPaginatedParams struct {
+	SortByCatalog  bool      `json:"sort_by_catalog"`
 	AssetID        uuid.UUID `json:"asset_id"`
 	SearchText     string    `json:"search_text"`
 	FilterCategory uuid.UUID `json:"filter_category"`
@@ -655,6 +664,7 @@ type GetComponentsByAssetIDPaginatedRow struct {
 
 func (q *Queries) GetComponentsByAssetIDPaginated(ctx context.Context, arg GetComponentsByAssetIDPaginatedParams) ([]GetComponentsByAssetIDPaginatedRow, error) {
 	rows, err := q.db.Query(ctx, getComponentsByAssetIDPaginated,
+		arg.SortByCatalog,
 		arg.AssetID,
 		arg.SearchText,
 		arg.FilterCategory,
@@ -711,31 +721,39 @@ FROM components c
 JOIN assets a ON a.asset_id = c.asset_id
 LEFT JOIN catalog_scope_categories scoped ON scoped.scope_category_id = c.scope_category_id
 LEFT JOIN categories cat ON cat.category_id = COALESCE(scoped.category_id, c.category_id)
-WHERE a.asset_id = $1
+LEFT JOIN catalog_scope_main_categories scoped_main ON $1::boolean AND scoped_main.scope_id = scoped.scope_id AND scoped_main.main_category_id = scoped.main_category_id
+LEFT JOIN main_categories main ON $1::boolean AND main.main_category_id = COALESCE(scoped.main_category_id, cat.main_category_id)
+WHERE a.asset_id = $2
   AND COALESCE(c.scope_category_id, c.category_id) IS NOT NULL
-  AND strpos(lower(COALESCE(cat.category_name, '')), lower($2::text)) > 0
-  AND ($3::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+  AND strpos(lower(COALESCE(cat.category_name, '')), lower($3::text)) > 0
+  AND ($4::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
       SELECT 1
       FROM projects p
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
       WHERE LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
-        AND upa.user_id = $3
+        AND upa.user_id = $4
         AND upa.status = 'ACTIVE'
         AND p.status = 'ACTIVE'
         AND u.status = 'ACTIVE'
   ))
 GROUP BY COALESCE(c.scope_category_id, c.category_id)
-ORDER BY category_name, COALESCE(c.scope_category_id, c.category_id)
-LIMIT $5 OFFSET $4
+ORDER BY min(COALESCE(scoped_main.sort_order, main.sort_order)) NULLS LAST,
+    min(main.main_category_id::text),
+    CASE WHEN $1::boolean THEN min(scoped.scope_id::text) END,
+    CASE WHEN $1::boolean THEN min(COALESCE(scoped.sort_order, cat.sort_order)) END NULLS LAST,
+    CASE WHEN $1::boolean THEN COALESCE(c.scope_category_id, c.category_id) END,
+    category_name, COALESCE(c.scope_category_id, c.category_id)
+LIMIT $6 OFFSET $5
 `
 
 type SearchAssetComponentCategoriesParams struct {
-	AssetID      uuid.UUID `json:"asset_id"`
-	SearchText   string    `json:"search_text"`
-	ClientUserID uuid.UUID `json:"client_user_id"`
-	PageOffset   int32     `json:"page_offset"`
-	PageLimit    int32     `json:"page_limit"`
+	SortByCatalog bool      `json:"sort_by_catalog"`
+	AssetID       uuid.UUID `json:"asset_id"`
+	SearchText    string    `json:"search_text"`
+	ClientUserID  uuid.UUID `json:"client_user_id"`
+	PageOffset    int32     `json:"page_offset"`
+	PageLimit     int32     `json:"page_limit"`
 }
 
 type SearchAssetComponentCategoriesRow struct {
@@ -745,6 +763,7 @@ type SearchAssetComponentCategoriesRow struct {
 
 func (q *Queries) SearchAssetComponentCategories(ctx context.Context, arg SearchAssetComponentCategoriesParams) ([]SearchAssetComponentCategoriesRow, error) {
 	rows, err := q.db.Query(ctx, searchAssetComponentCategories,
+		arg.SortByCatalog,
 		arg.AssetID,
 		arg.SearchText,
 		arg.ClientUserID,
