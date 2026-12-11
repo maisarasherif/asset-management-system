@@ -473,6 +473,29 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 Local static checks passed for SQLC generation, Go test compilation, the frontend production build and focused lint, strict TypeScript checking of the three live Playwright specs, and Newman JSON and script validation. The mocked spec introduced zero TypeScript diagnostics against its four pre-existing diagnostics. The live runner and visual review are pending for this change.
 
+### Asset Directory component navigator and certificates
+
+Run the focused checks from the isolated Fedora checkout at `/home/pms/ams-testing/asset-management-system`.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/template-catalog.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts ../tests/regression/e2e/single-asset-equipment.spec.ts ../tests/regression/e2e/whole-app-regression.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go catalog integration](../../ams-server/template_catalog_integration_test.go) and [Newman catalog collection](./api/template-catalog.postman_collection.json) exercise the existing catalog-ordered component API, including selection by one category and pagination.
+- The [catalog browser spec](./e2e/template-catalog.spec.ts) checks the open path for the selected component, distinct heading colors, the category-only popup, and a real certificate in the four-column table and narrow card layout. The existing single-equipment and whole-app specs cover the neighboring routes. For a visual pass, compare the implemented screen with the approved comp using long category, component, and certificate names.
+- The runner already discovers the Go test and selects the maintained collection and browser specs in `maintenance-final`.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_PROFILE=maintenance-final NEWMAN_COLLECTIONS='' E2E_SPECS='' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Static checks passed for the production build, focused lint, Go test compilation, Newman scripts and payloads, browser-spec TypeScript, and Impeccable's layout scan. Live browser and Fedora verification are pending.
+
 ### App-wide search and filtering
 
 Go integration tests cover matches beyond the first 100 rows, filtered counts, Dubai expiry status, component and certificate scope, access grants, maintenance, and catalog filters. The HR/Admin and client-certificate Newman collections verify filtered responses and client access revocation. The existing Playwright specs check filter navigation, search text clearing on reload, and client searches against the real stack.

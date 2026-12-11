@@ -125,6 +125,17 @@ func TestAssetWorkspaceCatalogOrder(t *testing.T) {
 		mapping := []map[string]any{first, second, third}[index]
 		assertField(t, categories[0], "category_id", stringField(t, mapping, "scope_category_id"))
 	}
+	selectedCategory := stringField(t, second, "scope_category_id")
+	filtered := call(http.MethodGet, componentsPath+"?sort=CATALOG&component_kind=NORMAL&category_id="+selectedCategory, nil, http.StatusOK)
+	assertField(t, objectField(t, filtered, "meta"), "total", 1)
+	filteredRows := dataArray(t, filtered)
+	if len(filteredRows) != 1 {
+		t.Fatalf("expected one component in the selected category, got %d", len(filteredRows))
+	}
+	assertField(t, filteredRows[0], "component_id", secondID)
+	assertField(t, filteredRows[0], "component_kind", "NORMAL")
+	assertField(t, filteredRows[0], "scope_category_id", selectedCategory)
+
 	latest := dataArray(t, call(http.MethodGet, componentsPath+"?limit=1", nil, http.StatusOK))
 	if len(latest) != 1 {
 		t.Fatalf("expected one component in the default sort, got %d", len(latest))

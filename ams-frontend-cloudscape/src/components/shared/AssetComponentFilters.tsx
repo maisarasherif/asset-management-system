@@ -4,8 +4,9 @@ import { listAssetComponentCategories, listComponentsByAsset } from "../../lib/a
 import { PagedSelect } from "./PagedSelect";
 import type { ListControls } from "./useListControls";
 
-export function AssetCategoryFilter({ assetId, controls, client = false, sortByCatalog = false }: {
+export function AssetCategoryFilter({ assetId, controls, client = false, sortByCatalog = false, selectedCategoryName }: {
   assetId: string; controls: ListControls; client?: boolean; sortByCatalog?: boolean;
+  selectedCategoryName?: string;
 }) {
   const [selected, setSelected] = useState<SelectProps.Option | null>(null);
   const id = controls.filters.category_id;
@@ -15,7 +16,7 @@ export function AssetCategoryFilter({ assetId, controls, client = false, sortByC
         page, limit: 20, search, sort: sortByCatalog ? "CATALOG" : undefined,
       }, client)}
       getOption={(category) => ({ value: category.category_id, label: category.category_name })}
-      selected={selected?.value === id ? selected : id ? { value: id, label: "Selected category" } : null}
+      selected={selected?.value === id ? selected : id ? { value: id, label: selectedCategoryName ?? "Selected category" } : null}
       allLabel="All categories" onSelect={(option) => {
         setSelected(option);
         controls.setFilters({ category_id: option?.value ?? "" });

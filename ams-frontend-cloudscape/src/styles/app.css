@@ -975,18 +975,6 @@ body {
 
 .asset-workspace-grid__nav {
   min-inline-size: 0;
-  position: sticky;
-  inset-block-start: 88px;
-}
-
-.asset-workspace-grid__nav .list-filter-facets {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
-  align-items: start;
-}
-
-.asset-workspace-grid__nav .list-filter-facets > * {
-  min-inline-size: 0;
 }
 
 .asset-context-strip {
@@ -1005,20 +993,35 @@ body {
 
 .asset-workspace-grid__detail {
   min-inline-size: 0;
+  container: asset-workspace-detail / inline-size;
 }
 
-.asset-workspace-grid__detail .summary-row {
+.asset-workspace-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 14px 24px;
+  margin: 0;
+}
+
+.asset-workspace-fields > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.asset-workspace-fields dt { font-weight: 700; }
+.asset-workspace-fields dd { margin: 0; color: var(--porto-muted); }
+
+@container asset-workspace-detail (min-width: 36rem) {
+  .asset-workspace-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @container asset-workspace (max-width: 760px) {
   .asset-workspace-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .asset-workspace-grid__nav {
-    position: static;
   }
 }
 
@@ -1045,33 +1048,60 @@ body {
   background: #ffffff;
 }
 
-.component-list-scroll {
-  max-block-size: clamp(14rem, 49dvh, 34rem);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding-inline-end: 4px;
-}
-
-.component-list {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.component-main-group {
+.asset-component-tree {
+  --asset-subcategory-ink: #176a70;
   display: grid;
+  align-content: start;
   gap: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--porto-line);
 }
 
-.component-main-group__label {
-  padding-block-end: 6px;
-  border-block-end: 1px solid var(--porto-line);
+.asset-component-tree__main > [class*="awsui_wrapper_"]:not(#\9) {
+  border-color: transparent;
+  border-radius: 6px;
+  background: var(--porto-canvas);
+  color: var(--porto-navy);
+}
+
+.asset-component-tree__subcategory > [class*="awsui_wrapper_"]:not(#\9) {
+  border-color: transparent;
+  color: var(--asset-subcategory-ink);
+}
+
+.asset-component-tree :is(h3, h4) [role="button"]:not(#\9) {
+  min-block-size: 28px;
+  align-items: center;
   overflow-wrap: anywhere;
 }
 
+.asset-component-tree :is(h3, h4) [role="button"] [class*="awsui_icon-container_"]:not(#\9) { color: inherit; }
+.asset-component-tree__subcategory > [class*="awsui_wrapper_"] h4:not(#\9) {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.asset-component-tree :is(.asset-component-tree__main, .asset-component-tree__subcategory) > [role="group"]:not(#\9) {
+  padding-block: 4px;
+}
+
+.asset-component-tree__branches,
 .component-list-group__items {
   display: grid;
-  gap: 4px;
+  gap: 2px;
+  margin-inline-start: 12px;
+}
+
+.asset-component-tree__pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+@container asset-workspace (min-width: 761px) {
+  .asset-component-tree { min-block-size: clamp(16rem, 39dvh, 25rem); }
 }
 
 .component-list-item {
@@ -1090,7 +1120,7 @@ body {
 .component-list-item:hover { background: var(--porto-canvas); }
 .component-list-item:focus-visible { outline: 2px solid #006ce0; outline-offset: -2px; }
 
-.component-list-item.is-active {
+.component-list-item[aria-pressed="true"] {
   border-color: #0972d3;
   background: #eff6fc;
 }
@@ -1103,6 +1133,9 @@ body {
   overflow-wrap: anywhere;
 }
 
+.component-list-item__name { font-weight: 700; }
+.component-list-item__id { color: var(--porto-muted); font-variant-numeric: tabular-nums; }
+
 .component-list-item__meta {
   display: flex;
   flex-wrap: wrap;
@@ -1110,6 +1143,21 @@ body {
   color: var(--porto-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
+  margin-block-start: 4px;
+}
+
+.list-filter-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.list-filter-toolbar__search { flex: 1 1 8rem; min-inline-size: 0; }
+
+@media (pointer: coarse) {
+  .asset-component-tree :is(h3, h4) [role="button"]:not(#\9) { min-block-size: 36px; }
+  .component-list-item { min-block-size: 44px; }
 }
 
 .workspace-detail-pane {

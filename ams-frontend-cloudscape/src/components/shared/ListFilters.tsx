@@ -23,12 +23,14 @@ export function ListFilters({
   facets = [],
   children,
   compact = false,
+  filterPopover,
 }: {
   controls: ListControls;
   label: string;
   facets?: readonly ListFacet[];
   children?: ReactNode;
   compact?: boolean;
+  filterPopover?: string;
 }) {
   const search = <TextFilter filteringAriaLabel={label} filteringPlaceholder={label} filteringText={controls.text}
     onChange={({ detail }) => controls.onSearch(detail.filteringText.slice(0, 200))} />;
@@ -52,22 +54,33 @@ export function ListFilters({
   };
   const clearButton = controls.hasCriteria && <Button onClick={controls.clear}>Clear filters</Button>;
 
-  if (compact) {
+  if (compact || filterPopover) {
+    const heading = filterPopover ?? "Certificate filters";
+    const activeFilters = filterPopover ? Object.values(controls.filters).filter(Boolean).length : 0;
     return (
-      <div className="compact-list-filters">
-        <div className="compact-list-filters__search">{search}</div>
-        {facets.map((facet) => <div key={facet.key} className="compact-list-filters__facet">{facetSelect(facet)}</div>)}
+      <div className={filterPopover ? "list-filter-toolbar" : "compact-list-filters"}>
+        <div className={filterPopover ? "list-filter-toolbar__search" : "compact-list-filters__search"}>{search}</div>
+        {!filterPopover && facets.map((facet) => <div key={facet.key} className="compact-list-filters__facet">{facetSelect(facet)}</div>)}
         <Popover
-          header="Certificate filters"
-          dismissAriaLabel="Close certificate filters"
+          header={heading}
+          dismissAriaLabel={`Close ${heading.toLowerCase()}`}
           position="bottom"
           size="medium"
           fixedWidth
           triggerType="custom"
           renderWithPortal
-          content={<SpaceBetween size="s">{children}{clearButton}</SpaceBetween>}
+          content={<SpaceBetween size="s">
+            {filterPopover && facets.map((facet) => <FormField key={facet.key} label={facet.label}>{facetSelect(facet)}</FormField>)}
+            {children}
+            {!filterPopover && clearButton}
+          </SpaceBetween>}
         >
-          <Button ariaLabel="More certificate filters">Filters</Button>
+          <Button
+            ariaLabel={filterPopover ? `${heading}${activeFilters ? `, ${activeFilters} applied` : ""}` : "More certificate filters"}
+            iconName={filterPopover ? "filter" : undefined}
+          >
+            {activeFilters ? `Filters (${activeFilters})` : "Filters"}
+          </Button>
         </Popover>
       </div>
     );

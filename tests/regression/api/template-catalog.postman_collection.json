@@ -550,7 +550,7 @@
           "name": "Catalog component order on page 1",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/components/asset/{{orderedAssetId}}?sort=CATALOG&limit=1&page=1"
+            "url": "{{baseUrl}}/components/asset/{{orderedAssetId}}?sort=CATALOG&component_kind=NORMAL&limit=1&page=1"
           },
           "event": [
             {
@@ -571,7 +571,7 @@
           "name": "Catalog component order on page 2",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/components/asset/{{orderedAssetId}}?sort=CATALOG&limit=1&page=2"
+            "url": "{{baseUrl}}/components/asset/{{orderedAssetId}}?sort=CATALOG&component_kind=NORMAL&limit=1&page=2"
           },
           "event": [
             {
@@ -587,6 +587,28 @@
               }
             }
           ]
+        },
+        {
+          "name": "Filter the workspace by the selected category",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/components/asset/{{orderedAssetId}}?sort=CATALOG&component_kind=NORMAL&category_id={{laterMapping}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Only normal components in the selected category are returned', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const { data, meta } = pm.response.json();",
+                "  pm.expect(meta.total).to.equal(1);",
+                "  pm.expect(data).to.have.lengthOf(1);",
+                "  pm.expect(data[0]).to.include({ name: 'Later catalog component', component_kind: 'NORMAL', scope_category_id: pm.collectionVariables.get('laterMapping') });",
+                "});"
+              ]
+            }
+          }]
         },
         {
           "name": "Category selector uses configured order",

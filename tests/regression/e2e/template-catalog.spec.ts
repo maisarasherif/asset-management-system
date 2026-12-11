@@ -228,42 +228,95 @@ test.describe("template and catalog browser flow", () => {
     const asset = await requestMaintenance<{ asset_id: string; display_id: string }>(request, token, "/asset", {
       method: "POST", status: 201, data: { name: assetName, status: "ACTIVE", location: "Test workshop" },
     });
+    const mappings: string[] = [];
+    const componentIds: string[] = [];
     for (const { parent, name, order } of categories) {
       const mapping = await requestMaintenance<{ category_id: string; scope_category_id: string }>(request, token, `${scopePath}/category`, {
         method: "POST", status: 201, data: { main_category_id: parent.main_category_id, category_name: name, sort_order: order },
       });
-      await requestMaintenance(request, token, "/component", {
+      const component = await requestMaintenance<{ component_id: string }>(request, token, "/component", {
         method: "POST", status: 201, data: { category_id: mapping.category_id, scope_category_id: mapping.scope_category_id,
           asset_id: asset.asset_id, name: `Component for ${name}`, safety_critical: "NO" },
       });
+      mappings.push(mapping.scope_category_id);
+      componentIds.push(component.component_id);
     }
+    const certName = `PW visual examination and function test ${suffix}`;
+    const testType = await requestMaintenance<{ test_id: string }>(request, token, "/test-type", {
+      method: "POST", status: 201, data: { test_name: `PW workspace test ${suffix}`, validity_duration: 6, requires_renewal: true },
+    });
+    await requestMaintenance(request, token, "/certificate", {
+      method: "POST", status: 201, data: { component_id: componentIds[0], test_id: testType.test_id,
+        certificate_name: certName, issuing_authority: "Workspace test lab",
+        issue_date: new Date(suffix - 86_400_000).toISOString(), expiry_date: new Date(suffix + 90 * 86_400_000).toISOString() },
+    });
 
     await page.goto(`/assets/${asset.asset_id}`);
     await expect(page.getByRole("heading", { name: assetName, exact: true })).toBeVisible();
     const picker = page.locator(".asset-workspace-grid__nav");
     await expect(picker.getByRole("heading", { level: 3 })).toHaveText([earlier, later]);
     const categoryOrder = [categories[0].name, categories[2].name, categories[1].name];
-    await expect(picker.getByRole("button", { name: /^(Z first|M second|A later) category/ })).toHaveText(categoryOrder);
+    const mainBranch = picker.getByRole("button", { name: earlier, exact: true });
+    const laterBranch = picker.getByRole("button", { name: later, exact: true });
+    const firstBranch = picker.getByRole("button", { name: categories[0].name, exact: true });
+    const secondBranch = picker.getByRole("button", { name: categories[2].name, exact: true });
+    await expect(mainBranch).toHaveAttribute("aria-expanded", "true");
+    await expect(laterBranch).toHaveAttribute("aria-expanded", "false");
+    await expect(firstBranch).toHaveAttribute("aria-expanded", "true");
+    await expect(secondBranch).toHaveAttribute("aria-expanded", "false");
+    expect(await mainBranch.evaluate((element) => getComputedStyle(element).color))
+      .not.toBe(await firstBranch.evaluate((element) => getComputedStyle(element).color));
+    await expect(picker.getByRole("button", { name: new RegExp(`^Component for ${categories[0].name}`) })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("heading", { name: `Component for ${categories[0].name}` })).toBeVisible();
+    await expect(page.getByText(`${earlier} › ${categories[0].name}`, { exact: true })).toBeVisible();
     await expect(page.getByText(`${asset.display_id} - Test workshop`, { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Update working hours" })).toHaveCount(0);
     await expect(page.getByText("Routine maintenance", { exact: true })).toHaveCount(0);
 
-    const categoryFilter = picker.getByRole("button", { name: /^Category\b.*All categories/i });
+    const filterButton = picker.getByRole("button", { name: "Component filters", exact: true });
+    const certificatePanel = page.locator(".asset-workspace-certificates");
     for (const width of [390, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect(categoryFilter).toBeVisible();
-      const filterBounds = (await categoryFilter.boundingBox())!;
+      await expect(filterButton).toBeVisible();
+      const filterBounds = (await filterButton.boundingBox())!;
       const panelBounds = (await picker.boundingBox())!;
       const groupBounds = (await picker.getByRole("heading", { name: earlier, exact: true }).boundingBox())!;
       expect(filterBounds.x + filterBounds.width).toBeLessThanOrEqual(panelBounds.x + panelBounds.width);
       expect(groupBounds.y).toBeGreaterThan(filterBounds.y + filterBounds.height);
+      await expect(certificatePanel.getByRole("link", { name: certName, exact: true })).toBeVisible();
+      if (width === 390) {
+        await expect(certificatePanel.getByRole("table")).toHaveCount(0);
+      }
     }
 
+    const certificateTable = certificatePanel.getByRole("table", { name: "Certificates", exact: true });
+    await expect(certificateTable.getByRole("columnheader")).toHaveText(["Certificate", "Validity", "Expiry", "File"]);
+    const tableBounds = (await certificateTable.boundingBox())!;
+    const certificateBounds = (await certificatePanel.boundingBox())!;
+    expect(tableBounds.x + tableBounds.width).toBeLessThanOrEqual(certificateBounds.x + certificateBounds.width + 1);
+    await expect(certificateTable.getByRole("rowheader", { name: new RegExp(certName) })).toContainText("Renews every 6 months");
+    await expect(certificateTable.getByText(/d remaining$/)).toBeVisible();
+    await expect(certificateTable.getByRole("button", { name: "View file" })).toBeDisabled();
+    await certificatePanel.getByRole("button", { name: "Certificate filters", exact: true }).click();
+    const certificateFilters = page.getByRole("dialog", { name: "Certificate filters" });
+    await expect(certificateFilters.getByRole("button", { name: /^Validity\b.*All/ })).toBeVisible();
+    await expect(certificateFilters.getByRole("button", { name: /^Certificate type\b.*All certificate types/ })).toBeVisible();
+    await certificateFilters.getByRole("button", { name: "Close certificate filters" }).click();
+
+    await filterButton.press("Enter");
+    const componentFilters = page.getByRole("dialog", { name: "Component filters" });
+    const categoryFilter = componentFilters.getByRole("button", { name: /^Category\b.*All categories/i });
+    await expect(categoryFilter).toBeVisible();
+    await expect(componentFilters.getByText("Component kind", { exact: true })).toHaveCount(0);
     await categoryFilter.click();
     await expect(page.getByRole("option", { name: /^(Z first|M second|A later) category/ })).toHaveText(categoryOrder);
     await page.getByRole("option", { name: categories[2].name, exact: true }).click();
+    await componentFilters.getByRole("button", { name: "Close component filters" }).click();
+    await expect(picker.getByRole("heading", { level: 3 })).toHaveText([earlier]);
     await expect(picker.getByRole("button", { name: /^(Z first|M second|A later) category/ })).toHaveText([categories[2].name]);
+    await expect(page).toHaveURL(new RegExp(`components\\.category_id=${mappings[2]}`));
+    await picker.getByRole("button", { name: new RegExp(`^Component for ${categories[2].name}`) }).click();
+    await expect(page.getByRole("heading", { name: `Component for ${categories[2].name}` })).toBeVisible();
   });
 
   test("admin can create catalog entries and configure a template", async ({
