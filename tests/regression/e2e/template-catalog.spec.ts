@@ -234,10 +234,16 @@ test.describe("template and catalog browser flow", () => {
       const mapping = await requestMaintenance<{ category_id: string; scope_category_id: string }>(request, token, `${scopePath}/category`, {
         method: "POST", status: 201, data: { main_category_id: parent.main_category_id, category_name: name, sort_order: order },
       });
-      const component = await requestMaintenance<{ component_id: string }>(request, token, "/component", {
+      const addComponent = (name: string) => requestMaintenance<{ component_id: string }>(request, token, "/component", {
         method: "POST", status: 201, data: { category_id: mapping.category_id, scope_category_id: mapping.scope_category_id,
-          asset_id: asset.asset_id, name: `Component for ${name}`, safety_critical: "NO" },
+          asset_id: asset.asset_id, name, safety_critical: "NO" },
       });
+      if (name === categories[0].name) {
+        for (let index = 1; index <= 20; index++) {
+          await addComponent(`Additional workspace component ${index}`);
+        }
+      }
+      const component = await addComponent(`Component for ${name}`);
       mappings.push(mapping.scope_category_id);
       componentIds.push(component.component_id);
     }
@@ -251,7 +257,13 @@ test.describe("template and catalog browser flow", () => {
         issue_date: new Date(suffix - 86_400_000).toISOString(), expiry_date: new Date(suffix + 90 * 86_400_000).toISOString() },
     });
 
-    await page.goto(`/assets/${asset.asset_id}`);
+    const componentListPath = `/v1/components/asset/${asset.asset_id}`;
+    const componentRequests: URLSearchParams[] = [];
+    page.on("request", (event) => {
+      const url = new URL(event.url());
+      if (event.method() === "GET" && url.pathname.endsWith(componentListPath)) componentRequests.push(url.searchParams);
+    });
+    await page.goto(`/assets/${asset.asset_id}?components.page=2`);
     await expect(page.getByRole("heading", { name: assetName, exact: true })).toBeVisible();
     const picker = page.locator(".asset-workspace-grid__nav");
     await expect(picker.getByRole("heading", { level: 3 })).toHaveText([earlier, later]);
@@ -267,6 +279,14 @@ test.describe("template and catalog browser flow", () => {
     expect(await mainBranch.evaluate((element) => getComputedStyle(element).color))
       .not.toBe(await firstBranch.evaluate((element) => getComputedStyle(element).color));
     await expect(picker.getByRole("button", { name: new RegExp(`^Component for ${categories[0].name}`) })).toHaveAttribute("aria-pressed", "true");
+    await expect(picker.locator(".component-list-item")).toHaveCount(21);
+    await expect(picker.getByRole("button", { name: /^Additional workspace component 1\b/ })).toBeVisible();
+    await expect(picker.getByRole("button", { name: /^[123]$/ })).toHaveCount(0);
+    await expect(page).not.toHaveURL(/components\.page=/);
+    const componentTree = picker.getByRole("region", { name: "Component categories" });
+    expect(await componentTree.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    expect(componentRequests.filter((query) => !query.has("category_id")).map((query) => query.get("limit"))).toEqual(["1"]);
+    expect(componentRequests.filter((query) => query.has("category_id")).map((query) => query.get("category_id"))).toEqual([mappings[0]]);
     await expect(page.getByRole("heading", { name: `Component for ${categories[0].name}` })).toBeVisible();
     await expect(page.getByText(`${earlier} › ${categories[0].name}`, { exact: true })).toBeVisible();
     await expect(page.getByText(`${asset.display_id} - Test workshop`, { exact: true })).toHaveCount(0);
@@ -275,7 +295,7 @@ test.describe("template and catalog browser flow", () => {
 
     const filterButton = picker.getByRole("button", { name: "Component filters", exact: true });
     const certificatePanel = page.locator(".asset-workspace-certificates");
-    for (const width of [390, 1024, 1440]) {
+    for (const width of [390, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(filterButton).toBeVisible();
       const filterBounds = (await filterButton.boundingBox())!;
@@ -286,6 +306,16 @@ test.describe("template and catalog browser flow", () => {
       await expect(certificatePanel.getByRole("link", { name: certName, exact: true })).toBeVisible();
       if (width === 390) {
         await expect(certificatePanel.getByRole("table")).toHaveCount(0);
+      }
+      if (width >= 1440) {
+        const workspace = page.locator(".asset-workspace");
+        const sidebar = page.locator(".brand-sidebar");
+        await expect.poll(async () => (await picker.boundingBox())?.width).toBe(width === 1920 ? 352 : 336);
+        const workspaceBounds = (await workspace.boundingBox())!;
+        if (width === 1920) expect(workspaceBounds.width).toBeGreaterThan(1500);
+        const sidebarBounds = (await sidebar.boundingBox())!;
+        expect(workspaceBounds.x - (sidebarBounds.x + sidebarBounds.width)).toBeLessThan(60);
+        expect(width - (workspaceBounds.x + workspaceBounds.width)).toBeLessThan(60);
       }
     }
 
@@ -302,6 +332,30 @@ test.describe("template and catalog browser flow", () => {
     await expect(certificateFilters.getByRole("button", { name: /^Validity\b.*All/ })).toBeVisible();
     await expect(certificateFilters.getByRole("button", { name: /^Certificate type\b.*All certificate types/ })).toBeVisible();
     await certificateFilters.getByRole("button", { name: "Close certificate filters" }).click();
+
+    const search = picker.getByRole("searchbox", { name: "Search components" });
+    const laterComponent = picker.getByRole("button", { name: new RegExp(`^Component for ${categories[1].name}`) });
+    const searchRequest = page.waitForRequest((event) => {
+      const url = new URL(event.url());
+      return url.pathname.endsWith(componentListPath) && url.searchParams.get("search") === categories[1].name;
+    });
+    await search.fill(categories[1].name);
+    expect(new URL((await searchRequest).url()).searchParams.has("category_id")).toBe(false);
+    await expect(laterComponent).toBeVisible();
+    expect(componentRequests.some((query) => query.get("category_id") === mappings[1])).toBe(false);
+    await search.fill("");
+    await expect(laterBranch).toHaveAttribute("aria-expanded", "false");
+    await laterBranch.click();
+    const laterCategory = picker.getByRole("button", { name: categories[1].name, exact: true });
+    await expect(laterCategory).toHaveAttribute("aria-expanded", "false");
+    expect(componentRequests.some((query) => query.get("category_id") === mappings[1])).toBe(false);
+    const laterLoad = page.waitForRequest((event) => {
+      const url = new URL(event.url());
+      return url.pathname.endsWith(componentListPath) && url.searchParams.get("category_id") === mappings[1];
+    });
+    await laterCategory.click();
+    await laterLoad;
+    await expect(laterComponent).toBeVisible();
 
     await filterButton.press("Enter");
     const componentFilters = page.getByRole("dialog", { name: "Component filters" });

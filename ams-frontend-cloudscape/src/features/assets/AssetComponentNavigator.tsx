@@ -1,78 +1,125 @@
 import { Alert, Box, Button, Container, ExpandableSection, Header, SpaceBetween } from "@cloudscape-design/components";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AssetCategoryFilter } from "../../components/shared/AssetComponentFilters";
-import { ListFilters, ListPagination } from "../../components/shared/ListFilters";
+import { ListFilters } from "../../components/shared/ListFilters";
 import { PageEmpty } from "../../components/shared/PageStates";
 import type { ListControls } from "../../components/shared/useListControls";
-import type { ComponentRecord, PaginationMeta } from "../../types/ams";
+import { listAllAssetComponentCategories, listAllComponentsByAsset } from "../../lib/api/ams";
+import type { CatalogScopeCategory, ComponentRecord } from "../../types/ams";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 
-export type ComponentGroupSection = {
+type ComponentCategory = {
+  category_id: string;
+  category_name: string;
+  items?: ComponentRecord[];
+};
+
+type ComponentSection = {
   key: string;
   mainCategoryName: string;
-  groups: Array<{
-    key: string;
-    categoryName: string;
-    items: ComponentRecord[];
-  }>;
+  categories: ComponentCategory[];
 };
 
 type AssetComponentNavigatorProps = {
   assetId: string;
-  componentCount: number;
+  componentCount?: number;
   controls: ListControls;
-  groups: ComponentGroupSection[];
+  categoryDetails: Map<string, CatalogScopeCategory>;
   selectedComponentId: string | null;
-  selectedCategoryName?: string;
-  meta?: PaginationMeta;
-  error: boolean;
-  loading: boolean;
+  selectedCategoryId?: string | null;
   onSelect: (componentId: string) => void;
-  onRetry: () => void;
   onCreate?: () => void;
 };
 
+function groupSearchResults(items: ComponentRecord[], categoryDetails: Map<string, CatalogScopeCategory>) {
+  const categories = new Map<string, ComponentCategory & { items: ComponentRecord[] }>();
+  for (const item of items) {
+    const id = item.scope_category_id || item.category_id || "uncategorized";
+    const category = categories.get(id);
+    if (category) {
+      category.items.push(item);
+    } else {
+      categories.set(id, {
+        category_id: id,
+        category_name: categoryDetails.get(id)?.category_name ?? "Uncategorized",
+        items: [item],
+      });
+    }
+  }
+  return [...categories.values()];
+}
+
+function groupCategories(categories: ComponentCategory[], categoryDetails: Map<string, CatalogScopeCategory>) {
+  const sections = new Map<string, ComponentSection>();
+  for (const category of categories) {
+    const detail = categoryDetails.get(category.category_id);
+    const key = detail ? `${detail.scope_id}:${detail.main_category_id}` : "other";
+    const section = sections.get(key);
+    if (section) {
+      section.categories.push(category);
+    } else {
+      sections.set(key, {
+        key,
+        mainCategoryName: detail?.main_category_name ?? "Other categories",
+        categories: [category],
+      });
+    }
+  }
+  return [...sections.values()];
+}
+
 export function AssetComponentNavigator({
-  assetId, componentCount, controls, groups, selectedComponentId, selectedCategoryName,
-  meta, error, loading, onSelect, onRetry, onCreate,
+  assetId, componentCount, controls, categoryDetails, selectedComponentId, selectedCategoryId, onSelect, onCreate,
 }: AssetComponentNavigatorProps) {
-  const filtered = controls.hasCriteria;
-  const shownCount = filtered ? meta?.total : componentCount;
-  const first = meta ? (meta.page - 1) * meta.limit + 1 : 0;
-  const last = meta ? Math.min(meta.page * meta.limit, meta.total) : 0;
-  const footer = meta && (meta.total_pages > 1 || controls.page > 1) && (
-    <div className="asset-component-tree__pagination">
-      <ListPagination controls={controls} meta={meta} />
-      {first <= last && <Box color="text-body-secondary" fontSize="body-s">
-        {first.toLocaleString()}–{last.toLocaleString()} of {meta.total.toLocaleString()}
-      </Box>}
-    </div>
-  );
+  const { search } = controls.query;
+  const categoryFilter = controls.filters.category_id;
+  const categoriesQuery = useQuery({
+    queryKey: ["components", assetId, "catalog-categories"],
+    queryFn: ({ signal }) => listAllAssetComponentCategories(assetId, signal),
+    enabled: !search,
+  });
+  const searchQuery = useQuery({
+    queryKey: ["components", assetId, "catalog-search", search, categoryFilter],
+    queryFn: ({ signal }) => listAllComponentsByAsset(assetId, {
+      search, category_id: categoryFilter, component_kind: "NORMAL", sort: "CATALOG",
+    }, signal),
+    enabled: Boolean(search),
+  });
+  const activeQuery = search ? searchQuery : categoriesQuery;
+  const categories = search
+    ? groupSearchResults(searchQuery.data ?? [], categoryDetails)
+    : (categoriesQuery.data ?? []).filter(({ category_id }) =>
+      !categoryFilter || category_id === categoryFilter || categoryDetails.get(category_id)?.category_id === categoryFilter
+    );
+  const sections = groupCategories(categories, categoryDetails);
+  const shownCount = search ? searchQuery.data?.length : categoryFilter ? undefined : componentCount;
 
   return (
     <div className="asset-workspace-grid__nav">
       <Container
         header={<Header counter={shownCount == null ? undefined : `(${shownCount.toLocaleString()})`} variant="h2">Components</Header>}
-        footer={footer || undefined}
       >
         <SpaceBetween size="m">
           <ListFilters controls={controls} label="Search components" filterPopover="Component filters">
-            <AssetCategoryFilter assetId={assetId} controls={controls} sortByCatalog selectedCategoryName={selectedCategoryName} />
+            <AssetCategoryFilter assetId={assetId} controls={controls} sortByCatalog selectedCategoryName={categoryDetails.get(categoryFilter)?.category_name} />
           </ListFilters>
-          {error ? <Alert type="error" action={<Button onClick={onRetry}>Retry</Button>}>Components could not be loaded.</Alert> :
-            loading ? <div role="status">Loading components…</div> :
-            groups.length === 0 && filtered ? <Box>No components match these filters.</Box> :
-            groups.length === 0 ? <PageEmpty
+          {activeQuery.isError ? <Alert type="error" action={<Button onClick={() => void activeQuery.refetch()}>Retry</Button>}>Components could not be loaded.</Alert> :
+            activeQuery.isPending ? <div role="status">Loading components…</div> :
+            sections.length === 0 && (search || categoryFilter) ? <Box>No components match these filters.</Box> :
+            sections.length === 0 ? <PageEmpty
               embedded
               action={onCreate && <Button variant="primary" onClick={onCreate}>Create first component</Button>}
               title="No components in this asset"
               description="Add a component to track its certificates."
             /> : (
               <AssetComponentTree
-                key={`${controls.filters.category_id}:${controls.query.search}`}
-                groups={groups}
+                key={`${categoryFilter}:${search}`}
+                assetId={assetId}
+                sections={sections}
                 selectedComponentId={selectedComponentId}
-                showMatches={Boolean(controls.query.search || controls.filters.category_id)}
+                selectedCategoryId={selectedCategoryId}
+                showMatches={Boolean(search || categoryFilter)}
                 onSelect={onSelect}
               />
             )}
@@ -82,54 +129,84 @@ export function AssetComponentNavigator({
   );
 }
 
-function AssetComponentTree({ groups, selectedComponentId, showMatches, onSelect }: {
-  groups: ComponentGroupSection[];
-  selectedComponentId: string | null;
+function AssetComponentTree({ assetId, sections, selectedCategoryId, showMatches, selectedComponentId, onSelect }: {
+  assetId: string;
+  sections: ComponentSection[];
+  selectedCategoryId?: string | null;
   showMatches: boolean;
-  onSelect: (componentId: string) => void;
-}) {
+} & ComponentSelection) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const includesSelection = ({ items }: ComponentGroupSection["groups"][number]) =>
-    items.some(({ component_id }) => component_id === selectedComponentId);
-  const selectedSection = groups.find((section) => section.groups.some(includesSelection)) ?? groups[0];
-  const selectedGroup = selectedSection?.groups.find(includesSelection) ?? selectedSection?.groups[0];
+  const selectedSection = sections.find((section) => section.categories.some(({ category_id }) => category_id === selectedCategoryId));
   const setBranchOpen = (key: string, open: boolean) => setExpanded((current) => ({ ...current, [key]: open }));
 
   return (
-    <div className="asset-component-tree">
-      {groups.map((section) => (
-        <ExpandableSection
-          key={section.key}
-          className="asset-component-tree__main"
-          headerText={section.mainCategoryName}
-          headingTagOverride="h3"
-          expanded={expanded[section.key] ?? (showMatches || section === selectedSection)}
-          onChange={({ detail }) => setBranchOpen(section.key, detail.expanded)}
-        >
-          <div className="asset-component-tree__branches">
-            {section.groups.map((group) => (
-              <ExpandableSection
-                key={group.key}
-                className="asset-component-tree__subcategory"
-                headerText={group.categoryName}
-                headingTagOverride="h4"
-                expanded={expanded[group.key] ?? (showMatches || group === selectedGroup)}
-                onChange={({ detail }) => setBranchOpen(group.key, detail.expanded)}
-              >
-                <div className="component-list-group__items">
-                  {group.items.map((component) => (
-                    <ComponentListItem
-                      key={component.component_id}
-                      component={component}
-                      selected={component.component_id === selectedComponentId}
-                      onSelect={onSelect}
-                    />
-                  ))}
-                </div>
-              </ExpandableSection>
-            ))}
-          </div>
-        </ExpandableSection>
+    <div className="asset-component-tree" role="region" aria-label="Component categories" tabIndex={0}>
+      {sections.map((section) => {
+        const sectionOpen = expanded[section.key] ?? (showMatches || section === selectedSection);
+        return (
+          <ExpandableSection
+            key={section.key}
+            className="asset-component-tree__main"
+            headerText={section.mainCategoryName}
+            headingTagOverride="h3"
+            expanded={sectionOpen}
+            onChange={({ detail }) => setBranchOpen(section.key, detail.expanded)}
+          >
+            {sectionOpen && <div className="asset-component-tree__branches">
+              {section.categories.map(({ category_id, category_name, items }) => {
+                const categoryOpen = expanded[category_id] ?? (showMatches || category_id === selectedCategoryId);
+                return (
+                  <ExpandableSection
+                    key={category_id}
+                    className="asset-component-tree__subcategory"
+                    headerText={category_name}
+                    headingTagOverride="h4"
+                    expanded={categoryOpen}
+                    onChange={({ detail }) => setBranchOpen(category_id, detail.expanded)}
+                  >
+                    {categoryOpen && (items
+                      ? <ComponentRows items={items} selectedComponentId={selectedComponentId} onSelect={onSelect} />
+                      : <AssetCategoryComponents assetId={assetId} categoryId={category_id} selectedComponentId={selectedComponentId} onSelect={onSelect} />)}
+                  </ExpandableSection>
+                );
+              })}
+            </div>}
+          </ExpandableSection>
+        );
+      })}
+    </div>
+  );
+}
+
+type ComponentSelection = {
+  selectedComponentId: string | null;
+  onSelect: (componentId: string) => void;
+};
+
+function AssetCategoryComponents({ assetId, categoryId, selectedComponentId, onSelect }: {
+  assetId: string;
+  categoryId: string;
+} & ComponentSelection) {
+  const componentsQuery = useQuery({
+    queryKey: ["components", assetId, "catalog-category", categoryId],
+    queryFn: ({ signal }) => listAllComponentsByAsset(assetId, {
+      category_id: categoryId, component_kind: "NORMAL", sort: "CATALOG",
+    }, signal),
+  });
+
+  if (componentsQuery.isError) {
+    return <Alert type="error" action={<Button onClick={() => void componentsQuery.refetch()}>Retry</Button>}>This category could not be loaded.</Alert>;
+  }
+  if (componentsQuery.isPending) return <div role="status">Loading components…</div>;
+  if (!componentsQuery.data.length) return <Box color="text-body-secondary">No components in this category.</Box>;
+  return <ComponentRows items={componentsQuery.data} selectedComponentId={selectedComponentId} onSelect={onSelect} />;
+}
+
+function ComponentRows({ items, selectedComponentId, onSelect }: { items: ComponentRecord[] } & ComponentSelection) {
+  return (
+    <div className="component-list-group__items">
+      {items.map((component) => (
+        <ComponentListItem key={component.component_id} component={component} selected={component.component_id === selectedComponentId} onSelect={onSelect} />
       ))}
     </div>
   );

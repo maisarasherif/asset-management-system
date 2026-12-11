@@ -595,6 +595,17 @@ async function installMockApi(page: Page) {
       return fulfillJson(route, paginated([state.component]));
     }
 
+    if (path === "/asset/asset-1/component-categories" && method === "GET") {
+      const category = state.categories.find(({ category_id }) => category_id === state.component.category_id);
+      return fulfillJson(route, paginated(category ? [{
+        category_id: category.category_id, category_name: category.category_name,
+      }] : []));
+    }
+
+    if (path === "/asset/asset-created/component-categories" && method === "GET") {
+      return fulfillJson(route, paginated([]));
+    }
+
     if (path === "/components/asset/asset-created" && method === "GET") {
       return fulfillJson(route, paginated([]));
     }

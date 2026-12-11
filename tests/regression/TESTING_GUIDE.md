@@ -496,6 +496,31 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 Static checks passed for the production build, focused lint, Go test compilation, Newman scripts and payloads, browser-spec TypeScript, and Impeccable's layout scan. Live browser and Fedora verification are pending.
 
+### Asset Directory lazy component loading and wide layout
+
+Run the focused gate from `/home/pms/ams-testing/asset-management-system` on the Fedora testing VPS after the checkout includes the change.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/template-catalog.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts ../tests/regression/e2e/single-asset-equipment.spec.ts ../tests/regression/e2e/whole-app-regression.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go catalog integration](../../ams-server/template_catalog_integration_test.go) checks the order of categories, consecutive API pages inside one category, and whether an explicit category narrows asset-wide search. [Newman catalog checks](./api/template-catalog.postman_collection.json) exercise the category and search requests against the same asset.
+- [Catalog browser coverage](./e2e/template-catalog.spec.ts) checks that a category with 21 rows scrolls without component pagination, the old page parameter clears, unopened categories make no row requests, and search finds a component in an unopened category. It checks workspace and certificate layouts at 390, 1024, 1440, and 1920 px. The [mocked workspace coverage](./e2e/refactored-pages-mocked.spec.ts) serves the category outline for its asset fixture.
+- For visual review, open an asset with several categories and enough rows to scroll. Expand a branch and select a component near the bottom. Verify that the details and certificates remain alongside the navigator on desktop and that the certificate cards and the Component filters popup remain usable at phone width.
+
+Run the broader gate before deployment. The runner already includes the dedicated tests in `maintenance-final`.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_PROFILE=maintenance-final NEWMAN_COLLECTIONS='' E2E_SPECS='' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The production build, focused lint, Go test compilation, catalog browser spec type checking, Newman payload and script validation, and Impeccable layout scan passed locally. Live Fedora regression and browser visual review are pending.
+
 ### App-wide search and filtering
 
 Go integration tests cover matches beyond the first 100 rows, filtered counts, Dubai expiry status, component and certificate scope, access grants, maintenance, and catalog filters. The HR/Admin and client-certificate Newman collections verify filtered responses and client access revocation. The existing Playwright specs check filter navigation, search text clearing on reload, and client searches against the real stack.

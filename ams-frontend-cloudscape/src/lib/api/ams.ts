@@ -612,14 +612,15 @@ export function getSingleAssetEquipment(assetId: string) {
   return apiRequest<SingleAssetEquipment>(`/v1/asset/${assetId}/single-equipment`);
 }
 
-export function listComponentsByAsset(assetId: string, page = 1, limit = 100, filters: ListQuery = {}) {
+export function listComponentsByAsset(assetId: string, page = 1, limit = 100, filters: ListQuery = {}, signal?: AbortSignal) {
   return apiRequest<PaginatedResponse<ComponentRecord>>(
-    `/v1/components/asset/${assetId}?${listQueryString({ page, limit, ...filters })}`
+    `/v1/components/asset/${assetId}?${listQueryString({ page, limit, ...filters })}`,
+    { signal }
   );
 }
 
-export function listAllComponentsByAsset(assetId: string) {
-  return fetchAllPages((page) => listComponentsByAsset(assetId, page));
+export function listAllComponentsByAsset(assetId: string, filters: ListQuery = {}, signal?: AbortSignal) {
+  return fetchAllPages((page) => listComponentsByAsset(assetId, page, 100, filters, signal));
 }
 
 export function getComponent(componentId: string) {
@@ -1154,8 +1155,15 @@ export function listClientAssetCertificateTypes(assetId: string, query: ListQuer
 }
 
 
-export function listAssetComponentCategories(assetId: string, query: ListQuery, client = false) {
-  return apiRequest<PaginatedResponse<{ category_id: string; category_name: string }>>(`/v1/${client ? "client/" : ""}asset/${assetId}/component-categories?${listQueryString(query)}`);
+export function listAssetComponentCategories(assetId: string, query: ListQuery, client = false, signal?: AbortSignal) {
+  return apiRequest<PaginatedResponse<{ category_id: string; category_name: string }>>(
+    `/v1/${client ? "client/" : ""}asset/${assetId}/component-categories?${listQueryString(query)}`,
+    { signal }
+  );
+}
+
+export function listAllAssetComponentCategories(assetId: string, signal?: AbortSignal) {
+  return fetchAllPages((page) => listAssetComponentCategories(assetId, { page, limit: 100, sort: "CATALOG" }, false, signal));
 }
 
 export function searchActiveCompetentPersons(query: ListQuery) {

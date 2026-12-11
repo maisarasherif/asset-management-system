@@ -611,6 +611,47 @@
           }]
         },
         {
+          "name": "Search the asset across categories",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/components/asset/{{orderedAssetId}}?sort=CATALOG&component_kind=NORMAL&search=Later%20catalog"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Asset-wide search finds the later category without selecting it', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const { data, meta } = pm.response.json();",
+                "  pm.expect(meta.total).to.equal(1);",
+                "  pm.expect(data).to.have.lengthOf(1);",
+                "  pm.expect(data[0]).to.include({ name: 'Later catalog component', scope_category_id: pm.collectionVariables.get('laterMapping') });",
+                "});"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "An explicit category narrows the component search",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/components/asset/{{orderedAssetId}}?sort=CATALOG&component_kind=NORMAL&search=Later%20catalog&category_id={{alternateMapping}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('A search inside the earlier category excludes the later component', () => {",
+                "  pm.response.to.have.status(200);",
+                "  pm.expect(pm.response.json().meta.total).to.equal(0);",
+                "});"
+              ]
+            }
+          }]
+        },
+        {
           "name": "Category selector uses configured order",
           "request": {
             "method": "GET",

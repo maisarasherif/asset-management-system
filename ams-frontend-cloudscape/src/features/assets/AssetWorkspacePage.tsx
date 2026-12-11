@@ -34,35 +34,30 @@ import type {
 } from "../../types/ams";
 import { humanizeEnum } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
-import { AssetComponentNavigator, type ComponentGroupSection } from "./AssetComponentNavigator";
+import { AssetComponentNavigator } from "./AssetComponentNavigator";
 import { AssetWorkspaceCertificates } from "./AssetWorkspaceCertificates";
 
 type AssetWorkspaceViewProps = {
   asset: Asset;
   assetId: string;
   categoryMap: Map<string, string>;
+  categoryDetailMap: Map<string, CatalogScopeCategory>;
   testTypes: Map<string, TestType>;
   certificateControls: ListControls;
   certificateMeta?: PaginationMeta;
   componentControls: ListControls;
-  componentMeta?: PaginationMeta;
-  componentError: boolean;
-  componentLoading: boolean;
   certificateItems: Certificate[];
   certificatesError: boolean;
   certificatesLoading: boolean;
-  componentCount: number;
+  componentCount?: number;
   equipment: SingleAssetEquipment | undefined;
-  groupedComponents: ComponentGroupSection[];
   isAdmin: boolean;
   isSingleEquipment: boolean;
   navigate: ReturnType<typeof useNavigate>;
   onComponentSelect: (componentId: string) => void;
-  onRetryComponents: () => void;
   onRetryCertificates: () => void;
   selectedComponent: ComponentRecord | null;
   selectedComponentId: string | null;
-  selectedCategoryName?: string;
 };
 
 export function AssetWorkspacePage() {
@@ -80,16 +75,9 @@ export function AssetWorkspacePage() {
 
   const componentControls = useListControls("components", ["category_id"]);
   const hasComponentList = Boolean(assetId && assetQuery.data && assetQuery.data.asset_kind !== "SINGLE_EQUIPMENT");
-  const componentTotal = useQuery({
-    queryKey: ["components", assetId, "normal-count"],
-    queryFn: () => listComponentsByAsset(assetId!, 1, 1, { component_kind: "NORMAL" }),
-    enabled: hasComponentList,
-  });
-  const componentsQuery = useQuery({
-    queryKey: ["components", assetId, "catalog-order", componentControls.query],
-    queryFn: () => listComponentsByAsset(assetId!, componentControls.page, componentControls.query.limit, {
-      ...componentControls.query, component_kind: "NORMAL", sort: "CATALOG",
-    }),
+  const firstComponentQuery = useQuery({
+    queryKey: ["components", assetId, "catalog-first"],
+    queryFn: ({ signal }) => listComponentsByAsset(assetId!, 1, 1, { component_kind: "NORMAL", sort: "CATALOG" }, signal),
     enabled: hasComponentList,
   });
 
@@ -135,7 +123,7 @@ export function AssetWorkspacePage() {
     enabled: Boolean(selectedComponentId && !isSingleEquipment),
     retry: false,
   });
-  const firstComponentId = componentsQuery.data?.data[0]?.component_id;
+  const firstComponentId = firstComponentQuery.data?.data[0]?.component_id;
   const unavailableComponent = componentDetail.isError ||
     (componentDetail.isSuccess && componentDetail.data.asset_id !== assetId);
 
@@ -144,6 +132,7 @@ export function AssetWorkspacePage() {
       (selectedComponentId && !unavailableComponent) || selectedComponentId === firstComponentId) return;
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("component", firstComponentId);
+    nextParams.delete("components.page");
     setSearchParams(nextParams, { replace: true, preventScrollReset: true });
   }, [componentControls.hasCriteria, firstComponentId, isSingleEquipment, searchParams,
     selectedComponentId, setSearchParams, unavailableComponent]);
@@ -189,53 +178,6 @@ export function AssetWorkspacePage() {
     [scopeCategoriesQuery.data]
   );
 
-  const groupedComponents = useMemo(() => {
-    const sections: ComponentGroupSection[] = [];
-
-    for (const component of componentsQuery.data?.data ?? []) {
-      if (component.component_kind === "SELF") {
-        continue;
-      }
-      const categoryKey = component.scope_category_id || component.category_id;
-      const category = categoryKey ? categoryDetailMap.get(categoryKey) : undefined;
-      const categoryName = category?.category_name || "Uncategorized";
-      const mainCategoryName = category?.main_category_name || "Other categories";
-      const sectionKey = category ? `${category.scope_id}:${category.main_category_id}` : mainCategoryName;
-      const groupKey = category?.scope_category_id || `${sectionKey}::${categoryName}`;
-      const existingSection = sections[sections.length - 1];
-      const section =
-        existingSection && existingSection.key === sectionKey
-          ? existingSection
-          : (() => {
-              const nextSection = {
-                key: sectionKey,
-                mainCategoryName,
-                groups: [] as Array<{
-                  key: string;
-                  categoryName: string;
-                  items: ComponentRecord[];
-                }>,
-              };
-              sections.push(nextSection);
-              return nextSection;
-            })();
-      const existingGroup = section.groups[section.groups.length - 1];
-
-      if (existingGroup && existingGroup.key === groupKey) {
-        existingGroup.items.push(component);
-        continue;
-      }
-
-      section.groups.push({
-        key: groupKey,
-        categoryName,
-        items: [component],
-      });
-    }
-
-    return sections;
-  }, [categoryDetailMap, componentsQuery.data]);
-
   if (!assetId) {
     return <PageError description="The asset route is missing." title="Invalid route" />;
   }
@@ -264,7 +206,7 @@ export function AssetWorkspacePage() {
         description="The asset workspace could not be loaded."
         onRetry={() => {
           void assetQuery.refetch();
-          void componentsQuery.refetch();
+          if (hasComponentList) void firstComponentQuery.refetch();
           void catalogScopesQuery.refetch();
           void scopeCategoriesQuery.refetch();
           void testTypesQuery.refetch();
@@ -281,11 +223,11 @@ export function AssetWorkspacePage() {
   );
 
 
-  const componentCount = isSingleEquipment ? 1 : componentTotal.data?.meta.total ?? 0;
   const certificateItems = certificatesQuery.data?.data ?? [];
   const handleComponentSelect = (componentId: string) => {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("component", componentId);
+    nextParams.delete("components.page");
     nextParams.delete("certificates.page");
     setSearchParams(nextParams);
   };
@@ -295,28 +237,23 @@ export function AssetWorkspacePage() {
       asset={assetQuery.data}
       assetId={assetId}
       categoryMap={categoryMap}
+      categoryDetailMap={categoryDetailMap}
       testTypes={testTypeMap}
       certificateControls={certificateControls}
       certificateMeta={certificatesQuery.data?.meta}
       componentControls={componentControls}
-      componentMeta={componentsQuery.data?.meta}
-      componentError={componentsQuery.isError}
-      componentLoading={componentsQuery.isPending}
       certificateItems={certificateItems}
       certificatesError={certificatesQuery.isError}
       certificatesLoading={certificatesQuery.isLoading}
-      componentCount={componentCount}
+      componentCount={firstComponentQuery.data?.meta.total}
       equipment={equipmentQuery.data}
-      groupedComponents={groupedComponents}
       isAdmin={isAdmin}
       isSingleEquipment={isSingleEquipment}
       navigate={navigate}
       onComponentSelect={handleComponentSelect}
-      onRetryComponents={() => void componentsQuery.refetch()}
       onRetryCertificates={() => void certificatesQuery.refetch()}
       selectedComponent={selectedComponent}
       selectedComponentId={selectedComponentId}
-      selectedCategoryName={categoryDetailMap.get(componentControls.filters.category_id)?.category_name}
     />
   );
 }
@@ -332,13 +269,9 @@ function AssetWorkspaceView(props: AssetWorkspaceViewProps) {
               assetId={props.assetId}
               componentCount={props.componentCount}
               controls={props.componentControls}
-              groups={props.groupedComponents}
+              categoryDetails={props.categoryDetailMap}
               selectedComponentId={props.selectedComponentId}
-              selectedCategoryName={props.selectedCategoryName}
-              meta={props.componentMeta}
-              error={props.componentError}
-              loading={props.componentLoading}
-              onRetry={props.onRetryComponents}
+              selectedCategoryId={props.selectedComponent?.scope_category_id || props.selectedComponent?.category_id}
               onSelect={props.onComponentSelect}
               onCreate={props.isAdmin ? () => props.navigate(`/assets/${props.assetId}/components/new`) : undefined}
             />

@@ -150,4 +150,24 @@ func TestAssetWorkspaceCatalogOrder(t *testing.T) {
 		t.Fatalf("expected one component after reordering, got %d", len(reordered))
 	}
 	assertField(t, reordered[0], "component_id", secondID)
+
+	newerID := add(second, "Priority newer component")
+	for index, componentID := range []string{newerID, secondID} {
+		query := fmt.Sprintf("?sort=CATALOG&component_kind=NORMAL&category_id=%s&limit=1&page=%d", selectedCategory, index+1)
+		page := call(http.MethodGet, componentsPath+query, nil, http.StatusOK)
+		assertField(t, objectField(t, page, "meta"), "total", 2)
+		rows := dataArray(t, page)
+		if len(rows) != 1 {
+			t.Fatalf("expected one component on category page %d, got %d", index+1, len(rows))
+		}
+		assertField(t, rows[0], "component_id", componentID)
+	}
+	searchPath := componentsPath + "?sort=CATALOG&component_kind=NORMAL&search=Later+group"
+	matches := dataArray(t, call(http.MethodGet, searchPath, nil, http.StatusOK))
+	if len(matches) != 1 {
+		t.Fatalf("expected asset-wide search to find the later category's component, got %d results", len(matches))
+	}
+	assertField(t, matches[0], "component_id", thirdID)
+	scopedSearch := call(http.MethodGet, searchPath+"&category_id="+selectedCategory, nil, http.StatusOK)
+	assertField(t, objectField(t, scopedSearch, "meta"), "total", 0)
 }

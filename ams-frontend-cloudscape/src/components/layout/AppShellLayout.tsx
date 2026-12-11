@@ -8,7 +8,7 @@ import {
 } from "@cloudscape-design/components";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, matchPath, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { PagedSelect } from "../shared/PagedSelect";
 import { getAsset, getClientAsset, listAssets, listClientAssets, logoutRequest } from "../../lib/api/ams";
 import { useAuth } from "../../providers/auth-context";
@@ -147,6 +147,7 @@ export function AppShellLayout() {
   const [desktopNavigation, setDesktopNavigation] = useState(() => isDesktopNavigation());
 
   const isHRAdminRoute = location.pathname.startsWith("/hr-admin");
+  const isAssetWorkspace = Boolean(matchPath("/assets/:assetId", location.pathname)) && !matchPath("/assets/new", location.pathname);
   const hrAdminRole = getProductRole("HR_ADMIN");
 
   const assetsQuery = useQuery({
@@ -365,6 +366,7 @@ export function AppShellLayout() {
         </div>
       }
       disableContentPaddings={location.pathname === "/dashboard"}
+      maxContentWidth={isAssetWorkspace ? 1920 : undefined}
       navigationWidth={264}
       navigation={
         <div className={isHRAdminRoute ? "brand-sidebar brand-sidebar--hr" : "brand-sidebar"}>
