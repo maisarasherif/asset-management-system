@@ -45,6 +45,8 @@
   border-inline-end: 1px solid #e4e9f0;
   border-block-end: 1px solid #e4e9f0;
   text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .training-matrix-grid thead {
@@ -56,6 +58,8 @@
 .training-matrix-grid thead th {
   background: #edf1f6;
   color: #0f1b2a;
+  text-align: center;
+  vertical-align: middle;
 }
 
 .training-matrix-grid tbody tr {
@@ -65,10 +69,6 @@
 
 .training-matrix-grid tbody tr:nth-child(even) {
   background: #f7f9fc;
-}
-
-.training-matrix-grid tbody td {
-  white-space: nowrap;
 }
 
 .training-matrix-grid :is(thead tr:first-child, tbody tr) > :first-child {

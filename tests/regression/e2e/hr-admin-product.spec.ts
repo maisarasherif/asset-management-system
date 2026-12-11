@@ -183,6 +183,7 @@ async function downloadMatrix(
   included: string[],
   excluded: string[],
   formats: ("PDF" | "Excel")[] = ["PDF", "Excel"],
+  reference?: Date,
 ) {
   const generationDate = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Dubai", year: "numeric", month: "short", day: "2-digit",
@@ -190,12 +191,12 @@ async function downloadMatrix(
   for (const format of formats) {
     const extension = format === "PDF" ? "pdf" : "xlsx";
     const expectedFilename = `PMS Training and Compliance Matrix.${extension}`;
-    const before = generationDate.format(new Date());
+    const before = generationDate.format(reference ?? new Date());
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: `Download ${format}` }).click(),
     ]);
-    const after = generationDate.format(new Date());
+    const after = generationDate.format(reference ?? new Date());
     expect(download.suggestedFilename()).toBe(expectedFilename);
     const path = testInfo.outputPath(`${label}.${extension}`);
     await download.saveAs(path);
@@ -1102,8 +1103,8 @@ test.describe("HR/Admin product E2E", () => {
       await expect(row.getByRole("cell", { name: renewedPassport, exact: true })).toBeVisible();
       await expect(row.getByRole("cell", { name: "30 Nov 2025", exact: true })).toBeVisible();
       await expect(row.getByRole("cell", { name: "31 Dec 2029", exact: true })).toBeVisible();
-      await expect(page.getByRole("columnheader", { name: "Expiry", exact: true })).toHaveCount(3);
-      await expect(page.getByRole("columnheader", { name: "Number", exact: true })).toHaveCount(3);
+      await expect(page.getByRole("columnheader", { name: "Expiry Date", exact: true })).toHaveCount(3);
+      await expect(page.getByRole("columnheader", { name: "S.N", exact: true })).toHaveCount(3);
 
       await searchColumns.fill(emirates.type_name);
       await emiratesColumn.uncheck();
@@ -1137,6 +1138,16 @@ test.describe("HR/Admin product E2E", () => {
   });
 
   test("training matrix keeps all columns on every A3 PDF page", async ({ page }, testInfo) => {
+    const expiryCases = [
+      { days: -1, fill: [252, 228, 228] },
+      { days: 0, fill: [255, 216, 168] },
+      { days: 30, fill: [255, 216, 168] },
+      { days: 31, fill: [255, 245, 181] },
+      { days: 60, fill: [255, 245, 181] },
+      { days: 61, fill: null },
+      { days: null, fill: null },
+    ];
+    const longNumber = "SNR" + "1234567890".repeat(8);
     const people = Array.from({ length: 132 }, (_, index) => ({
       person_id: `person-${index + 1}`, full_name: `Matrix Person ${String(index + 1).padStart(3, "0")}`,
       person_code: `P${index + 1}`, department: "",
@@ -1145,15 +1156,23 @@ test.describe("HR/Admin product E2E", () => {
       record_type_id: `type-${index + 1}`, type_name: `Record ${String(index + 1).padStart(2, "0")}`,
     }));
     await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+    const reference = new Date();
+    await page.clock.setFixedTime(reference);
     await page.route("**/hr-admin/training-matrix", (route) => route.fulfill({ json: { people, record_types: types } }));
     await page.route("**/hr-admin/training-matrix/preview", async (route) => {
       const selection = route.request().postDataJSON() as { person_ids: string[]; record_type_ids: string[] };
       const rows = people.filter(({ person_id }) => selection.person_ids.includes(person_id))
         .flatMap(({ person_id, full_name }) =>
-          (selection.record_type_ids.length ? selection.record_type_ids : [""]).map((record_type_id) => ({
-            person_id, full_name, role_title: "Technician", record_type_id,
-            expiry_date: record_type_id ? "2029-12-31" : "", document_number: record_type_id ? "001923" : "",
-          })),
+          (selection.record_type_ids.length ? selection.record_type_ids : [""]).map((record_type_id) => {
+            const index = types.findIndex((type) => type.record_type_id === record_type_id);
+            const expiry = person_id === people[0].person_id ? expiryCases[index] : undefined;
+            const days = expiry ? expiry.days : 90;
+            return {
+              person_id, full_name, role_title: "Technician", record_type_id,
+              expiry_date: record_type_id && days !== null ? isoDateOffset(days, reference).slice(0, 10) : "",
+              document_number: person_id === people[0].person_id && index === 0 ? longNumber : record_type_id ? "001923" : "",
+            };
+          }),
         );
       await route.fulfill({ json: rows });
     });
@@ -1162,25 +1181,44 @@ test.describe("HR/Admin product E2E", () => {
     const columns = page.getByRole("group", { name: "Columns to include" });
     for (const type of types.slice(0, 4)) await columns.getByRole("checkbox", { name: type.type_name }).check();
     await downloadMatrix(page, testInfo, "training-matrix-a3",
-      ["Record 01", "Record 04", "Matrix Person 132"], ["Record 05"], ["PDF"]);
+      ["Record 01", "Record 04", "Matrix Person 132"], ["Record 05"], ["PDF"], reference);
     const a3 = JSON.parse(matrixLayout(testInfo.outputPath("training-matrix-a3.pdf")));
     expect(a3[0].width).toBeCloseTo(1190.55, 1);
     expect(a3[0].height).toBeCloseTo(841.89, 1);
 
     await columns.getByRole("checkbox", { name: "Select all", exact: true }).check();
+    const matrix = page.getByRole("table", { name: "PMS Training and Compliance Matrix" });
+    for (const header of ["Name", "Role title", "Record 01"]) {
+      await expect(matrix.getByRole("columnheader", { name: header, exact: true })).toHaveCSS("text-align", "center");
+    }
+    await expect(matrix.getByRole("columnheader", { name: "Expiry Date", exact: true })).toHaveCount(types.length);
+    await expect(matrix.getByRole("columnheader", { name: "S.N", exact: true })).toHaveCount(types.length);
+    const firstPerson = matrix.getByRole("row").filter({ has: page.getByRole("rowheader", { name: people[0].full_name, exact: true }) });
+    const cells = firstPerson.getByRole("cell");
+    for (const [index, { fill }] of expiryCases.entries()) {
+      const expiry = cells.nth(1 + index * 2);
+      await expect(expiry).toHaveCSS("background-color", fill ? `rgb(${fill.join(", ")})` : "rgba(0, 0, 0, 0)");
+    }
+    await expect(cells.nth(13)).toHaveText("-");
+    const serial = firstPerson.getByRole("cell", { name: longNumber, exact: true });
+    await expect(serial).toHaveCSS("overflow-wrap", "anywhere");
+    await expect(serial).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await downloadMatrix(page, testInfo, "training-matrix-a3-scaled",
-      ["Record 01", "Record 10", "Matrix Person 001", "Matrix Person 132"], [], ["PDF"]);
+      ["Record 01", "Record 10", "Matrix Person 001", "Matrix Person 132"], [], ["PDF"], reference);
     const pages = JSON.parse(matrixLayout(testInfo.outputPath("training-matrix-a3-scaled.pdf"))) as
-      { width: number; height: number; text: string }[];
+      { width: number; height: number; text: string; fill_colors: number[][] }[];
     expect(pages.length).toBeGreaterThan(1);
+    for (const expected of [[252, 228, 228], [255, 216, 168], [255, 245, 181]]) {
+      expect(pages[0].fill_colors.some((rgb) => expected.every((channel, index) => Math.abs(channel - rgb[index]) <= 2))).toBe(true);
+    }
     const renderedPeople: string[] = [];
     for (const page of pages) {
       expect(page.width).toBeCloseTo(1190.55, 1);
       expect(page.height).toBeCloseTo(841.89, 1);
       const text = page.text.split("\n");
       expect(text).toEqual(expect.arrayContaining(["Name", "Role title", ...types.map(({ type_name }) => type_name)]));
-      expect(text.filter((value) => value === "Expiry")).toHaveLength(types.length);
-      expect(text.filter((value) => value === "Number")).toHaveLength(types.length);
+      expect(text.filter((value) => value === "Expiry Date")).toHaveLength(types.length);
+      expect(text.filter((value) => value === "S.N")).toHaveLength(types.length);
       renderedPeople.push(...text.filter((value) => value.startsWith("Matrix Person")));
     }
     expect(renderedPeople).toEqual(people.map(({ full_name }) => full_name));

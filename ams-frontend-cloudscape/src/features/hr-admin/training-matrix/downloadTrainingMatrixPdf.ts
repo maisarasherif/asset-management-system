@@ -1,7 +1,10 @@
 import { jsPDF } from "jspdf";
 import { autoTable, type Cell } from "jspdf-autotable";
 import { loadMatrixLogo, matrixFileName, matrixGenerationLabel, matrixTitle } from "./matrixBranding";
-import { displayMatrixCell, matrixHeaderRows, type TrainingMatrix } from "./trainingMatrixData";
+import {
+  displayMatrixCell, matrixDisplaySubcolumns, matrixExpiryReference, matrixExpiryStyle, matrixHeaderRows,
+  type TrainingMatrix,
+} from "./trainingMatrixData";
 import { rasterizeUnsupportedPdfText } from "./pdfCellText";
 
 export async function downloadTrainingMatrixPdf(matrix: TrainingMatrix, generatedAt: Date) {
@@ -23,12 +26,19 @@ export async function downloadTrainingMatrixPdf(matrix: TrainingMatrix, generate
   const widths = preferredWidths.map((width) => width * widthScale);
   const renderedText = new WeakMap<Cell, NonNullable<ReturnType<typeof rasterizeUnsupportedPdfText>>>();
   const padding = 3 * textScale;
+  const today = matrixExpiryReference(generatedAt);
   pdf.setProperties({ title: matrixTitle, subject: matrixTitle });
   pdf.setCreationDate(generatedAt);
 
   autoTable(pdf, {
-    head: matrixHeaderRows(matrix).map((row) => row.map(({ label, colSpan, rowSpan }) => ({ content: label, colSpan, rowSpan }))),
-    body: matrix.rows.map(({ cells }) => cells.map(displayMatrixCell)),
+    head: matrixHeaderRows(matrix, matrixDisplaySubcolumns).map((row) =>
+      row.map(({ label, colSpan, rowSpan }) => ({ content: label, colSpan, rowSpan }))
+    ),
+    body: matrix.rows.map(({ cells }) => cells.map((cell) => {
+      const content = displayMatrixCell(cell);
+      const expiry = matrixExpiryStyle(cell, today);
+      return expiry ? { content, styles: { fillColor: expiry.backgroundColor, textColor: expiry.color } } : content;
+    })),
     margin: { top: 37, left: margin, right: margin, bottom: 18 },
     theme: "grid",
     rowPageBreak: "avoid",
@@ -43,8 +53,9 @@ export async function downloadTrainingMatrixPdf(matrix: TrainingMatrix, generate
       lineWidth: 0.2 * textScale,
       textColor: "#172b43",
       valign: "middle",
+      overflow: "linebreak",
     },
-    headStyles: { fillColor: "#173958", textColor: "#ffffff" },
+    headStyles: { fillColor: "#173958", textColor: "#ffffff", halign: "center" },
     alternateRowStyles: { fillColor: "#f3f6fa" },
     didParseCell: ({ cell, column, section }) => {
       if (section === "body" && column.index === 0) cell.styles.fontStyle = "bold";
@@ -56,6 +67,7 @@ export async function downloadTrainingMatrixPdf(matrix: TrainingMatrix, generate
         cell.styles.fontSize,
         cell.styles.fontStyle === "bold",
         section === "head" ? "#ffffff" : "#172b43",
+        section === "head" ? "center" : "left",
       );
       if (rendered) {
         renderedText.set(cell, rendered);

@@ -2,7 +2,9 @@ const cssPixelsPerMillimetre = 96 / 25.4;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const helveticaCharacters = /^[\x20-\x7e\u00a0-\u00ff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]*$/u;
 
-export function rasterizeUnsupportedPdfText(text: string, width: number, fontSize: number, bold: boolean, color: string) {
+export function rasterizeUnsupportedPdfText(
+  text: string, width: number, fontSize: number, bold: boolean, color: string, align: "left" | "center",
+) {
   if (helveticaCharacters.test(text)) return null;
 
   const canvas = document.createElement("canvas");
@@ -38,11 +40,12 @@ export function rasterizeUnsupportedPdfText(text: string, width: number, fontSiz
   context.scale(2, 2);
   context.font = font;
   context.fillStyle = color;
-  context.textAlign = "left";
+  context.textAlign = align;
   context.textBaseline = "middle";
   const firstLetter = text.match(/\p{L}/u)?.[0] ?? "";
   context.direction = /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(firstLetter) ? "rtl" : "ltr";
-  lines.forEach((value, index) => context.fillText(value, 0, (index + 0.5) * lineHeight, widthPx));
+  const x = align === "center" ? widthPx / 2 : 0;
+  lines.forEach((value, index) => context.fillText(value, x, (index + 0.5) * lineHeight, widthPx));
 
   return { canvas, width, height: canvas.height / 2 / cssPixelsPerMillimetre };
 }

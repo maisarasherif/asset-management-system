@@ -108,6 +108,17 @@ func TestHRTrainingMatrixDocumentNumbers(t *testing.T) {
 	assertField(t, rows[passportType], "expiry_date", "2030-01-01")
 	assertField(t, rows[contractType], "document_number", "CONTRACT-PRIVATE")
 	assertField(t, rows[contractType], "expiry_date", "2026-11-30")
+
+	// A selected record type without a record must not supply a date to color.
+	selection["person_ids"] = []string{otherPerson}
+	selection["record_type_ids"] = []string{contractType}
+	unrecorded := decodeArray(t, performJSONRequest(t, h.router, user, http.MethodPost,
+		base+"/training-matrix/preview", selection, http.StatusOK))
+	if len(unrecorded) != 1 {
+		t.Fatalf("expected one person with no matching record, got %#v", unrecorded)
+	}
+	assertField(t, unrecorded[0], "record_type_id", "")
+	assertField(t, unrecorded[0], "expiry_date", "")
 }
 
 func TestHRTrainingMatrixEditAndReminders(t *testing.T) {

@@ -39,7 +39,12 @@ def pdf_pages(path: Path) -> list[dict]:
             if literals:
                 lines = [re.sub(rb"\\([\\()])", rb"\1", literal).decode("latin-1") for literal in literals]
                 text.append(" ".join(lines))
-        pages.append({"width": right - left, "height": top - bottom, "text": "\n".join(text)})
+        # jsPDF emits RGB fill colors before the grid rectangles it paints.
+        fills = sorted({
+            tuple(round(float(channel) * 255) for channel in rgb)
+            for rgb in re.findall(rb"^([\d.]+) ([\d.]+) ([\d.]+) rg\r?\n[^\r\n]+ re\r?$", body, re.MULTILINE)
+        })
+        pages.append({"width": right - left, "height": top - bottom, "text": "\n".join(text), "fill_colors": fills})
     if not pages:
         raise ValueError("No matrix text streams found in PDF")
     return pages

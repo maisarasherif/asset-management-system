@@ -4411,6 +4411,51 @@
           ]
         },
         {
+          "name": "Preview preserves the Dubai calendar day for an expired record",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/training-matrix/preview",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"person_ids\": [\n    \"{{matrix_person_id}}\"\n  ],\n  \"record_type_ids\": [\n    \"{{matrix_expiry_type_id}}\"\n  ]\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns the expired calendar day after UTC crosses midnight in Dubai\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows = pm.response.json();",
+                  "  pm.expect(rows).to.have.lengthOf(1);",
+                  "  pm.expect(rows[0].record_type_id).to.equal(pm.collectionVariables.get('matrix_expiry_type_id'));",
+                  "  pm.expect(rows[0].expiry_date).to.equal('2025-11-30');",
+                  "  pm.expect(rows[0].document_number).to.equal('PMCONTRACT-PRIVATE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Omit unselected groups from the Rev. 1 preview",
           "request": {
             "method": "POST",

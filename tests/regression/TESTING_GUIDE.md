@@ -153,6 +153,22 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 **Post-deployment cleanup, 9 December 2026.** The user confirmed successful deployment. The local development prototype and its route were removed, port `5175` was closed, and the production frontend type-check and build passed.
 
+### Training Matrix headers and expiry colors
+
+Run from the repository root of the isolated Fedora test checkout:
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts --grep=training.matrix' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go](../../ams-server/hr_training_matrix_integration_test.go) and [Newman](./api/hr-admin-product.postman_collection.json) cover missing and expired Dubai calendar dates in the matrix response.
+- [Playwright](./e2e/hr-admin-product.spec.ts) checks centered preview headers, the **Expiry Date** and **S.N** labels, serial wrapping, and the date fills in the preview and A3 PDF. Dates before today are red, today through day 30 are amber, and days 31 through 60 are yellow. Missing dates and dates more than 60 days away use the standard cell background.
+
+The existing runner already discovers these suites. Local checks passed the frontend build, Go test compilation, Playwright type-check, Postman script validation, and inspection of a synthetic PDF with centered headers, all three fills, and a wrapped serial number. The isolated live run is pending.
+
 ### Central maintenance and spare parts verification
 
 Run the focused gate from the repository root. Use the maintained Fedora test checkout for release verification. The Windows runner is available through Git Bash for local verification.

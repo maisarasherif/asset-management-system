@@ -12,7 +12,7 @@ export async function downloadTrainingMatrixExcel(matrix: TrainingMatrix, genera
     });
   });
   const { headers, rows } = matrix;
-  const columns = headers.flatMap(({ label, subcolumns }) => subcolumns ?? [label]);
+  const columns = headers.flatMap<string>(({ label, subcolumns }) => subcolumns ?? [label]);
   const generation = matrixGenerationLabel(generatedAt);
   const shortMatrix = columns.length < 3;
   const title = { value: matrixTitle, fontWeight: "bold", fontSize: 16, alignVertical: "center" } as const;
