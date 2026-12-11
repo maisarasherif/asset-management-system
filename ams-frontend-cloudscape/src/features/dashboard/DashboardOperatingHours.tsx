@@ -1,5 +1,10 @@
 import { BarChart, Box, Button, Container, Header, SpaceBetween, type BarChartProps } from "@cloudscape-design/components";
-import type { RoutinePlan } from "../../types/maintenance";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { listPlans } from "../../lib/api/maintenance";
+import type { Asset } from "../../types/ams";
+import { MeterDialog } from "../maintenance/EquipmentMaintenanceSummary";
+import { workOrderDue } from "../maintenance/workOrderPresentation";
 
 const meterCategory = "Meter reading";
 
@@ -7,12 +12,20 @@ function formatHours(value: number) {
   return `${value.toLocaleString()} h`;
 }
 
-export function DashboardOperatingHours({ hours, nextService, planStatus, retry }: {
-  hours: number;
-  nextService: RoutinePlan | undefined;
-  planStatus: "pending" | "error" | "success";
-  retry: () => void;
-}) {
+export function DashboardOperatingHours({ asset }: { asset: Asset }) {
+  const [editing, setEditing] = useState(false);
+  const query = { asset_id: asset.asset_id, active_only: "true", limit: 1 };
+  const hourPlans = useQuery({
+    queryKey: ["maintenance", "dashboard-next-service", asset.asset_id, "hours"],
+    queryFn: () => listPlans({ ...query, order_by: "next_due_hours" }),
+  });
+  const datePlans = useQuery({
+    queryKey: ["maintenance", "dashboard-next-service", asset.asset_id, "date"],
+    queryFn: () => listPlans({ ...query, order_by: "next_due_date" }),
+  });
+  const hours = asset.working_hours;
+  const nextService = hourPlans.data?.data[0];
+  const nextDate = datePlans.data?.data[0];
   const dueHours = nextService?.next_due_hours;
   const series: Array<BarChartProps<string>["series"][number]> = [
     { type: "bar", title: "Current reading", color: "#ce3f31", data: [{ x: meterCategory, y: hours }], valueFormatter: formatHours },
@@ -56,10 +69,17 @@ export function DashboardOperatingHours({ hours, nextService, planStatus, retry 
             </Box>
           ) : undefined}
         />
-        {planStatus === "pending" && <Box color="text-body-secondary">Loading hour-based service threshold</Box>}
-        {planStatus === "error" && <Button variant="inline-link" onClick={retry}>Retry loading hour-based service threshold</Button>}
-        {planStatus === "success" && dueHours == null && <Box color="text-body-secondary">No hour-based service threshold</Box>}
+        {hourPlans.isPending && <Box color="text-body-secondary">Loading hour-based service threshold</Box>}
+        {hourPlans.isError && <Button variant="inline-link" onClick={() => void hourPlans.refetch()}>Retry loading hour-based service threshold</Button>}
+        {hourPlans.isSuccess && dueHours == null && <Box color="text-body-secondary">No hour-based service threshold</Box>}
+        {nextDate?.next_due_date && (
+          <Box color="text-body-secondary">{nextDate.title} due on {workOrderDue({ due_hours: null, due_date: nextDate.next_due_date })}</Box>
+        )}
+        {datePlans.isError && <Button variant="inline-link" onClick={() => void datePlans.refetch()}>Retry loading calendar service</Button>}
+        {asset.working_hours_note && <Box color="text-body-secondary">{asset.working_hours_note}</Box>}
+        <Button variant="inline-link" onClick={() => setEditing(true)}>Update working hours</Button>
       </SpaceBetween>
+      {editing && <MeterDialog asset={asset} close={() => setEditing(false)} />}
     </Container>
   );
 }

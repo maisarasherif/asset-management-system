@@ -123,6 +123,31 @@ func TestAMSOverviewWorkOrderFilters(t *testing.T) {
 		})
 	}
 	maintenanceJSON(t, h, h.adminToken, http.MethodGet, register+"&due_window=OTHER", nil, http.StatusBadRequest)
+
+	t.Run("Compact certificate queue returns five rows and preserves expiry order", func(t *testing.T) {
+		for index := 6; index >= 1; index-- {
+			payload := certificatePayload(componentID, testID, 90+index)
+			payload["certificate_name"] = fmt.Sprintf("Compact certificate %d", index)
+			payload["issue_date"] = utils.DubaiDocumentDate(today.AddDate(0, 0, -90)) + "T00:00:00Z"
+			payload["expiry_date"] = utils.DubaiDocumentDate(today.AddDate(0, 0, 90+index)) + "T00:00:00Z"
+			createCertificate(t, h, payload)
+		}
+		path := "/v1/certificates/dashboard?asset_id=" + assetID + "&search=Compact&limit=5"
+		for page, wantRows := range []int{5, 1} {
+			response := get(fmt.Sprintf("%s&page=%d", path, page+1))
+			meta := objectField(t, response, "meta")
+			assertField(t, meta, "total", 6)
+			assertField(t, meta, "total_pages", 2)
+			rows := dataArray(t, response)
+			if len(rows) != wantRows {
+				t.Fatalf("page %d: got %d rows, want %d", page+1, len(rows), wantRows)
+			}
+			for index, row := range rows {
+				assertField(t, row, "asset_id", assetID)
+				assertField(t, row, "certificate_name", fmt.Sprintf("Compact certificate %d", page*5+index+1))
+			}
+		}
+	})
 }
 
 func TestAMSOverviewNextServiceAndQuarantine(t *testing.T) {

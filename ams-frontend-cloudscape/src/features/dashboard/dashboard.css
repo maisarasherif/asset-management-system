@@ -1,4 +1,5 @@
 .porto-dashboard {
+  container: overview / inline-size;
   box-sizing: border-box;
   min-inline-size: 0;
   max-inline-size: 112rem;
@@ -50,6 +51,7 @@
   min-inline-size: 0;
   gap: 7px;
   padding: 20px clamp(18px, 3vw, 37px);
+  overflow-wrap: anywhere;
 }
 
 .dashboard-asset__context h2 {
@@ -85,16 +87,33 @@
 .compact-list-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .compact-list-filters__search { flex: 1 1 9rem; min-inline-size: 0; }
 .compact-list-filters__facet { flex: 0 1 8.5rem; min-inline-size: 0; }
-.dashboard-queue .compact-list-filters { inline-size: min(37vw, 29rem); justify-content: end; }
-
 .dashboard-queue td { font-variant-numeric: tabular-nums; }
-.dashboard-queue [class*="awsui_body-cell-content_"]:not(#\9) { padding-block: 15px; }
-.dashboard-queue h2 [class*="awsui_heading-text_"]:not(#\9) { font-size: 1.45rem; }
 .dashboard-queue th:first-child { border-start-start-radius: 7px; }
 .dashboard-queue th:last-child { border-start-end-radius: 7px; }
 .dashboard-queue th:not(#\9) { background-color: #e8eef5; }
 .dashboard-queue__empty { text-align: center; padding: 12px; }
-.porto-dashboard .ams-overview-grid { margin-block-start: 14px; }
+
+.ams-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.ams-overview-grid > * { min-inline-size: 0; }
+
+@container overview (min-width: 56rem) {
+  .ams-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "status orders"
+      "hours queue";
+  }
+
+  .ams-overview-grid__status { grid-area: status; }
+  .ams-overview-grid__hours { grid-area: hours; }
+  .ams-overview-grid__orders { grid-area: orders; }
+  .ams-overview-grid__queue { grid-area: queue; }
+}
 
 @media (max-width: 700px) {
   .porto-dashboard { padding-block-start: 12px; }

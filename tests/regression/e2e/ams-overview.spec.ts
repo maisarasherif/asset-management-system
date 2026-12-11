@@ -5,7 +5,7 @@ import { chooseOption, maintenanceEnabled, requestMaintenance, signInForMaintena
 type Equipment = { asset_id: string; display_id: string; name: string };
 const photoUrl = "https://example.com/overview-asset.png";
 const datasheetUrl = "https://example.com/overview-datasheet.pdf";
-const dashboardCards = ["Certificate status", "Work Orders", "Operating hours", "Asset details"];
+const dashboardCards = ["Certificate status", "Operating hours", "Work Orders", "Certificate action queue"];
 
 async function selectAsset(page: Page, asset: Equipment) {
   await page.getByRole("button", { name: /Select asset/ }).click();
@@ -122,13 +122,13 @@ test.describe("AMS Overview", () => {
     const queue = page.getByRole("table", { name: "Certificate action queue" });
     await expect(queue.getByRole("row").nth(1)).toContainText("Overview expired");
     await expect(queue.getByRole("row").nth(1)).toContainText("Expired");
+    await expect(queue.getByRole("columnheader")).toHaveText(["Certificate", "Status", "Expiry"]);
+    await expect(queue.getByRole("rowheader").first()).toContainText(asset.name);
+    await expect(page.getByRole("heading", { name: "Asset details", exact: true })).toHaveCount(0);
 
     const cards = page.locator(".ams-overview-grid > *");
-    const assetPhoto = cards.nth(3).getByRole("img", { name: `Photo of ${asset.name}` });
-    const availability = cards.nth(3).getByText("Availability", { exact: true });
-    const updateHours = cards.nth(3).getByRole("button", { name: "Update working hours" });
-    const nextService = cards.nth(3).getByText("Next service", { exact: true });
-    const datasheet = cards.nth(3).getByRole("link", { name: "Open datasheet" });
+    const assetPhoto = assetRecord.getByRole("img", { name: `Photo of ${asset.name}` });
+    const updateHours = cards.nth(1).getByRole("button", { name: "Update working hours" });
     await assetPhoto.scrollIntoViewIfNeeded();
     await expect(assetPhoto).toHaveJSProperty("complete", true);
     expect(await assetPhoto.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -143,13 +143,13 @@ test.describe("AMS Overview", () => {
         const { left, top, width, bottom } = element.getBoundingClientRect();
         return { left, top, width, bottom };
       }));
-      const [status, orders, hours, details] = positions;
+      const [status, hours, orders, queuePosition] = positions;
       if (width > 900) {
         expect(status.left).toBeLessThan(orders.left);
         expect(status.top).toBeCloseTo(orders.top);
-        expect(hours.top).toBeCloseTo(details.top);
+        expect(hours.top).toBeCloseTo(queuePosition.top);
         expect(hours.left).toBeCloseTo(status.left);
-        expect(details.left).toBeCloseTo(orders.left);
+        expect(queuePosition.left).toBeCloseTo(orders.left);
         expect(status.width).toBeCloseTo(orders.width, 0);
         expect(hours.top).toBeGreaterThanOrEqual(status.bottom);
       } else {
@@ -158,25 +158,16 @@ test.describe("AMS Overview", () => {
           expect(positions[index].top).toBeGreaterThanOrEqual(positions[index - 1].bottom);
         }
       }
-      const photoBounds = (await assetPhoto.boundingBox())!;
-      const availabilityBounds = (await availability.boundingBox())!;
-      const updateHoursBounds = (await updateHours.boundingBox())!;
-      const nextServiceBounds = (await nextService.boundingBox())!;
-      const datasheetBounds = (await datasheet.boundingBox())!;
-      expect(nextServiceBounds.x).toBeCloseTo(availabilityBounds.x, 0);
-      expect(nextServiceBounds.y).toBeGreaterThanOrEqual(updateHoursBounds.y + updateHoursBounds.height);
-      expect(datasheetBounds.x).toBeCloseTo(photoBounds.x, 0);
-      expect(datasheetBounds.y).toBeGreaterThanOrEqual(photoBounds.y + photoBounds.height);
-      if (width === 1440) expect(photoBounds.x).toBeGreaterThan(availabilityBounds.x);
-      if (width === 320) expect(photoBounds.y).toBeGreaterThan(availabilityBounds.y);
-      const workOrderTable = cards.nth(1).getByRole("table", { name: "Open work orders" });
+      expect(queuePosition.top).toBeGreaterThanOrEqual(orders.bottom);
+      const workOrderTable = cards.nth(2).getByRole("table", { name: "Open work orders" });
       const workOrderHeaders = workOrderTable.getByRole("columnheader");
       await expect(workOrderHeaders).toHaveText(["Work order", "Equipment", "Due"]);
       const tableBounds = (await workOrderTable.boundingBox())!;
       expect(tableBounds.x + tableBounds.width).toBeLessThanOrEqual(orders.left + orders.width + 1);
-      const certificatesHeading = page.getByRole("heading", { name: "Certificate action queue" });
-      await expect(certificatesHeading).toBeVisible();
-      expect((await certificatesHeading.boundingBox())!.y).toBeLessThan(status.top);
+      if (width > 700) {
+        const queueBounds = (await queue.boundingBox())!;
+        expect(queueBounds.x + queueBounds.width).toBeLessThanOrEqual(queuePosition.left + queuePosition.width + 1);
+      }
     }
 
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -213,8 +204,7 @@ test.describe("AMS Overview", () => {
     await page.keyboard.press("Escape");
     await expect(certificateDetails).toHaveCount(0);
 
-    const hours = cards.nth(2);
-    const details = cards.nth(3);
+    const hours = cards.nth(1);
     const hoursChart = hours.getByRole("application", { name: "Operating hours" });
     const reading = hours.locator('g[aria-label="Current reading"] [fill]');
     const serviceSegment = hours.locator('g[aria-label="Next service"] [fill]');
@@ -249,14 +239,15 @@ test.describe("AMS Overview", () => {
     await expect(hoursTooltip.getByText("40 h", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(hoursTooltip).toBeHidden();
-    await expect(details.getByText("Quarantined", { exact: false })).toBeVisible();
-    await expect(details.getByText("Isolation test awaiting sign-off")).toBeVisible();
-    await expect(details.getByText(project.project_name, { exact: true })).toBeVisible();
-    await expect(details.getByText("Compressor on standby for workshop commissioning")).toBeVisible();
-    await expect(datasheet).toHaveAttribute("href", datasheetUrl);
-    await expect(details.getByText(/Compressor service due at 100 h or/)).toHaveCount(1);
-    await expect(details.getByText("Components", { exact: true })).toHaveCount(0);
-    await expect(details.getByRole("link", { name: /View work orders|View routine plans/ })).toHaveCount(0);
+    await expect(assetRecord.getByText("Quarantined", { exact: false })).toBeVisible();
+    await expect(assetRecord.getByText("Isolation test awaiting sign-off")).toBeVisible();
+    await expect(assetRecord.getByText(project.project_name, { exact: true })).toBeVisible();
+    await expect(assetRecord.getByText("Compressor on standby for workshop commissioning")).toBeVisible();
+    const assetActions = page.getByRole("button", { name: "More asset actions" });
+    await assetActions.click();
+    await expect(page.getByRole("menuitem", { name: /Open datasheet/ })).toHaveAttribute("href", datasheetUrl);
+    await page.keyboard.press("Escape");
+    await expect(hours.getByText(/Compressor service due on/)).toBeVisible();
 
     await updateHours.click();
     const editor = page.getByRole("dialog", { name: "Update working hours" });
@@ -264,7 +255,7 @@ test.describe("AMS Overview", () => {
     await editor.getByRole("textbox", { name: "Meter note" }).fill("Workshop test reading");
     await editor.getByRole("button", { name: "Save", exact: true }).click();
     await expect(editor).toBeHidden();
-    await expect(details.getByText("Workshop test reading")).toBeVisible();
+    await expect(hours.getByText("Workshop test reading")).toBeVisible();
     await expect(serviceSegment).toHaveCount(0);
     await expect(hours.locator('g[aria-label="Next service"] [stroke="#0972d3"]')).toHaveCount(1);
     await hoursChart.focus();
@@ -274,6 +265,23 @@ test.describe("AMS Overview", () => {
     await expect(hoursTooltip.getByText(/Threshold reached/)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(hoursTooltip).toBeHidden();
+
+    for (const [name, days] of [["Overview later A", 150], ["Overview later B", 180]] as const) {
+      await requestMaintenance(request, token, "/certificate", {
+        method: "POST", status: 201, data: {
+          component_id: componentId, test_id: testType.test_id, certificate_name: name,
+          issuing_authority: "Overview lab", issue_date: dayInDubai(-90), expiry_date: dayInDubai(days),
+        },
+      });
+    }
+    await page.reload();
+    await expect(queue.locator("tbody").getByRole("row")).toHaveCount(5);
+    await expect(queue.getByRole("link", { name: "Overview later A" })).toBeVisible();
+    const queuePanel = cards.nth(3);
+    await queuePanel.getByRole("button", { name: /^(?:Page )?2$/i }).click();
+    await expect(queue.getByRole("link", { name: "Overview later B" })).toBeVisible();
+    await expect(queue.getByRole("link", { name: "Overview later A" })).toHaveCount(0);
+    await queuePanel.getByRole("button", { name: /^(?:Page )?1$/i }).click();
 
     const certificates = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Certificate", exact: true }) });
     await expect(certificates.getByRole("link", { name: "Overview valid A", exact: true })).toHaveAttribute(
@@ -312,15 +320,17 @@ test.describe("AMS Overview", () => {
     await page.reload();
     await selectAsset(page, active);
     const cards = page.locator(".ams-overview-grid > *");
-    const work = cards.nth(1);
+    const work = cards.nth(2);
     const orders = work.getByRole("table", { name: "Open work orders" });
     const rows = orders.locator("tbody").getByRole("row");
     const next = work.getByRole("button", { name: "Next page" });
     const filter = work.getByRole("button", { name: /Filter work orders/ });
     await expect(cards.nth(0).getByText("No certificates with a validity status")).toBeVisible();
-    await expect(cards.nth(2).getByText("No hour-based service threshold")).toBeVisible();
-    await expect(cards.nth(3).getByText("Available", { exact: false })).toBeVisible();
-    await expect(cards.nth(3).getByText("Overdue calendar service due at", { exact: false })).toBeVisible();
+    const hours = cards.nth(1);
+    const assetRecord = page.locator(".dashboard-asset");
+    await expect(hours.getByText("No hour-based service threshold")).toBeVisible();
+    await expect(assetRecord.getByText("Available", { exact: false })).toBeVisible();
+    await expect(hours.getByText("Overdue calendar service due on", { exact: false })).toBeVisible();
     await expect(filter).toContainText("All");
     await expect(rows).toHaveCount(5);
     const dueRow = rows.filter({ has: page.getByRole("link", { name: "Overdue calendar service", exact: true }) });
@@ -353,16 +363,14 @@ test.describe("AMS Overview", () => {
     await expect(work.getByRole("link", { name: "View all open work orders" })).toHaveAttribute(
       "href", `/work-orders?asset_id=${inactive.asset_id}&open_only=true`,
     );
-    const details = cards.nth(3);
-    await expect(details.getByText("Inactive", { exact: true })).toBeVisible();
-    await expect(details.getByText("Unassigned", { exact: true })).toBeVisible();
-    await expect(details.getByText("No upcoming service scheduled")).toBeVisible();
-    await expect(details.getByText("Description", { exact: true })).toHaveCount(0);
-    await expect(details.getByRole("link", { name: "Open datasheet" })).toHaveCount(0);
-    await expect(details.getByRole("img", { name: `Photo of ${inactive.name}` })).toHaveCount(0);
-    await expect(cards.nth(2).getByText("Next service", { exact: true })).toHaveCount(0);
-    await expect(cards.nth(2).getByText("No hour-based service threshold")).toBeVisible();
-    const hours = cards.nth(2);
+    await expect(assetRecord.getByText("Inactive", { exact: true })).toBeVisible();
+    await expect(assetRecord.getByRole("img", { name: `Photo of ${inactive.name}` })).toHaveCount(0);
+    await page.getByRole("button", { name: "More asset actions" }).click();
+    await expect(page.getByRole("menuitem", { name: /Open datasheet/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(hours.getByText("Overdue calendar service due on", { exact: false })).toHaveCount(0);
+    await expect(hours.getByText("Next service", { exact: true })).toHaveCount(0);
+    await expect(hours.getByText("No hour-based service threshold")).toBeVisible();
     await hours.getByRole("application", { name: "Operating hours" }).focus();
     await page.keyboard.press("ArrowRight");
     await expect(hours.getByRole("tooltip").getByText("0 h", { exact: true })).toBeVisible();

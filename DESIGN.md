@@ -82,7 +82,7 @@ components:
 
 The shared shell gives operators a recognizable place to work. Its navy rail keeps the current destination visible, and white content surfaces make asset details and certificate risk easy to scan.
 
-On the AMS dashboard, the selected asset leads into the certificate action queue. Maintenance and reporting follow the queue.
+On the AMS dashboard, the selected asset leads into the certificate status and operating-hours charts, then the work-order and certificate lists. On wide layouts, Certificate status sits beside Work Orders, and the compact Certificate action queue sits beside Operating hours. On narrow layouts, both charts come before Work Orders, followed by the queue.
 
 **Key characteristics**
 

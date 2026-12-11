@@ -403,6 +403,29 @@ Run `run.SfqgqJ` passed all four session and client portal tests with zero failu
 
 **Fedora VPS evidence.** Run `run.VcfRuK` passed the broader `maintenance-final` gate. Go passed 225 tests with zero failures or skips, Newman passed, and Playwright passed all 30 tests across 14 specs in 7.4 minutes. Cleanup deleted 75 journaled storage objects and dropped `ams_e2e_20261210210624`. The runner exited with status 0. The run and its certificate timing report are in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.VcfRuK`.
 
+### Compact Overview certificate queue
+
+Run from the isolated Fedora test checkout at `/home/pms/ams-testing/asset-management-system`. The existing runner selects the Overview API collection and Playwright spec in the `maintenance-final` gate.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/ams-overview.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/ams-overview.spec.ts ../tests/regression/e2e/shared-work-orders.spec.ts ../tests/regression/e2e/routine-maintenance.spec.ts ../tests/regression/e2e/whole-app-regression.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+[Go](../../ams-server/ams_overview_integration_test.go) and [Newman](./api/ams-overview.postman_collection.json) cover asset scoping and expiry ordering across five-row queue pages. [Playwright](./e2e/ams-overview.spec.ts) checks the narrow-screen order, the queue beside Operating hours on wide screens, the compact columns and pagination, and the relocated datasheet and meter actions. For visual review, check both layouts with long certificate names and inspect the filters at the narrowest supported width.
+
+Before deployment, run the broader release gate with the default selections.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_PROFILE=maintenance-final NEWMAN_COLLECTIONS='' E2E_SPECS='' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Local static checks passed for the production build, dashboard lint, Go test compilation, the four focused Playwright specs' TypeScript checks, and Newman collection syntax. Live verification and visual review are pending for this revision.
+
 ### Sidebar sizing and Asset Directory workspace
 
 Run the focused checks from the root of the configured Fedora test checkout containing this change. The isolated runner covers all three layers and handles its disposable database and storage.

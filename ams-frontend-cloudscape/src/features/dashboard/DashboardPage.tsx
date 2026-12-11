@@ -3,6 +3,7 @@ import { CertificateListFilters } from "../../components/shared/CertificateListF
 import { ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
 import {
+  Box,
   BreadcrumbGroup,
   Cards,
   Button,
@@ -28,6 +29,7 @@ import {
   listAssets,
   listCertificatesWithContext,
 } from "../../lib/api/ams";
+import { listQuarantine } from "../../lib/api/maintenance";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset, CertificateWithContext } from "../../types/ams";
@@ -64,6 +66,12 @@ function subscribeToCompact(onChange: () => void) {
 function CurrentAsset({ asset }: { asset: Asset }) {
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const photo = asset.photo && asset.photo !== failedPhoto ? asset.photo : null;
+  const quarantine = useQuery({
+    queryKey: ["maintenance", "dashboard-asset-quarantine", asset.asset_id],
+    queryFn: () => listQuarantine({ asset_id: asset.asset_id, whole_asset_only: "true", limit: 1 }),
+    enabled: Boolean(asset.quarantined),
+  });
+  const quarantineReason = quarantine.data?.data[0]?.reason;
   return (
     <Container disableContentPaddings>
       <div className={photo ? "dashboard-asset dashboard-asset--with-photo" : "dashboard-asset"}>
@@ -83,12 +91,19 @@ function CurrentAsset({ asset }: { asset: Asset }) {
           <h2>{asset.name}</h2>
           <span className="dashboard-asset__id" translate="no">{asset.display_id}</span>
           <Availability quarantined={asset.quarantined} status={asset.status} />
+          {asset.quarantined && (
+            quarantine.isPending ? <Box color="text-body-secondary">Loading quarantine reason</Box> :
+            quarantine.isError ? (
+              <Button variant="inline-link" onClick={() => void quarantine.refetch()}>Retry loading quarantine reason</Button>
+            ) : quarantineReason && <Box>{quarantineReason}</Box>
+          )}
           {(asset.location || asset.assigned_project) && (
             <ul className="dashboard-asset__location">
               {asset.location && <li>{asset.location}</li>}
               {asset.assigned_project && <li>{asset.assigned_project}</li>}
             </ul>
           )}
+          {asset.description && <Box color="text-body-secondary">{asset.description}</Box>}
         </div>
       </div>
     </Container>
@@ -105,10 +120,14 @@ const certificateStatus = (item: CertificateWithContext) => (
 );
 const certificateExpiry = (item: CertificateWithContext) => formatDate(item.expiry_date);
 const certificateColumns: TableProps<CertificateWithContext>["columnDefinitions"] = [
-  { id: "name", header: "Certificate", width: "30%", cell: (item) => <TableCellText title={item.certificate_name}>{certificateName(item)}</TableCellText> },
-  { id: "component", header: "Component", width: "27%", cell: (item) => <TableCellText title={item.component_name}>{item.component_name}</TableCellText> },
-  { id: "status", header: "Status", width: "24%", cell: certificateStatus },
-  { id: "expiry", header: "Expiry", cell: certificateExpiry },
+  { id: "name", header: "Certificate", width: "50%", isRowHeader: true, cell: (item) => (
+    <TableCellText title={item.certificate_name}>
+      {certificateName(item)}
+      <Box color="text-body-secondary" fontSize="body-s">{item.component_name}</Box>
+    </TableCellText>
+  ) },
+  { id: "status", header: "Status", width: "26%", cell: certificateStatus },
+  { id: "expiry", header: "Expiry", width: "24%", cell: certificateExpiry },
 ];
 
 export function DashboardPage() {
@@ -142,7 +161,7 @@ export function DashboardPage() {
     enabled: Boolean(activeAssetId),
   });
 
-  const certificateControls = useListControls("certificates", ["status", "test_id", "component_id", "category_id"]);
+  const certificateControls = useListControls("certificates", ["status", "test_id", "component_id", "category_id"], 5);
   const certificates = useQuery({
     queryKey: ["certificates", "dashboard", activeAssetId, certificateControls.query],
     queryFn: () => listCertificatesWithContext(certificateControls.page, certificateControls.query.limit,
@@ -206,7 +225,7 @@ export function DashboardPage() {
     </CertificateListFilters>
   );
   const queueHeader = (
-    <Header variant="h2" counter={total == null ? undefined : `(${total})`} actions={compact ? undefined : queueFilters}>
+    <Header variant="h2" counter={total == null ? undefined : `(${total})`}>
       Certificate action queue
     </Header>
   );
@@ -227,6 +246,7 @@ export function DashboardPage() {
   );
   const queueProps = {
     header: queueHeader,
+    filter: queueFilters,
     items,
     empty: queueEmpty,
     loading: certificates.isPending,
@@ -234,6 +254,29 @@ export function DashboardPage() {
     trackBy: "certificate_id",
     pagination: <ListPagination controls={certificateControls} meta={certificates.data?.meta} />,
   };
+  const certificateQueue = compact ? (
+    <Cards
+      {...queueProps}
+      cardsPerRow={[{ cards: 1 }, { cards: 2, minWidth: 500 }]}
+      cardDefinition={{
+        header: certificateName,
+        sections: [
+          { id: "component", header: "Component", content: (item: CertificateWithContext) => item.component_name },
+          { id: "status", header: "Status", content: certificateStatus, width: 50 },
+          { id: "expiry", header: "Expiry", content: certificateExpiry, width: 50 },
+        ],
+      }}
+    />
+  ) : (
+    <Table
+      {...queueProps}
+      className="dashboard-queue"
+      ariaLabels={{ tableLabel: "Certificate action queue" }}
+      columnDefinitions={certificateColumns}
+      contentDensity="compact"
+      wrapLines
+    />
+  );
 
   return (
     <div className="porto-dashboard">
@@ -258,14 +301,18 @@ export function DashboardPage() {
                   loading={trackerMutation.isPending}
                   items={[
                     { id: "download-tracker", text: "Download tracker" },
+                    ...(asset.datasheet ? [{ id: "datasheet", text: "Open datasheet", href: asset.datasheet,
+                      external: true, externalIconAriaLabel: "Opens in a new tab" }] : []),
                     ...(isAdmin ? [{ id: "edit-asset", text: "Edit asset", href: `${workspaceHref}/edit` }] : []),
                   ]}
                   onItemClick={({ detail }) => {
                     if (detail.id === "download-tracker") trackerMutation.mutate();
                   }}
                   onItemFollow={(event) => {
-                    event.preventDefault();
-                    navigate(`${workspaceHref}/edit`);
+                    if (event.detail.id === "edit-asset") {
+                      event.preventDefault();
+                      navigate(`${workspaceHref}/edit`);
+                    }
                   }}
                 />
               </SpaceBetween>
@@ -277,30 +324,7 @@ export function DashboardPage() {
       >
         <SpaceBetween direction="vertical" size="l">
           <CurrentAsset key={asset.asset_id} asset={asset} />
-          {compact ? (
-            <Cards
-              {...queueProps}
-              filter={queueFilters}
-              cardsPerRow={[{ cards: 1 }, { cards: 2, minWidth: 500 }]}
-              cardDefinition={{
-                header: certificateName,
-                sections: [
-                  { id: "component", header: "Component", content: (item: CertificateWithContext) => item.component_name },
-                  { id: "status", header: "Status", content: certificateStatus, width: 50 },
-                  { id: "expiry", header: "Expiry", content: certificateExpiry, width: 50 },
-                ],
-              }}
-            />
-          ) : (
-            <Table
-              {...queueProps}
-              className="dashboard-queue"
-              ariaLabels={{ tableLabel: "Certificate action queue" }}
-              columnDefinitions={certificateColumns}
-              wrapLines
-            />
-          )}
-          <DashboardOverview key={asset.asset_id} asset={asset} summary={summary} />
+          <DashboardOverview key={asset.asset_id} asset={asset} summary={summary} certificateQueue={certificateQueue} />
         </SpaceBetween>
       </ContentLayout>
     </div>

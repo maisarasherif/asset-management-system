@@ -895,20 +895,6 @@ body {
   pointer-events: none;
 }
 
-.overview-asset-details {
-  overflow-wrap: anywhere;
-}
-
-.overview-asset-photo {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  max-block-size: 160px;
-  display: block;
-  object-fit: contain;
-  object-position: center;
-  border-radius: 8px;
-}
-
 .certificate-donut {
   width: min(100%, 300px);
   aspect-ratio: 1 / 1;
@@ -950,18 +936,6 @@ body {
   overflow-wrap: normal;
   word-break: normal;
   hyphens: none;
-}
-
-.ams-overview-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
-@media (max-width: 900px) {
-  .ams-overview-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .dashboard-top-grid {

@@ -1174,6 +1174,177 @@
           }
         }
       ]
+    },
+    {
+      "name": "Compact certificate queue",
+      "item": [
+        {
+          "name": "Create compact queue certificate 4",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/certificate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"certificate_name\": \"Compact queue certificate 4\",\n  \"component_id\": \"{{component}}\",\n  \"test_id\": \"{{test}}\",\n  \"issue_date\": \"{{issue}}T00:00:00Z\",\n  \"expiry_date\": \"{{compactQueueExpiry}}T00:00:00Z\",\n  \"issuing_authority\": \"Overview inspection lab\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "prerequest",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const expiry = Date.parse(pm.collectionVariables.get('today')) + 94 * 86400000;",
+                "pm.variables.set('compactQueueExpiry', new Date(expiry).toISOString().slice(0, 10));"
+              ]
+            }
+          }, {
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Certificate created', () => pm.response.to.have.status(201));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Create compact queue certificate 3",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/certificate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"certificate_name\": \"Compact queue certificate 3\",\n  \"component_id\": \"{{component}}\",\n  \"test_id\": \"{{test}}\",\n  \"issue_date\": \"{{issue}}T00:00:00Z\",\n  \"expiry_date\": \"{{compactQueueExpiry}}T00:00:00Z\",\n  \"issuing_authority\": \"Overview inspection lab\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "prerequest",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const expiry = Date.parse(pm.collectionVariables.get('today')) + 93 * 86400000;",
+                "pm.variables.set('compactQueueExpiry', new Date(expiry).toISOString().slice(0, 10));"
+              ]
+            }
+          }, {
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Certificate created', () => pm.response.to.have.status(201));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Create compact queue certificate 2",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/certificate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"certificate_name\": \"Compact queue certificate 2\",\n  \"component_id\": \"{{component}}\",\n  \"test_id\": \"{{test}}\",\n  \"issue_date\": \"{{issue}}T00:00:00Z\",\n  \"expiry_date\": \"{{compactQueueExpiry}}T00:00:00Z\",\n  \"issuing_authority\": \"Overview inspection lab\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "prerequest",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const expiry = Date.parse(pm.collectionVariables.get('today')) + 92 * 86400000;",
+                "pm.variables.set('compactQueueExpiry', new Date(expiry).toISOString().slice(0, 10));"
+              ]
+            }
+          }, {
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Certificate created', () => pm.response.to.have.status(201));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Create compact queue certificate 1",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/certificate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"certificate_name\": \"Compact queue certificate 1\",\n  \"component_id\": \"{{component}}\",\n  \"test_id\": \"{{test}}\",\n  \"issue_date\": \"{{issue}}T00:00:00Z\",\n  \"expiry_date\": \"{{compactQueueExpiry}}T00:00:00Z\",\n  \"issuing_authority\": \"Overview inspection lab\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "prerequest",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const expiry = Date.parse(pm.collectionVariables.get('today')) + 91 * 86400000;",
+                "pm.variables.set('compactQueueExpiry', new Date(expiry).toISOString().slice(0, 10));"
+              ]
+            }
+          }, {
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Certificate created', () => pm.response.to.have.status(201));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Read compact queue page 1",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/certificates/dashboard?asset_id={{asset}}&limit=5&page=1"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('The compact queue pages certificates in expiry order', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const { data, meta } = pm.response.json();",
+                "  pm.expect(meta).to.include({ limit: 5, total: 6, total_pages: 2 });",
+                "  pm.expect(data.map(row => row.certificate_name)).to.eql([\"Expired inspection\",\"Inspection due at thirty days\",\"Compact queue certificate 1\",\"Compact queue certificate 2\",\"Compact queue certificate 3\"]);",
+                "  pm.expect(data.every(row => row.asset_id === pm.collectionVariables.get('asset'))).to.be.true;",
+                "});"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "Read compact queue page 2",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/certificates/dashboard?asset_id={{asset}}&limit=5&page=2"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('The compact queue pages certificates in expiry order', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const { data, meta } = pm.response.json();",
+                "  pm.expect(meta).to.include({ limit: 5, total: 6, total_pages: 2 });",
+                "  pm.expect(data.map(row => row.certificate_name)).to.eql([\"Compact queue certificate 4\"]);",
+                "  pm.expect(data.every(row => row.asset_id === pm.collectionVariables.get('asset'))).to.be.true;",
+                "});"
+              ]
+            }
+          }]
+        }
+      ]
     }
   ]
 }
