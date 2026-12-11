@@ -426,6 +426,14 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 Local static checks passed for the production build, dashboard lint, Go test compilation, the four focused Playwright specs' TypeScript checks, and Newman collection syntax. Live verification and visual review are pending for this revision.
 
+**Fedora focused run `run.uHrjOU`.** Playwright reported seven passed and one failed in 1.4 minutes. Both AMS Overview journeys, all three routine maintenance journeys, shared work-order navigation, and the client smoke test passed. The admin smoke test still looked for the removed Asset Details card. Its failure snapshot shows the dashboard heading and all four current panels. The smoke test now checks the dashboard heading and those panels. The supplied excerpt ends at the Playwright failures, so the final cleanup status is pending confirmation. If the failure report is still serving, stop it with Ctrl+C in the original runner terminal and verify cleanup before starting the retry.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/whole-app-regression.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
 ### Sidebar sizing and Asset Directory workspace
 
 Run the focused checks from the root of the configured Fedora test checkout containing this change. The isolated runner covers all three layers and handles its disposable database and storage.

@@ -571,11 +571,11 @@ test.describe("whole app regression", () => {
       ]);
 
       await expectRoute(page, "/dashboard", [
+        "Asset dashboard",
         fixture.assetName,
         "Certificate status",
-        "Work Orders",
         "Operating hours",
-        "Asset details",
+        "Work Orders",
         "Certificate action queue",
       ]);
       await expectRoute(page, "/assets", [
