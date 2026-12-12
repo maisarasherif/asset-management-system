@@ -17,7 +17,8 @@
 }
 
 .equipment-showcase__rail {
-  --showcase-gap: 12px;
+  --showcase-gap: 16px;
+  --columns: 3;
   display: flex;
   gap: var(--showcase-gap);
   overflow-x: auto;
@@ -34,22 +35,23 @@
 }
 
 .equipment-showcase__slide {
-  flex: 0 0 calc((100% - 2 * var(--showcase-gap)) / 3);
+  flex: 0 0 calc((100% + var(--showcase-gap)) / var(--columns) - var(--showcase-gap));
   min-inline-size: 0;
   scroll-snap-align: start;
 }
 
-.equipment-showcase__rail--types .equipment-showcase__slide {
-  flex-basis: calc((100% - 4 * var(--showcase-gap)) / 5);
+.equipment-showcase__rail--types {
+  --columns: 4;
 }
 
 .equipment-showcase__card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 6px;
   inline-size: 100%;
   block-size: 100%;
-  padding: 4px;
+  padding: 2px 2px 8px;
   border: 1px solid var(--porto-line);
   border-radius: 12px;
   color: var(--porto-navy);
@@ -77,19 +79,20 @@
 
 .equipment-showcase__photo {
   inline-size: 100%;
-  block-size: clamp(5.25rem, 10cqw, 8rem);
-  object-fit: cover;
-  border-radius: 8px;
-  background: var(--porto-canvas);
+  block-size: clamp(9rem, 13cqw, 12rem);
+  object-fit: contain;
+  border-radius: 10px 10px 0 0;
+  background: white;
 }
 
 .equipment-showcase__rail--types .equipment-showcase__photo {
-  block-size: clamp(3.25rem, 5.5cqw, 5rem);
+  block-size: clamp(10rem, 16cqw, 14rem);
 }
 
 .equipment-showcase__photo--empty {
   display: grid;
   place-items: center;
+  background: var(--porto-canvas);
   color: var(--porto-muted);
 }
 
@@ -99,13 +102,13 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 6px;
-  padding-inline: 8px;
+  padding-inline: 12px;
   overflow-wrap: anywhere;
 }
 
 .equipment-showcase__label {
   font-weight: 700;
-  padding-block: 2px 4px;
+  padding-block: 6px 4px;
 }
 
 .equipment-showcase__check {
@@ -146,14 +149,18 @@
   justify-content: end;
 }
 
-@container equipment-showcase (max-width: 42rem) {
-  .equipment-showcase__slide { flex-basis: 66%; }
-  .equipment-showcase__rail--types .equipment-showcase__slide { flex-basis: 39%; }
-  .equipment-showcase__insight { grid-template-columns: minmax(0, 1fr); }
+@container equipment-showcase (max-width: 72rem) {
+  .equipment-showcase__rail--types { --columns: 3; }
 }
 
-@media (max-height: 780px) {
-  .equipment-showcase__rail--assets .equipment-showcase__photo { max-block-size: 5.5rem; }
+@container equipment-showcase (max-width: 52rem) {
+  .equipment-showcase__rail { --columns: 2; }
+}
+
+@container equipment-showcase (max-width: 36rem) {
+  .equipment-showcase__slide { flex-basis: 85%; }
+  .equipment-showcase__slide:only-child { flex-basis: 100%; }
+  .equipment-showcase__insight { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -584,7 +584,7 @@ test.describe("whole app regression", () => {
         fixture.warehouseAssetName,
         "No project - warehouse",
       ]);
-      await expectRoute(page, "/equipment-showcase", ["Equipment Showcase", "Equipment types", "All equipment overview"]);
+      await expectRoute(page, "/equipment-showcase", ["Equipment Showcase", /Type overview|No equipment types available/]);
       await expectRoute(page, "/assets/new", [
         "Create asset",
         "Asset information",

@@ -15,39 +15,52 @@ const pageSize = 18;
 
 export function EquipmentShowcasePage() {
   const [params, setParams] = useSearchParams();
-  const typeId = params.get("equipment_type_id") ?? "";
+  const requestedTypeId = params.get("equipment_type_id");
   const selectedId = params.get("asset") ?? "";
-  const assetFilters = { equipment_type_id: typeId, scope: "SHOWCASE" };
   const typesQuery = useQuery({
     queryKey: ["equipment-types", "showcase"],
     queryFn: listEquipmentShowcaseTypes,
     staleTime: 0,
   });
+  const types = typesQuery.data ?? [];
+  const activeType = types.find((type) => type.equipment_type_id === requestedTypeId) ?? types[0];
+  const typeId = activeType?.equipment_type_id;
+  const assetFilters = { equipment_type_id: typeId, scope: "SHOWCASE" };
   const assetQuery = useInfiniteQuery({
+    enabled: Boolean(typeId),
     queryKey: ["assets", "equipment-showcase", typeId],
     initialPageParam: 1,
     queryFn: ({ pageParam }) => listAssets(pageParam, pageSize, assetFilters),
     getNextPageParam: ({ meta }) => meta.page < meta.total_pages ? meta.page + 1 : undefined,
   });
-  const types = typesQuery.data ?? [];
+  const title = <Header variant="h1">Equipment Showcase</Header>;
+  if (!activeType) {
+    return <ContentLayout header={title}>
+      {typesQuery.isPending && <StatusIndicator type="loading">Loading equipment types</StatusIndicator>}
+      {typesQuery.isError && <Alert type="error" action={<Button onClick={() => void typesQuery.refetch()}>Retry equipment types</Button>}>
+        The equipment types could not be loaded.
+      </Alert>}
+      {typesQuery.isSuccess && <PageEmpty embedded title="No equipment types available"
+        description="Equipment types added in Catalog will appear here." />}
+    </ContentLayout>;
+  }
   const assets = assetQuery.data?.pages.flatMap(({ data }) => data ?? []) ?? [];
   const selected = assets.find((asset) => asset.asset_id === selectedId);
-  const scope = typeId ? types.find((type) => type.equipment_type_id === typeId)?.equipment_type_name ?? "Equipment type" : "All equipment";
+  const scope = activeType.equipment_type_name;
   const directory = "/assets?" + listQueryString(assetFilters);
   const activeTab = selected && params.get("view") !== "overview" ? "asset" : "type";
   const count = assetQuery.data?.pages[0]?.meta.total;
   const showListError = assetQuery.isError && !assetQuery.data;
-  const title = <Header variant="h1">Equipment Showcase</Header>;
 
   function selectType(id: string) {
     if (id === typeId) return;
-    const next = new URLSearchParams();
-    if (id) next.set("equipment_type_id", id);
+    const next = new URLSearchParams({ equipment_type_id: id });
     setParams(next, { preventScrollReset: true });
   }
 
   function selectAsset(id: string) {
     const next = new URLSearchParams(params);
+    next.set("equipment_type_id", typeId);
     next.set("asset", id);
     next.delete("view");
     setParams(next, { preventScrollReset: true });
@@ -56,12 +69,7 @@ export function EquipmentShowcasePage() {
   return <ContentLayout header={title}>
     <div className="equipment-showcase">
       <SpaceBetween size="l">
-        {typesQuery.isPending && <StatusIndicator type="loading">Loading equipment types</StatusIndicator>}
-        {typesQuery.isError && <Alert type="error" action={<Button onClick={() => void typesQuery.refetch()}>Retry equipment types</Button>}>
-          The equipment types could not be loaded.
-        </Alert>}
-        <EquipmentCarousel title="Equipment types" label="Equipment types" layout="types" itemCount={types.length + 1}>
-          <ShowcaseCard name="All equipment" selected={!typeId} onSelect={() => selectType("")} />
+        <EquipmentCarousel title="Equipment types" label="Equipment types" layout="types" itemCount={types.length}>
           {types.map((type) => <ShowcaseCard key={type.equipment_type_id} name={type.equipment_type_name}
             photo={type.photo} selected={type.equipment_type_id === typeId} onSelect={() => selectType(type.equipment_type_id)} />)}
         </EquipmentCarousel>
@@ -78,9 +86,8 @@ export function EquipmentShowcasePage() {
           The equipment list could not be loaded.
         </Alert>}
         {assetQuery.isSuccess && assets.length === 0 && <PageEmpty embedded
-          title={typeId ? "No equipment in this type" : "No equipment found"}
-          description={typeId ? "Browse all equipment or choose another type." : "Assign equipment types in Asset Directory to add eligible assets to the Showcase."}
-          action={typeId ? <Button onClick={() => selectType("")}>Browse all equipment</Button> : undefined} />}
+          title="No equipment in this type"
+          description="Assign this type to equipment in Asset Directory to see it here." />}
         {assetQuery.hasNextPage && <div className="equipment-showcase__load-more">
           <Button loading={assetQuery.isFetchingNextPage} onClick={() => void assetQuery.fetchNextPage()}>
             {assetQuery.isFetchNextPageError ? "Retry loading more equipment" : "Load more equipment"}

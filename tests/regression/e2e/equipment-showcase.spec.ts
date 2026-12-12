@@ -3,9 +3,6 @@ import { chooseOption, requestMaintenance, signInForMaintenance } from "../suppo
 
 test("browses equipment, verifies status and deadlines, and carries the type into Asset Directory", async ({ page, request }) => {
   const token = await signInForMaintenance(page);
-  const { meta: { total: previousShowcaseTotal } } = await requestMaintenance<{ meta: { total: number } }>(
-    request, token, "/assets?scope=SHOWCASE&limit=1"
-  );
   const suffix = Date.now();
   const individualType = "Diving Equipment";
   const emptyType = "Showcase workboats " + suffix;
@@ -74,17 +71,14 @@ test("browses equipment, verifies status and deadlines, and carries the type int
 
   await page.getByRole("link", { name: "Equipment Showcase", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Equipment Showcase", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", {
-    name: "All equipment (" + (previousShowcaseTotal + 1).toLocaleString() + ")", exact: true,
-  })).toBeVisible();
+  await expect(page.getByRole("heading", { name: individualType + " (1)", exact: true })).toBeVisible();
+  await expect(page.getByText(/all equipment/i)).toHaveCount(0);
   await expect(page.getByRole("button", { name: new RegExp(equipmentName) })).toBeVisible();
   await expect(page.getByRole("button", { name: "Diving Systems", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: new RegExp(spreadName) })).toHaveCount(0);
   await expect(page.getByRole("button", { name: new RegExp(otherAsset) })).toHaveCount(0);
   const typeCard = page.getByRole("button", { name: individualType, exact: true });
   await expect(typeCard.locator("img")).toHaveAttribute("src", cover);
-  await typeCard.focus();
-  await page.keyboard.press("Space");
   await expect(typeCard).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: individualType + " overview" })).toBeVisible();
   const card = page.getByRole("button", { name: new RegExp(equipmentName) });
@@ -108,6 +102,13 @@ test("browses equipment, verifies status and deadlines, and carries the type int
   for (const width of [390, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(card).toBeVisible();
+    for (const image of [typeCard.locator("img"), card.locator("img")]) {
+      await expect(image).toHaveCSS("object-fit", "contain");
+      expect((await image.boundingBox())!.height).toBeGreaterThanOrEqual(140);
+    }
+    if (width === 1920) {
+      expect((await typeCard.locator("img").boundingBox())!.height).toBeGreaterThanOrEqual(200);
+    }
     await expect(detail.getByText("Certificate overdue", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
   }
@@ -132,8 +133,10 @@ test("browses equipment, verifies status and deadlines, and carries the type int
   await expect(page.getByRole("heading", { name: "No equipment in this type" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open workspace" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "View in Asset Directory" })).toHaveAttribute("href", "/assets?equipment_type_id=" + empty.equipment_type_id + "&scope=SHOWCASE");
-  await page.getByRole("button", { name: "Browse all equipment" }).click();
-  await expect(page.getByRole("link", { name: "View in Asset Directory" })).toHaveAttribute("href", "/assets?scope=SHOWCASE");
+  await expect(page.getByText(/all equipment/i)).toHaveCount(0);
+  await typeCard.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("link", { name: "View in Asset Directory" })).toHaveAttribute("href", "/assets?equipment_type_id=" + type.equipment_type_id + "&scope=SHOWCASE");
   await page.getByRole("link", { name: "View in Asset Directory" }).click();
   await expect(page.getByRole("link", { name: equipmentName, exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: spreadName, exact: true })).toHaveCount(0);
@@ -149,4 +152,28 @@ test("browses equipment, verifies status and deadlines, and carries the type int
   await page.unroute(assetList);
   await page.getByRole("button", { name: "Retry equipment", exact: true }).click();
   await expect(page.getByRole("button", { name: new RegExp(equipmentName) })).toBeVisible();
+
+  const catalog = [individualType, emptyType, "Generators", "Hydraulic Equipment"].map((name, index) => ({
+    equipment_type_id: index === 0 ? type.equipment_type_id : "fixture-" + index,
+    equipment_type_name: name, photo: cover,
+  }));
+  await page.route("**/v1/equipment-showcase/types", (route) => route.fulfill({ json: catalog }));
+  await page.goto("/equipment-showcase?equipment_type_id=removed");
+  await expect(typeCard).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Hydraulic Equipment" })).toBeInViewport({ ratio: 0.99 });
+  await expect(page.getByRole("button", { name: "Next equipment types" })).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("showcase-desktop.png") });
+
+  catalog.splice(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(typeCard).toHaveAttribute("aria-pressed", "true");
+  await expect(card).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("showcase-mobile.png") });
+
+  catalog.length = 0;
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No equipment types available" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View in Asset Directory" })).toHaveCount(0);
 });
