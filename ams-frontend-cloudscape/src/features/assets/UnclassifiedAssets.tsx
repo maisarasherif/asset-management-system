@@ -9,7 +9,8 @@ export function UnclassifiedAssets() {
   const [visible, setVisible] = useState(false);
   return <>
     <Button onClick={() => setVisible(true)}>View unclassified equipment</Button>
-    {visible && <Modal visible header="Unclassified equipment" size="large" onDismiss={() => setVisible(false)}>
+    {visible && <Modal visible header="Unclassified equipment" size="large"
+      closeAriaLabel="Close unclassified equipment" onDismiss={() => setVisible(false)}>
       <AssignmentList />
     </Modal>}
   </>;

@@ -176,12 +176,14 @@ test("manages equipment and certificates separately from Diving Systems", async 
   await expect(unclassifiedButton).toHaveCount(0);
   await page.getByRole("link", { name: "Equipment Showcase", exact: true }).click();
   await unclassifiedButton.click();
-  await dialog.getByRole("searchbox").fill(otherAsset);
-  const unclassified = dialog.getByRole("row").filter({ hasText: otherAsset });
+  const assignmentDialog = page.getByRole("dialog", { name: "Unclassified equipment", exact: true });
+  await assignmentDialog.getByRole("searchbox").fill(otherAsset);
+  const unclassified = assignmentDialog.getByRole("row").filter({ hasText: otherAsset });
   await chooseOption(page, unclassified.getByRole("button", { name: /Equipment type|Choose a type/ }), "Diving Systems");
   await unclassified.getByRole("button", { name: "Assign" }).click();
   await expect(unclassified).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await assignmentDialog.getByRole("button", { name: "Close unclassified equipment" }).click();
+  await expect(assignmentDialog).toBeHidden();
   await page.getByRole("link", { name: "Diving Systems", exact: true }).click();
   await expect(page.getByRole("link", { name: otherAsset, exact: true })).toBeVisible();
 
