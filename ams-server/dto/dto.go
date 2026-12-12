@@ -348,6 +348,7 @@ type AssetInput struct {
 	Location        string                           `json:"location"`
 	AssignedProject string                           `json:"assigned_project"`
 	TemplateID      *string                          `json:"template_id" validate:"omitempty,uuid"`
+	EquipmentTypeID *string                          `json:"equipment_type_id"`
 	SingleEquipment *SingleAssetEquipmentCreateInput `json:"single_equipment" validate:"omitempty"`
 }
 

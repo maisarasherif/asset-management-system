@@ -197,6 +197,8 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 
 	// Asset Routes
 	protected.GET("/assets", controller.GetAssets(pool))
+	protected.GET("/equipment-showcase/types", controller.GetEquipmentShowcaseTypes(pool))
+	protected.GET("/equipment-showcase/overview", controller.GetEquipmentShowcaseOverview(pool))
 	protected.GET("/asset/:asset_id", controller.GetAsset(pool))
 	protected.GET("/asset/:asset_id/single-equipment", controller.GetSingleAssetEquipment(pool))
 	protected.GET("/asset/:asset_id/certificate-summary", controller.GetAssetCertificateSummary(pool, false))

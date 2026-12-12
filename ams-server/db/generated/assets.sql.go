@@ -16,17 +16,32 @@ const countAssets = `-- name: CountAssets :one
 SELECT COUNT(*) FROM assets
 WHERE strpos(lower(concat_ws(' ', display_id, name, description, location, assigned_project)), lower($1::text)) > 0
   AND ($2::text = '' OR lower(assigned_project) = lower($2))
-  AND ($3::text = '' OR CASE WHEN $3 = 'QUARANTINED' THEN EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) ELSE lower(status) = lower($3) AND NOT EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) END)
+  AND (NOT $3::boolean OR EXISTS (
+      SELECT 1 FROM showcase_equipment_assets sa WHERE sa.asset_id = assets.asset_id
+  ))
+  AND ($4::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+      SELECT 1 FROM asset_equipment_classifications ac
+      WHERE ac.asset_id = assets.asset_id AND ac.equipment_type_id = $4
+  ))
+  AND ($5::text = '' OR CASE WHEN $5 = 'QUARANTINED' THEN EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) ELSE lower(status) = lower($5) AND NOT EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) END)
 `
 
 type CountAssetsParams struct {
-	SearchText    string `json:"search_text"`
-	FilterProject string `json:"filter_project"`
-	FilterStatus  string `json:"filter_status"`
+	SearchText     string    `json:"search_text"`
+	FilterProject  string    `json:"filter_project"`
+	FilterShowcase bool      `json:"filter_showcase"`
+	FilterType     uuid.UUID `json:"filter_type"`
+	FilterStatus   string    `json:"filter_status"`
 }
 
 func (q *Queries) CountAssets(ctx context.Context, arg CountAssetsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countAssets, arg.SearchText, arg.FilterProject, arg.FilterStatus)
+	row := q.db.QueryRow(ctx, countAssets,
+		arg.SearchText,
+		arg.FilterProject,
+		arg.FilterShowcase,
+		arg.FilterType,
+		arg.FilterStatus,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -41,6 +56,7 @@ INSERT INTO assets (
     description,
 status,
     asset_kind,
+    equipment_type_id,
     location,
     assigned_project,
     created_at,
@@ -54,6 +70,7 @@ VALUES (
     $4,
     $5,
     $8,
+    $9,
     $6,
     $7,
     NOW(),
@@ -68,6 +85,7 @@ RETURNING
     description,
 status,
     asset_kind,
+    equipment_type_id,
     location,
     assigned_project,
     working_hours,
@@ -79,14 +97,15 @@ status,
 `
 
 type CreateAssetParams struct {
-	Name            string `json:"name"`
-	Photo           string `json:"photo"`
-	Datasheet       string `json:"datasheet"`
-	Description     string `json:"description"`
-	Status          string `json:"status"`
-	Location        string `json:"location"`
-	AssignedProject string `json:"assigned_project"`
-	AssetKind       string `json:"asset_kind"`
+	Name            string     `json:"name"`
+	Photo           string     `json:"photo"`
+	Datasheet       string     `json:"datasheet"`
+	Description     string     `json:"description"`
+	Status          string     `json:"status"`
+	Location        string     `json:"location"`
+	AssignedProject string     `json:"assigned_project"`
+	AssetKind       string     `json:"asset_kind"`
+	EquipmentTypeID *uuid.UUID `json:"equipment_type_id"`
 }
 
 type CreateAssetRow struct {
@@ -98,6 +117,7 @@ type CreateAssetRow struct {
 	Description      string     `json:"description"`
 	Status           string     `json:"status"`
 	AssetKind        string     `json:"asset_kind"`
+	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
 	Location         string     `json:"location"`
 	AssignedProject  string     `json:"assigned_project"`
 	WorkingHours     int64      `json:"working_hours"`
@@ -118,6 +138,7 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Creat
 		arg.Location,
 		arg.AssignedProject,
 		arg.AssetKind,
+		arg.EquipmentTypeID,
 	)
 	var i CreateAssetRow
 	err := row.Scan(
@@ -129,6 +150,7 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Creat
 		&i.Description,
 		&i.Status,
 		&i.AssetKind,
+		&i.EquipmentTypeID,
 		&i.Location,
 		&i.AssignedProject,
 		&i.WorkingHours,
@@ -150,6 +172,7 @@ INSERT INTO assets (
     description,
 status,
     asset_kind,
+    equipment_type_id,
     location,
     assigned_project,
     template_id,
@@ -164,9 +187,10 @@ VALUES (
     $4,
     $5,
     'COMPONENTIZED',
+    $8,
     $6,
     $7,
-    $8,
+    $9,
     NOW(),
     NOW()
 )
@@ -179,6 +203,7 @@ RETURNING
     description,
 status,
     asset_kind,
+    equipment_type_id,
     location,
     assigned_project,
     working_hours,
@@ -197,6 +222,7 @@ type CreateAssetFromTemplateParams struct {
 	Status          string     `json:"status"`
 	Location        string     `json:"location"`
 	AssignedProject string     `json:"assigned_project"`
+	EquipmentTypeID *uuid.UUID `json:"equipment_type_id"`
 	TemplateID      *uuid.UUID `json:"template_id"`
 }
 
@@ -209,6 +235,7 @@ type CreateAssetFromTemplateRow struct {
 	Description      string     `json:"description"`
 	Status           string     `json:"status"`
 	AssetKind        string     `json:"asset_kind"`
+	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
 	Location         string     `json:"location"`
 	AssignedProject  string     `json:"assigned_project"`
 	WorkingHours     int64      `json:"working_hours"`
@@ -228,6 +255,7 @@ func (q *Queries) CreateAssetFromTemplate(ctx context.Context, arg CreateAssetFr
 		arg.Status,
 		arg.Location,
 		arg.AssignedProject,
+		arg.EquipmentTypeID,
 		arg.TemplateID,
 	)
 	var i CreateAssetFromTemplateRow
@@ -240,6 +268,7 @@ func (q *Queries) CreateAssetFromTemplate(ctx context.Context, arg CreateAssetFr
 		&i.Description,
 		&i.Status,
 		&i.AssetKind,
+		&i.EquipmentTypeID,
 		&i.Location,
 		&i.AssignedProject,
 		&i.WorkingHours,
@@ -274,6 +303,7 @@ SELECT
     description,
 status,
     asset_kind,
+    equipment_type_id,
     location,
     assigned_project,
     working_hours,
@@ -285,17 +315,26 @@ status,
 FROM assets
 WHERE strpos(lower(concat_ws(' ', display_id, name, description, location, assigned_project)), lower($3::text)) > 0
   AND ($4::text = '' OR lower(assigned_project) = lower($4))
-  AND ($5::text = '' OR CASE WHEN $5 = 'QUARANTINED' THEN EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) ELSE lower(status) = lower($5) AND NOT EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) END)
+  AND (NOT $5::boolean OR EXISTS (
+      SELECT 1 FROM showcase_equipment_assets sa WHERE sa.asset_id = assets.asset_id
+  ))
+  AND ($6::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
+      SELECT 1 FROM asset_equipment_classifications ac
+      WHERE ac.asset_id = assets.asset_id AND ac.equipment_type_id = $6
+  ))
+  AND ($7::text = '' OR CASE WHEN $7 = 'QUARANTINED' THEN EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) ELSE lower(status) = lower($7) AND NOT EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) END)
 ORDER BY created_at DESC, asset_id
 LIMIT $1 OFFSET $2
 `
 
 type GetAllAssetsPaginatedParams struct {
-	Limit         int32  `json:"limit"`
-	Offset        int32  `json:"offset"`
-	SearchText    string `json:"search_text"`
-	FilterProject string `json:"filter_project"`
-	FilterStatus  string `json:"filter_status"`
+	Limit          int32     `json:"limit"`
+	Offset         int32     `json:"offset"`
+	SearchText     string    `json:"search_text"`
+	FilterProject  string    `json:"filter_project"`
+	FilterShowcase bool      `json:"filter_showcase"`
+	FilterType     uuid.UUID `json:"filter_type"`
+	FilterStatus   string    `json:"filter_status"`
 }
 
 type GetAllAssetsPaginatedRow struct {
@@ -307,6 +346,7 @@ type GetAllAssetsPaginatedRow struct {
 	Description      string     `json:"description"`
 	Status           string     `json:"status"`
 	AssetKind        string     `json:"asset_kind"`
+	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
 	Location         string     `json:"location"`
 	AssignedProject  string     `json:"assigned_project"`
 	WorkingHours     int64      `json:"working_hours"`
@@ -323,6 +363,8 @@ func (q *Queries) GetAllAssetsPaginated(ctx context.Context, arg GetAllAssetsPag
 		arg.Offset,
 		arg.SearchText,
 		arg.FilterProject,
+		arg.FilterShowcase,
+		arg.FilterType,
 		arg.FilterStatus,
 	)
 	if err != nil {
@@ -341,6 +383,7 @@ func (q *Queries) GetAllAssetsPaginated(ctx context.Context, arg GetAllAssetsPag
 			&i.Description,
 			&i.Status,
 			&i.AssetKind,
+			&i.EquipmentTypeID,
 			&i.Location,
 			&i.AssignedProject,
 			&i.WorkingHours,
@@ -370,6 +413,7 @@ SELECT
     description,
 status,
     asset_kind,
+    equipment_type_id,
     location,
     assigned_project,
     working_hours,
@@ -392,6 +436,7 @@ type GetAssetByIDRow struct {
 	Description      string     `json:"description"`
 	Status           string     `json:"status"`
 	AssetKind        string     `json:"asset_kind"`
+	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
 	Location         string     `json:"location"`
 	AssignedProject  string     `json:"assigned_project"`
 	WorkingHours     int64      `json:"working_hours"`
@@ -414,6 +459,7 @@ func (q *Queries) GetAssetByID(ctx context.Context, assetID uuid.UUID) (GetAsset
 		&i.Description,
 		&i.Status,
 		&i.AssetKind,
+		&i.EquipmentTypeID,
 		&i.Location,
 		&i.AssignedProject,
 		&i.WorkingHours,
@@ -433,8 +479,9 @@ SET name = $1, photo = $2, datasheet = $3,
     status = $5,
     location = $6,
     assigned_project = $7,
+    equipment_type_id = CASE WHEN $8::boolean THEN $9 ELSE assets.equipment_type_id END,
     updated_at = NOW()
-WHERE assets.asset_id = $8
+WHERE assets.asset_id = $10
 RETURNING
     asset_id,
     display_id,
@@ -444,6 +491,7 @@ RETURNING
     description,
 status,
     asset_kind,
+    equipment_type_id,
     location,
     assigned_project,
     working_hours,
@@ -455,14 +503,16 @@ status,
 `
 
 type UpdateAssetParams struct {
-	Name            string    `json:"name"`
-	Photo           string    `json:"photo"`
-	Datasheet       string    `json:"datasheet"`
-	Description     string    `json:"description"`
-	Status          string    `json:"status"`
-	Location        string    `json:"location"`
-	AssignedProject string    `json:"assigned_project"`
-	AssetID         uuid.UUID `json:"asset_id"`
+	Name                string     `json:"name"`
+	Photo               string     `json:"photo"`
+	Datasheet           string     `json:"datasheet"`
+	Description         string     `json:"description"`
+	Status              string     `json:"status"`
+	Location            string     `json:"location"`
+	AssignedProject     string     `json:"assigned_project"`
+	UpdateEquipmentType bool       `json:"update_equipment_type"`
+	EquipmentTypeID     *uuid.UUID `json:"equipment_type_id"`
+	AssetID             uuid.UUID  `json:"asset_id"`
 }
 
 type UpdateAssetRow struct {
@@ -474,6 +524,7 @@ type UpdateAssetRow struct {
 	Description      string     `json:"description"`
 	Status           string     `json:"status"`
 	AssetKind        string     `json:"asset_kind"`
+	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
 	Location         string     `json:"location"`
 	AssignedProject  string     `json:"assigned_project"`
 	WorkingHours     int64      `json:"working_hours"`
@@ -493,6 +544,8 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Updat
 		arg.Status,
 		arg.Location,
 		arg.AssignedProject,
+		arg.UpdateEquipmentType,
+		arg.EquipmentTypeID,
 		arg.AssetID,
 	)
 	var i UpdateAssetRow
@@ -505,6 +558,7 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Updat
 		&i.Description,
 		&i.Status,
 		&i.AssetKind,
+		&i.EquipmentTypeID,
 		&i.Location,
 		&i.AssignedProject,
 		&i.WorkingHours,

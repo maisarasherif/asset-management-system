@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -41,6 +42,7 @@ INSERT INTO equipment_types (
     display_id,
     sort_order,
     equipment_type_name,
+    directory_only,
     description,
     created_at,
     updated_at
@@ -48,7 +50,8 @@ INSERT INTO equipment_types (
 VALUES (
     allocate_display_id('equipment_types.display_id', 'equipment_types'::REGCLASS),
     $1,
-    $2,
+    $2::text,
+    lower(btrim($2::text)) = 'diving systems',
     $3,
     NOW(),
     NOW()
@@ -69,9 +72,19 @@ type CreateEquipmentTypeParams struct {
 	Description       string `json:"description"`
 }
 
-func (q *Queries) CreateEquipmentType(ctx context.Context, arg CreateEquipmentTypeParams) (EquipmentType, error) {
+type CreateEquipmentTypeRow struct {
+	EquipmentTypeID   uuid.UUID `json:"equipment_type_id"`
+	DisplayID         string    `json:"display_id"`
+	SortOrder         int32     `json:"sort_order"`
+	EquipmentTypeName string    `json:"equipment_type_name"`
+	Description       string    `json:"description"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+func (q *Queries) CreateEquipmentType(ctx context.Context, arg CreateEquipmentTypeParams) (CreateEquipmentTypeRow, error) {
 	row := q.db.QueryRow(ctx, createEquipmentType, arg.SortOrder, arg.EquipmentTypeName, arg.Description)
-	var i EquipmentType
+	var i CreateEquipmentTypeRow
 	err := row.Scan(
 		&i.EquipmentTypeID,
 		&i.DisplayID,
@@ -117,15 +130,25 @@ type GetAllEquipmentTypesPaginatedParams struct {
 	SearchText string `json:"search_text"`
 }
 
-func (q *Queries) GetAllEquipmentTypesPaginated(ctx context.Context, arg GetAllEquipmentTypesPaginatedParams) ([]EquipmentType, error) {
+type GetAllEquipmentTypesPaginatedRow struct {
+	EquipmentTypeID   uuid.UUID `json:"equipment_type_id"`
+	DisplayID         string    `json:"display_id"`
+	SortOrder         int32     `json:"sort_order"`
+	EquipmentTypeName string    `json:"equipment_type_name"`
+	Description       string    `json:"description"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+func (q *Queries) GetAllEquipmentTypesPaginated(ctx context.Context, arg GetAllEquipmentTypesPaginatedParams) ([]GetAllEquipmentTypesPaginatedRow, error) {
 	rows, err := q.db.Query(ctx, getAllEquipmentTypesPaginated, arg.Limit, arg.Offset, arg.SearchText)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []EquipmentType
+	var items []GetAllEquipmentTypesPaginatedRow
 	for rows.Next() {
-		var i EquipmentType
+		var i GetAllEquipmentTypesPaginatedRow
 		if err := rows.Scan(
 			&i.EquipmentTypeID,
 			&i.DisplayID,
@@ -159,9 +182,19 @@ WHERE equipment_type_id = $1
 LIMIT 1
 `
 
-func (q *Queries) GetEquipmentTypeByID(ctx context.Context, equipmentTypeID uuid.UUID) (EquipmentType, error) {
+type GetEquipmentTypeByIDRow struct {
+	EquipmentTypeID   uuid.UUID `json:"equipment_type_id"`
+	DisplayID         string    `json:"display_id"`
+	SortOrder         int32     `json:"sort_order"`
+	EquipmentTypeName string    `json:"equipment_type_name"`
+	Description       string    `json:"description"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+func (q *Queries) GetEquipmentTypeByID(ctx context.Context, equipmentTypeID uuid.UUID) (GetEquipmentTypeByIDRow, error) {
 	row := q.db.QueryRow(ctx, getEquipmentTypeByID, equipmentTypeID)
-	var i EquipmentType
+	var i GetEquipmentTypeByIDRow
 	err := row.Scan(
 		&i.EquipmentTypeID,
 		&i.DisplayID,
@@ -177,7 +210,8 @@ func (q *Queries) GetEquipmentTypeByID(ctx context.Context, equipmentTypeID uuid
 const updateEquipmentType = `-- name: UpdateEquipmentType :execrows
 UPDATE equipment_types
 SET sort_order = $1,
-    equipment_type_name = $2,
+    equipment_type_name = $2::text,
+    directory_only = directory_only OR lower(btrim($2::text)) = 'diving systems',
     description = $3,
     updated_at = NOW()
 WHERE equipment_type_id = $4

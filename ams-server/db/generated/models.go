@@ -27,6 +27,12 @@ type Asset struct {
 	WorkingHours     int64      `json:"working_hours"`
 	WorkingHoursNote string     `json:"working_hours_note"`
 	AssetKind        string     `json:"asset_kind"`
+	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
+}
+
+type AssetEquipmentClassification struct {
+	AssetID         uuid.UUID `json:"asset_id"`
+	EquipmentTypeID uuid.UUID `json:"equipment_type_id"`
 }
 
 type AssetTemplate struct {
@@ -296,6 +302,7 @@ type EquipmentType struct {
 	Description       string    `json:"description"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
+	DirectoryOnly     bool      `json:"directory_only"`
 }
 
 type ForgotPasswordRateLimit struct {
@@ -583,6 +590,15 @@ type SharedWorkOrder struct {
 	AssetNumber     string      `json:"asset_number"`
 	ComponentName   string      `json:"component_name"`
 	AssigneeName    string      `json:"assignee_name"`
+}
+
+type ShowcaseEquipmentAsset struct {
+	AssetID         uuid.UUID `json:"asset_id"`
+	EquipmentTypeID uuid.UUID `json:"equipment_type_id"`
+}
+
+type ShowcaseEquipmentType struct {
+	EquipmentTypeID uuid.UUID `json:"equipment_type_id"`
 }
 
 type SingleAssetEquipment struct {

@@ -34,6 +34,7 @@ INSERT INTO equipment_types (
     display_id,
     sort_order,
     equipment_type_name,
+    directory_only,
     description,
     created_at,
     updated_at
@@ -41,7 +42,8 @@ INSERT INTO equipment_types (
 VALUES (
     allocate_display_id('equipment_types.display_id', 'equipment_types'::REGCLASS),
     sqlc.arg(sort_order),
-    sqlc.arg(equipment_type_name),
+    sqlc.arg(equipment_type_name)::text,
+    lower(btrim(sqlc.arg(equipment_type_name)::text)) = 'diving systems',
     sqlc.arg(description),
     NOW(),
     NOW()
@@ -58,7 +60,8 @@ RETURNING
 -- name: UpdateEquipmentType :execrows
 UPDATE equipment_types
 SET sort_order = sqlc.arg(sort_order),
-    equipment_type_name = sqlc.arg(equipment_type_name),
+    equipment_type_name = sqlc.arg(equipment_type_name)::text,
+    directory_only = directory_only OR lower(btrim(sqlc.arg(equipment_type_name)::text)) = 'diving systems',
     description = sqlc.arg(description),
     updated_at = NOW()
 WHERE equipment_type_id = sqlc.arg(equipment_type_id);

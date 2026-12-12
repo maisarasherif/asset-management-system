@@ -584,6 +584,7 @@ test.describe("whole app regression", () => {
         fixture.warehouseAssetName,
         "No project - warehouse",
       ]);
+      await expectRoute(page, "/equipment-showcase", ["Equipment Showcase", "Equipment types", "All equipment overview"]);
       await expectRoute(page, "/assets/new", [
         "Create asset",
         "Asset information",
@@ -696,6 +697,10 @@ test.describe("whole app regression", () => {
         "Certificates",
       ]);
       await expectRoute(page, "/account", ["Account", fixture.clientEmail]);
+
+      await page.goto("/equipment-showcase");
+      await expect(page).toHaveURL(/\/client\/assets$/);
+      await expect(page.getByRole("link", { name: "Equipment Showcase", exact: true })).toHaveCount(0);
 
       await page.goto("/templates");
       await expect(page).toHaveURL(/\/client\/assets$/);

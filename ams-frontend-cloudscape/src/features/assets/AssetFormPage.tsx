@@ -34,6 +34,7 @@ import { PageError, PageLoading } from "../../components/shared/PageStates";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { AssetInput, AssetStatus, AssetTemplate, EquipmentType, Project, TestType } from "../../types/ams";
+import { EquipmentTypePicker } from "./EquipmentTypePicker";
 import { formatRenewalDuration, humanizeEnum } from "../../utils/format";
 
 type AssetFormViewProps = {
@@ -135,6 +136,7 @@ export function AssetFormPage() {
       description: assetQuery.data.description || "",
       status: assetQuery.data.status,
       asset_kind: assetQuery.data.asset_kind,
+      equipment_type_id: assetQuery.data.equipment_type_id ?? "",
       location: assetQuery.data.location || "",
       assigned_project: assetQuery.data.assigned_project || "",
       template_id: assetQuery.data.template_id,
@@ -153,7 +155,7 @@ export function AssetFormPage() {
   const saveMutation = useMutation({
     mutationFn: async (payload: AssetInput) => {
       if (isEditing && assetId) {
-        await updateAsset(assetId, payload);
+        await updateAsset(assetId, { ...payload, equipment_type_id: formDraft.equipment_type_id });
         return null;
       }
       return createAsset(payload);
@@ -384,6 +386,7 @@ function AssetInformation(props: AssetFormViewProps) {
                       return {
                         ...current,
                         asset_kind: nextKind,
+                        equipment_type_id: nextKind === "SINGLE_EQUIPMENT" ? undefined : current.equipment_type_id,
                         template_id: nextKind === "SINGLE_EQUIPMENT" ? null : current.template_id,
                         single_equipment:
                           nextKind === "SINGLE_EQUIPMENT"
@@ -448,6 +451,7 @@ function AssetInformation(props: AssetFormViewProps) {
 }
 
 function AssetModeFields({
+  form,
   isEditing,
   isSingleEquipment,
   onFormChange,
@@ -471,7 +475,7 @@ function AssetModeFields({
     return (
       <ColumnLayout columns={2}>
         <FormField
-          description="Equipment types are a separate catalog for single-asset equipment."
+          description="Select the catalog type for this equipment."
           label="Equipment type"
         >
           <div data-testid="single-equipment-type-select">
@@ -510,6 +514,10 @@ function AssetModeFields({
 
   return (
     <ColumnLayout columns={2}>
+      <FormField label="Equipment type" description="Choose Diving Systems for a complete dive spread. Eligible equipment types appear in the Showcase.">
+        <EquipmentTypePicker value={form.equipment_type_id ?? ""} allLabel="No equipment type"
+          onChange={(equipment_type_id) => onFormChange((current) => ({ ...current, equipment_type_id }))} />
+      </FormField>
       <FormField
         description={
           templateLocked

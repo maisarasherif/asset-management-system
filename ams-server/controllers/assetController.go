@@ -35,21 +35,25 @@ func GetAssets(pool *pgxpool.Pool) gin.HandlerFunc {
 		search := filters.Text("search")
 		filterProject := filters.Text("project")
 		filterStatus := filters.Enum("status", "ACTIVE", "INACTIVE", "QUARANTINED")
+		filterType := filters.UUID("equipment_type_id")
+		filterShowcase := filters.Enum("scope", "SHOWCASE") == "SHOWCASE"
 		if !filters.Valid() {
 			return
 		}
 
 		assets, err := queries.GetAllAssetsPaginated(ctx, db.GetAllAssetsPaginatedParams{
-			SearchText: search, FilterProject: filterProject, FilterStatus: filterStatus,
-			Limit:  limit,
-			Offset: offset,
+			SearchText: search, FilterProject: filterProject, FilterStatus: filterStatus, FilterType: filterType,
+			FilterShowcase: filterShowcase, Limit: limit, Offset: offset,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch assets"})
 			return
 		}
 
-		total, err := queries.CountAssets(ctx, db.CountAssetsParams{SearchText: search, FilterProject: filterProject, FilterStatus: filterStatus})
+		total, err := queries.CountAssets(ctx, db.CountAssetsParams{
+			SearchText: search, FilterProject: filterProject, FilterStatus: filterStatus,
+			FilterType: filterType, FilterShowcase: filterShowcase,
+		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count assets"})
 			return
@@ -88,6 +92,30 @@ func GetAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
+func resolveAssetEquipmentType(c *gin.Context, ctx context.Context, queries *db.Queries, assetKind string, value *string) (*uuid.UUID, bool) {
+	id, err := utils.ParseOptionalUUID(value, "equipment_type_id")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return nil, false
+	}
+	if id == nil {
+		return nil, true
+	}
+	if assetKind != "COMPONENTIZED" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "standalone equipment uses its own equipment type"})
+		return nil, false
+	}
+	if _, err = queries.GetEquipmentTypeByID(ctx, *id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "equipment type not found"})
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate equipment type"})
+		}
+		return nil, false
+	}
+	return id, true
+}
+
 func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var input dto.AssetInput
@@ -109,6 +137,10 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		assetKind := assetInputKind(input)
+		showcaseType, ok := resolveAssetEquipmentType(c, ctx, db.New(pool), assetKind, input.EquipmentTypeID)
+		if !ok {
+			return
+		}
 		if assetKind == "SINGLE_EQUIPMENT" && templateID != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "single-asset equipment cannot be created from a template"})
 			return
@@ -157,6 +189,7 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				Location:        input.Location,
 				AssignedProject: assignedProject,
 				TemplateID:      templateID,
+				EquipmentTypeID: showcaseType,
 			})
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to add asset"})
@@ -324,6 +357,7 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			Description:     input.Description,
 			Status:          input.Status,
 			AssetKind:       assetKind,
+			EquipmentTypeID: showcaseType,
 			Location:        input.Location,
 			AssignedProject: assignedProject,
 		})
@@ -363,11 +397,16 @@ func UpdateAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		defer tx.Rollback(ctx)
 		queries := db.New(tx)
-		if _, err := queries.LockMaintenanceAsset(ctx, assetID); err != nil {
+		existing, err := queries.LockMaintenanceAsset(ctx, assetID)
+		if err != nil {
 			maintenanceResponse(c, http.StatusOK, nil, err)
 			return
 		}
 
+		showcaseType, ok := resolveAssetEquipmentType(c, ctx, queries, existing.AssetKind, input.EquipmentTypeID)
+		if !ok {
+			return
+		}
 		assignedProject, err := resolveAssetAssignedProject(ctx, queries, input.AssignedProject)
 		if err != nil {
 			respondToAssignedProjectError(c, err)
@@ -375,13 +414,15 @@ func UpdateAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		_, err = queries.UpdateAsset(ctx, db.UpdateAssetParams{
-			Name:            input.Name,
-			Photo:           input.Photo,
-			Datasheet:       input.Datasheet,
-			Description:     input.Description,
-			Status:          input.Status,
-			Location:        input.Location,
-			AssignedProject: assignedProject,
+			Name:                input.Name,
+			Photo:               input.Photo,
+			Datasheet:           input.Datasheet,
+			Description:         input.Description,
+			Status:              input.Status,
+			Location:            input.Location,
+			AssignedProject:     assignedProject,
+			EquipmentTypeID:     showcaseType,
+			UpdateEquipmentType: input.EquipmentTypeID != nil,
 
 			AssetID: assetID,
 		})

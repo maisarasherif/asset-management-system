@@ -16,6 +16,7 @@ import {
   PartsUsagePage,
   AssetWorkspacePage,
   AssetsDirectoryPage,
+  EquipmentShowcasePage,
   CatalogPage,
   CertificateDetailPage,
   CertificateFormPage,
@@ -130,6 +131,10 @@ export const router = createBrowserRouter([
             <AssetsDirectoryPage />
           </RouteSuspense>
         ),
+      },
+      {
+        path: "equipment-showcase",
+        element: <RouteSuspense><EquipmentShowcasePage /></RouteSuspense>,
       },
       {
         path: "assets/new",

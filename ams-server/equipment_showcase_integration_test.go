@@ -1,0 +1,130 @@
+package main_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+)
+
+func TestEquipmentShowcase(t *testing.T) {
+	h := setupIntegrationTest(t)
+	call := func(method, path string, payload any, status int) map[string]any {
+		t.Helper()
+		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, method, "/v1"+path, payload, status))
+	}
+	emptyType := createEquipmentType(t, h, "Showcase workboats", 20)
+	equipmentType := createEquipmentType(t, h, "Diving Equipment", 10)
+	diveSystems := createEquipmentType(t, h, "Diving Systems", 30)
+	testType := createTestType(t, h, "Showcase visual inspection", 12)
+	photo := "https://example.invalid/showcase-generator.jpg"
+	parent := createAsset(t, h, map[string]any{
+		"name": "Showcase classified parent", "status": "ACTIVE", "equipment_type_id": equipmentType, "photo": photo,
+	})
+	parentID := stringField(t, parent, "asset_id")
+	assertField(t, parent, "equipment_type_id", equipmentType)
+	standalone := createAsset(t, h, map[string]any{
+		"name": "Showcase standalone dive compressor", "status": "ACTIVE", "asset_kind": "SINGLE_EQUIPMENT",
+		"single_equipment": map[string]any{"equipment_type_id": equipmentType, "test_type_ids": []string{testType}},
+	})
+	standaloneID := stringField(t, standalone, "asset_id")
+	createAsset(t, h, map[string]any{"name": "Showcase unclassified equipment", "status": "ACTIVE"})
+	spread := createAsset(t, h, map[string]any{
+		"name": "Complete diving spread", "status": "ACTIVE", "equipment_type_id": diveSystems,
+		"photo": "https://example.invalid/complete-dive-spread.jpg",
+	})
+	spreadID := stringField(t, spread, "asset_id")
+	componentCategory := createCategory(t, h, createMainCategory(t, h, "Spread components"), "Air supply")
+	component := componentPayload(spreadID, componentCategory, "Spread air system")
+	component["assigned_project"] = ""
+	componentID := stringField(t, createComponent(t, h, component), "component_id")
+
+	typeResponse := performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/equipment-showcase/types", nil, http.StatusOK)
+	var types []map[string]any
+	if err := json.Unmarshal(typeResponse, &types); err != nil {
+		t.Fatal(err)
+	}
+	var matchingTypes []map[string]any
+	for _, row := range types {
+		if row["equipment_type_id"] == diveSystems {
+			t.Fatalf("Diving Systems appeared among the Showcase types: %v", row)
+		}
+		if row["equipment_type_id"] == equipmentType || row["equipment_type_id"] == emptyType {
+			matchingTypes = append(matchingTypes, row)
+		}
+	}
+	if len(matchingTypes) != 2 {
+		t.Fatalf("expected two fixture types, got %v", matchingTypes)
+	}
+	assertField(t, matchingTypes[0], "equipment_type_id", equipmentType)
+	assertField(t, matchingTypes[0], "photo", photo)
+	assertField(t, matchingTypes[1], "equipment_type_id", emptyType)
+	assertField(t, matchingTypes[1], "photo", "")
+
+	assetPath := "/assets?equipment_type_id=" + equipmentType
+	assertField(t, objectField(t, call(http.MethodGet, assetPath+"&limit=1", nil, http.StatusOK), "meta"), "total", 2)
+	found := dataArray(t, call(http.MethodGet, assetPath+"&search="+stringField(t, standalone, "display_id"), nil, http.StatusOK))
+	if len(found) != 1 {
+		t.Fatalf("expected one matching equipment reference, got %v", found)
+	}
+	assertField(t, found[0], "asset_id", standaloneID)
+	assertField(t, objectField(t, call(http.MethodGet, "/assets?search=Showcase+unclassified+equipment", nil, http.StatusOK), "meta"), "total", 1)
+	directorySystems := "/assets?equipment_type_id=" + diveSystems
+	spreads := dataArray(t, call(http.MethodGet, directorySystems, nil, http.StatusOK))
+	if len(spreads) != 1 {
+		t.Fatalf("expected one complete spread in the directory, got %v", spreads)
+	}
+	assertField(t, spreads[0], "asset_id", spreadID)
+	assertField(t, objectField(t, call(http.MethodGet, directorySystems+"&scope=SHOWCASE", nil, http.StatusOK), "meta"), "total", 0)
+	showcase := call(http.MethodGet, "/assets?scope=SHOWCASE&limit=1", nil, http.StatusOK)
+	assertField(t, objectField(t, showcase, "meta"), "total", 2)
+	for _, row := range dataArray(t, call(http.MethodGet, "/assets?scope=SHOWCASE", nil, http.StatusOK)) {
+		if row["asset_id"] != parentID && row["asset_id"] != standaloneID {
+			t.Fatalf("unexpected asset in the Showcase list: %v", row)
+		}
+	}
+
+	self := call(http.MethodGet, "/asset/"+standaloneID+"/single-equipment", nil, http.StatusOK)
+	createCertificate(t, h, map[string]any{
+		"component_id": stringField(t, self, "self_component_id"), "test_id": testType,
+		"certificate_name": "Showcase dated certificate", "issuing_authority": "Test inspector",
+		"issue_date": time.Now().AddDate(0, -2, 0), "expiry_date": time.Now().AddDate(0, 0, -2),
+	})
+	createCertificate(t, h, map[string]any{
+		"component_id": componentID, "test_id": testType,
+		"certificate_name": "Excluded spread certificate", "issuing_authority": "Test inspector",
+		"issue_date": time.Now().AddDate(0, -2, 0), "expiry_date": time.Now().AddDate(0, 0, -2),
+	})
+	call(http.MethodPost, "/maintenance/quarantine", map[string]any{"asset_id": spreadID, "reason": "Spread inspection"}, http.StatusCreated)
+	call(http.MethodPost, "/maintenance/quarantine", map[string]any{"asset_id": standaloneID, "reason": "Workshop inspection"}, http.StatusCreated)
+	overviewPath := "/equipment-showcase/overview?equipment_type_id="
+	overview := call(http.MethodGet, overviewPath+equipmentType, nil, http.StatusOK)
+	assertField(t, overview, "total", 2)
+	assertField(t, overview, "available", 1)
+	assertField(t, overview, "quarantined", 1)
+	assertField(t, overview, "certificate_attention", 1)
+	allOverview := call(http.MethodGet, "/equipment-showcase/overview", nil, http.StatusOK)
+	assertField(t, allOverview, "total", 2)
+	assertField(t, allOverview, "quarantined", 1)
+	assertField(t, allOverview, "certificate_attention", 1)
+	assertField(t, call(http.MethodGet, overviewPath+diveSystems, nil, http.StatusOK), "total", 0)
+	call(http.MethodPatch, "/equipment-type/"+diveSystems, map[string]any{"equipment_type_name": "Diving Systems archive"}, http.StatusOK)
+	assertField(t, call(http.MethodGet, overviewPath+diveSystems, nil, http.StatusOK), "total", 0)
+	assertField(t, call(http.MethodGet, overviewPath+emptyType, nil, http.StatusOK), "total", 0)
+	call(http.MethodGet, overviewPath+"invalid", nil, http.StatusBadRequest)
+	call(http.MethodGet, "/assets?equipment_type_id=invalid", nil, http.StatusBadRequest)
+	call(http.MethodGet, "/assets?scope=invalid", nil, http.StatusBadRequest)
+	performJSONRequest(t, h.router, "", http.MethodGet, "/v1/equipment-showcase/types", nil, http.StatusUnauthorized)
+
+	update := map[string]any{"name": "Showcase renamed parent", "status": "ACTIVE"}
+	call(http.MethodPut, "/asset/"+parentID, update, http.StatusOK)
+	assertField(t, call(http.MethodGet, "/asset/"+parentID, nil, http.StatusOK), "equipment_type_id", equipmentType)
+	update["equipment_type_id"] = emptyType
+	call(http.MethodPut, "/asset/"+parentID, update, http.StatusOK)
+	assertField(t, call(http.MethodGet, overviewPath+emptyType, nil, http.StatusOK), "total", 1)
+	update["equipment_type_id"] = ""
+	call(http.MethodPut, "/asset/"+parentID, update, http.StatusOK)
+	assertField(t, call(http.MethodGet, "/asset/"+parentID, nil, http.StatusOK), "equipment_type_id", nil)
+	update["equipment_type_id"] = emptyType
+	call(http.MethodPut, "/asset/"+standaloneID, update, http.StatusBadRequest)
+}

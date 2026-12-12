@@ -1,0 +1,570 @@
+{
+  "info": {
+    "name": "AMS Equipment Showcase Regression",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080/v1"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Require staff authentication",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/equipment-showcase/types",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Require staff authentication\", () => {",
+              "  pm.response.to.have.status(401);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in to the isolated AMS",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('suffix', Date.now().toString(36).replace(/[0-9]/g, digit => String.fromCharCode(97 + Number(digit))));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Sign in to the isolated AMS\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.collectionVariables.set('token', pm.response.json().token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create classified equipment type",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/equipment-type",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"equipment_type_name\": \"Diving Equipment {{suffix}}\",\n  \"sort_order\": 10\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create classified equipment type\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set('typeId', pm.response.json().equipment_type_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create empty equipment type",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/equipment-type",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"equipment_type_name\": \"Showcase workboats {{suffix}}\",\n  \"sort_order\": 20\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create empty equipment type\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set('emptyTypeId', pm.response.json().equipment_type_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create project",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/project",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"project_name\": \"Showcase project {{suffix}}\",\n  \"status\": \"ACTIVE\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create project\", () => {",
+              "  pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create project-backed equipment record",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/asset",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Showcase vessel {{suffix}}\",\n  \"status\": \"ACTIVE\",\n  \"equipment_type_id\": \"{{typeId}}\",\n  \"assigned_project\": \"Showcase project {{suffix}}\",\n  \"photo\": \"https://example.invalid/showcase-vessel.jpg\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create project-backed equipment record\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  const asset = pm.response.json();",
+              "  pm.expect(asset.equipment_type_id).to.equal(pm.collectionVariables.get('typeId'));",
+              "  pm.collectionVariables.set('assetId', asset.asset_id);",
+              "  pm.collectionVariables.set('assetReference', asset.display_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create test type for standalone equipment",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/test-type",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"test_name\": \"Showcase inspection {{suffix}}\",\n  \"validity_duration\": 12,\n  \"requires_renewal\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create test type for standalone equipment\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set('testId', pm.response.json().test_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create standalone warehouse equipment",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/asset",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Showcase generator {{suffix}}\",\n  \"status\": \"ACTIVE\",\n  \"asset_kind\": \"SINGLE_EQUIPMENT\",\n  \"single_equipment\": {\n    \"equipment_type_id\": \"{{typeId}}\",\n    \"test_type_ids\": [\n      \"{{testId}}\"\n    ]\n  }\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create standalone warehouse equipment\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  const asset = pm.response.json();",
+              "  pm.expect(asset.assigned_project).to.equal('');",
+              "  pm.collectionVariables.set('standaloneId', asset.asset_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Find the Directory-only Diving Systems type",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/equipment-types?search=Diving%20Systems"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Find the Directory-only Diving Systems type\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const type = pm.response.json().data.find(item => item.equipment_type_name === 'Diving Systems');",
+              "  pm.expect(type).to.exist;",
+              "  pm.collectionVariables.set('diveSystemTypeId', type.equipment_type_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Classify a complete dive spread",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/asset",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Complete dive spread {{suffix}}\",\n  \"status\": \"ACTIVE\",\n  \"equipment_type_id\": \"{{diveSystemTypeId}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Classify a complete dive spread\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.expect(pm.response.json().equipment_type_id).to.equal(pm.collectionVariables.get('diveSystemTypeId'));",
+              "  pm.collectionVariables.set('diveSpreadId', pm.response.json().asset_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List catalog cards with a representative photo",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/equipment-showcase/types"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"List catalog cards with a representative photo\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const types = pm.response.json().filter(item => [pm.collectionVariables.get('typeId'), pm.collectionVariables.get('emptyTypeId')].includes(item.equipment_type_id));",
+              "  pm.expect(types.map(item => item.equipment_type_id)).to.eql([pm.collectionVariables.get('typeId'), pm.collectionVariables.get('emptyTypeId')]);",
+              "  pm.expect(types[0].photo).to.equal('https://example.invalid/showcase-vessel.jpg');",
+              "  pm.expect(types[1].photo).to.equal('');",
+              "  pm.expect(pm.response.json().map(item => item.equipment_type_id)).not.to.include(pm.collectionVariables.get('diveSystemTypeId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Directory filter matches both equipment kinds",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/assets?equipment_type_id={{typeId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Directory filter matches both equipment kinds\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const { data, meta } = pm.response.json();",
+              "  pm.expect(meta.total).to.equal(2);",
+              "  pm.expect(data.map(item => item.asset_id)).to.have.members([pm.collectionVariables.get('assetId'), pm.collectionVariables.get('standaloneId')]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Search by reference within the selected type",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/assets?equipment_type_id={{typeId}}&search={{assetReference}}&scope=SHOWCASE"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Search by reference within the selected type\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const { data, meta } = pm.response.json();",
+              "  pm.expect(meta.total).to.equal(1);",
+              "  pm.expect(data[0].asset_id).to.equal(pm.collectionVariables.get('assetId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Find complete spreads in Asset Directory",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/assets?equipment_type_id={{diveSystemTypeId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Find complete spreads in Asset Directory\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const { data, meta } = pm.response.json();",
+              "  pm.expect(meta.total).to.equal(1);",
+              "  pm.expect(data[0].asset_id).to.equal(pm.collectionVariables.get('diveSpreadId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Exclude complete spreads from the Showcase list",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/assets?scope=SHOWCASE"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Exclude complete spreads from the Showcase list\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const { data, meta } = pm.response.json();",
+              "  pm.expect(meta.total).to.be.at.least(2);",
+              "  pm.expect(data.map(item => item.asset_id)).to.include(pm.collectionVariables.get('standaloneId'));",
+              "  pm.expect(data.map(item => item.asset_id)).not.to.include(pm.collectionVariables.get('diveSpreadId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Quarantine warehouse equipment",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/maintenance/quarantine",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"asset_id\": \"{{standaloneId}}\",\n  \"reason\": \"Showcase workshop inspection\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Quarantine warehouse equipment\", () => {",
+              "  pm.response.to.have.status(201);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Summarize the selected type",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/equipment-showcase/overview?equipment_type_id={{typeId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Summarize the selected type\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.include({ total: 2, available: 1, quarantined: 1, inactive: 0, certificate_attention: 0 });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Summarize the empty type",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/equipment-showcase/overview?equipment_type_id={{emptyTypeId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Summarize the empty type\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.include({ total: 0, available: 0, quarantined: 0 });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Exclude complete spreads from direct Showcase counts",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/equipment-showcase/overview?equipment_type_id={{diveSystemTypeId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Exclude complete spreads from direct Showcase counts\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.include({ total: 0, available: 0, quarantined: 0, inactive: 0, certificate_attention: 0 });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject malformed type filters",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/assets?equipment_type_id=invalid"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reject malformed type filters\", () => {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

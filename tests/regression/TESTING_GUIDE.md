@@ -42,9 +42,9 @@ The regression role must connect to the maintenance database (`postgres`), creat
 | `FRONTEND_PORT` | `14175` | Test frontend: `http://127.0.0.1:14175`. |
 | `RECLAIM_TEST_PORTS` | `0` | Fail on occupied ports. Explicit `1` permits stopping existing listeners on the configured test ports. |
 | `KEEP_DB` | `0` | Set `1` to retain the last database state at exit. |
-| `NEWMAN_COLLECTIONS` | Eleven below | Space-separated repository-relative paths. |
+| `NEWMAN_COLLECTIONS` | Twelve below | Space-separated repository-relative paths. |
 | `E2E_SPECS` | Three below | Space-separated spec paths relative to the frontend directory. |
-| `E2E_PROFILE` | `default` | `certificates-final` selects 11 browser specs. `maintenance-final` adds the spare parts inventory, shared work orders, and AMS Overview specs to that selection. Explicit `E2E_SPECS` overrides either profile. |
+| `E2E_PROFILE` | `default` | `certificates-final` selects 11 browser specs. `maintenance-final` adds spare parts inventory, shared work orders, AMS Overview, and Equipment Showcase. Explicit `E2E_SPECS` overrides either profile. |
 | `VERIFY_MAINTENANCE_UPGRADE` | `0` | Set `1` to rehearse the upgrade from migration 000056 before the fresh install. |
 
 The runner still builds/starts the API and checks login for a Go-only invocation; it checks both test ports even with Playwright disabled. Flags select test layers, not a minimal infrastructure mode.
@@ -61,6 +61,7 @@ tests/regression/api/ams-overview.postman_collection.json
 tests/regression/api/template-catalog.postman_collection.json
 tests/regression/api/client-asset-certificates.postman_collection.json
 tests/regression/api/single-asset-equipment.postman_collection.json
+tests/regression/api/equipment-showcase.postman_collection.json
 tests/regression/api/hr-admin-product.postman_collection.json
 tests/regression/api/generated-renewal-certificates.postman_collection.json
 ```
@@ -520,6 +521,37 @@ bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 The production build, focused lint, Go test compilation, catalog browser spec type checking, Newman payload and script validation, and Impeccable layout scan passed locally. Live Fedora regression and browser visual review are pending.
+
+### Equipment Showcase
+
+Migration `000062` adds an optional catalog type for componentized assets. Standalone equipment keeps its existing type. Go and Newman exercise both representations, catalog ordering and photos, overview counts, and type filters combined with reference lookup. Playwright covers keyboard selection, the shared quarantine and certificate statuses, navigation to the filtered directory and back, the empty type, retry, and layout at 390, 1024, 1440, and 1920 px.
+
+**Local Windows evidence, 11 December 2026.** The Go stage of `run.1o2dBj` passed all 228 tests with zero failures or skips. The default frontend port could not be bound on Windows, so the remaining layers ran separately on alternate ports. Newman passed 15 assertions in `run.jtAeS3`. Playwright passed the Showcase journey and both whole-app checks in `run.c689QM`. Evidence is under `.vps-test-run/` in the test checkout.
+
+Run from the configured isolated checkout on Fedora or Windows Git Bash. Windows can select installed Chrome with `PLAYWRIGHT_BROWSER_CHANNEL=chrome`. If the default ports cannot be bound, set `API_PORT` and `FRONTEND_PORT` to verified free ports and leave `RECLAIM_TEST_PORTS=0`. The Windows browser verification used `API_PORT=24082 FRONTEND_PORT=24175`.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/equipment-showcase.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts ../tests/regression/e2e/whole-app-regression.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Run the broader release gate from the isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_PROFILE=maintenance-final NEWMAN_COLLECTIONS='' E2E_SPECS='' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+#### Diving Systems scope
+
+Migration `000062` retains the catalog assignment. Migration `000063` provisions the Directory-only **Diving Systems** type or adopts an existing matching type. Assign existing complete dive spreads to that type in **Edit asset**. Assign eligible individual units to **Diving Equipment** or another equipment type. Unclassified assets appear in Asset Directory while they await classification.
+
+The Showcase's type tiles, asset rows, filtered Directory link, and availability and certificate counts use the same eligibility rule. The regular Directory still lists complete dive spreads and their workspaces. The focused command above covers both kinds of diving asset in Go, Newman, and Playwright, including exclusion from the list and counts and the scoped Directory link. Run the broader `maintenance-final` gate before deployment.
+
+**Local Windows evidence, 12 December 2026.** The full Go suite passed 228 tests in `run.y7bCq2`. The focused collection passed 20 Newman assertions and Playwright passed all three checks in `run.2c0Wip`. A separate populated migration rehearsal upgraded from `000062` to `000063` and rolled back to `000062`, preserving the existing Diving Systems catalog row and its asset assignment.
 
 ### App-wide search and filtering
 

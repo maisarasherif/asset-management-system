@@ -20,6 +20,7 @@ import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset } from "../../types/ams";
 import { formatDate } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
+import { EquipmentTypePicker } from "./EquipmentTypePicker";
 
 export function AssetsDirectoryPage() {
   const navigate = useNavigate();
@@ -28,7 +29,7 @@ export function AssetsDirectoryPage() {
   const { isAdmin, selectedAssetId, setSelectedAssetId } = useAuth();
   const [assetPendingDelete, setAssetPendingDelete] = useState<Asset | null>(null);
 
-  const controls = useListControls("", ["status", "project"]);
+  const controls = useListControls("", ["status", "project", "equipment_type_id", "scope"]);
   const assetsQuery = useQuery({
     queryKey: ["assets", controls.query],
     queryFn: () => listAssets(controls.page, controls.query.limit, controls.query),
@@ -100,6 +101,11 @@ export function AssetsDirectoryPage() {
           ] }]}>
             <TextFacet key={controls.filters.project} label="Project" value={controls.filters.project}
               onApply={(project) => controls.setFilters({ project })} />
+            <EquipmentTypePicker value={controls.filters.equipment_type_id} allLabel="All equipment types"
+              onChange={(equipment_type_id) => controls.setFilters({ equipment_type_id, scope: "" })} />
+            {controls.filters.scope === "SHOWCASE" && <Button variant="inline-link" onClick={() => controls.setFilters({ scope: "" })}>
+              Remove Showcase filter
+            </Button>}
           </ListFilters>
           {assetsQuery.isPending && <PageLoading>Loading assets…</PageLoading>}
           {assetsQuery.isError && <PageError description="Assets could not be loaded." onRetry={() => void assetsQuery.refetch()} />}

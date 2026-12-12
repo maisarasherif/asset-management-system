@@ -148,6 +148,7 @@ export function AppShellLayout() {
 
   const isHRAdminRoute = location.pathname.startsWith("/hr-admin");
   const isAssetWorkspace = Boolean(matchPath("/assets/:assetId", location.pathname)) && !matchPath("/assets/new", location.pathname);
+  const isEquipmentShowcase = location.pathname === "/equipment-showcase";
   const hrAdminRole = getProductRole("HR_ADMIN");
 
   const assetsQuery = useQuery({
@@ -242,6 +243,7 @@ export function AppShellLayout() {
         items: [
           { href: "/dashboard", text: "Dashboard" },
           { href: "/assets", text: "Asset Directory" },
+          { href: "/equipment-showcase", text: "Equipment Showcase" },
         ],
       },
       {
@@ -366,7 +368,7 @@ export function AppShellLayout() {
         </div>
       }
       disableContentPaddings={location.pathname === "/dashboard"}
-      maxContentWidth={isAssetWorkspace ? 1920 : undefined}
+      maxContentWidth={isAssetWorkspace || isEquipmentShowcase ? 1920 : undefined}
       navigationWidth={264}
       navigation={
         <div className={isHRAdminRoute ? "brand-sidebar brand-sidebar--hr" : "brand-sidebar"}>
@@ -375,7 +377,7 @@ export function AppShellLayout() {
             className="brand-sidebar__side-navigation"
             items={sideNavigationItems}
             itemsControl={
-              !isHRAdminRoute && !location.pathname.startsWith("/maintenance") && !location.pathname.startsWith("/work-orders") ? (
+              !isHRAdminRoute && !isEquipmentShowcase && !location.pathname.startsWith("/maintenance") && !location.pathname.startsWith("/work-orders") ? (
                 <div className="brand-sidebar__asset">
                   <span className="brand-sidebar__asset-label">Current asset</span>
                   <PagedSelect label="Select asset" showSelectedDescription

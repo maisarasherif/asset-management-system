@@ -842,6 +842,20 @@ export function listAllEquipmentTypes() {
   return fetchAllPages((page) => listEquipmentTypes(page));
 }
 
+export function getEquipmentType(equipmentTypeId: string) {
+  return apiRequest<EquipmentType>(`/v1/equipment-type/${equipmentTypeId}`);
+}
+
+export function listEquipmentShowcaseTypes() {
+  return apiRequest<Array<Pick<EquipmentType, "equipment_type_id" | "equipment_type_name"> & { photo: string }>>("/v1/equipment-showcase/types");
+}
+
+export function getEquipmentShowcaseOverview(equipmentTypeId: string) {
+  return apiRequest<{ total: number; available: number; quarantined: number; inactive: number; certificate_attention: number }>(
+    `/v1/equipment-showcase/overview?${listQueryString({ equipment_type_id: equipmentTypeId })}`
+  );
+}
+
 export function createEquipmentType(payload: EquipmentTypeInput) {
   return apiRequest<EquipmentType>("/v1/equipment-type", {
     method: "POST",

@@ -591,7 +591,7 @@ func (q *Queries) LockDueMaintenancePlans(ctx context.Context, arg LockDueMainte
 }
 
 const lockMaintenanceAsset = `-- name: LockMaintenanceAsset :one
-SELECT name, photo, datasheet, description, status, location, assigned_project, created_at, updated_at, asset_id, display_id, template_id, working_hours, working_hours_note, asset_kind FROM assets WHERE asset_id = $1 FOR UPDATE
+SELECT name, photo, datasheet, description, status, location, assigned_project, created_at, updated_at, asset_id, display_id, template_id, working_hours, working_hours_note, asset_kind, equipment_type_id FROM assets WHERE asset_id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockMaintenanceAsset(ctx context.Context, assetID uuid.UUID) (Asset, error) {
@@ -613,6 +613,7 @@ func (q *Queries) LockMaintenanceAsset(ctx context.Context, assetID uuid.UUID) (
 		&i.WorkingHours,
 		&i.WorkingHoursNote,
 		&i.AssetKind,
+		&i.EquipmentTypeID,
 	)
 	return i, err
 }

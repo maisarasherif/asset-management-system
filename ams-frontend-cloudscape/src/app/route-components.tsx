@@ -22,6 +22,12 @@ export const AssetsDirectoryPage = lazy(() =>
   }))
 );
 
+export const EquipmentShowcasePage = lazy(() =>
+  import("../features/assets/EquipmentShowcasePage").then((module) => ({
+    default: module.EquipmentShowcasePage,
+  }))
+);
+
 export const AssetFormPage = lazy(() =>
   import("../features/assets/AssetFormPage").then((module) => ({
     default: module.AssetFormPage,

@@ -324,6 +324,7 @@ export interface Asset {
   description: string;
   status: AssetStatus;
   asset_kind: AssetKind;
+  equipment_type_id?: string | null;
   location: string;
   assigned_project: string;
   working_hours: number;
@@ -668,6 +669,7 @@ export interface AssetInput {
   description: string;
   status: AssetStatus;
   asset_kind: AssetKind;
+  equipment_type_id?: string;
   location: string;
   assigned_project: string;
   template_id: string | null;
