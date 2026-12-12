@@ -170,23 +170,6 @@ DO UPDATE SET
 SQL
 }
 
-prepare_newman_fixtures() {
-  local oversize_fixture="$REPO_ROOT/tests/regression/fixtures/oversize-certificate.pdf"
-
-  python3 - "$oversize_fixture" <<'PY'
-import os
-import sys
-
-path = sys.argv[1]
-target_size = 11 * 1024 * 1024
-os.makedirs(os.path.dirname(path), exist_ok=True)
-with open(path, "wb") as handle:
-    handle.write(b"%PDF-1.4\n")
-    handle.seek(target_size - 1)
-    handle.write(b"\n")
-PY
-}
-
 create_test_database() {
   echo "Creating isolated PostgreSQL database: $DATABASE_NAME"
   run_sql "$MAINTENANCE_DATABASE_URL" "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$DATABASE_NAME';"
@@ -525,7 +508,6 @@ start_api
 verify_admin_login
 
 if [[ "$RUN_NEWMAN" == "1" ]]; then
-  prepare_newman_fixtures
   echo "Running Newman API regression collections"
   NEWMAN_STATUS=failed
   for collection in $NEWMAN_COLLECTIONS; do

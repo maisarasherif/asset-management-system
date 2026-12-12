@@ -870,7 +870,7 @@ NEWMAN_COLLECTIONS='tests/regression/api/client-asset-certificates.postman_colle
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-The runner uses the repository root as Newman's working directory and injects `baseUrl`, `adminEmail`, and `adminPassword`; separate Postman environment files are unnecessary. Multipart file paths must resolve from that directory. Before Newman it generates the 11 MB `oversize-certificate.pdf` fixture to test the 10 MB upload limit; do not commit it.
+The runner uses the repository root as Newman's working directory and injects `baseUrl`, `adminEmail`, and `adminPassword`. Multipart file paths resolve from that directory. The system smoke and generated renewal collections read the tracked 11 MiB `oversize-certificate.pdf` fixture to test the 10 MB upload limit. The runner only needs read access to the fixture directory.
 
 ### Playwright browser regression
 
