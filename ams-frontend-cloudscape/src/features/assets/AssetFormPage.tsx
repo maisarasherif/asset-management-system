@@ -54,6 +54,7 @@ type AssetFormViewProps = {
   selectedAssignedProjectOption: SelectProps.Option | null;
   selectedAssetKindOption: SelectProps.Option | null;
   equipment?: EquipmentEditor;
+  onCloseModal?: () => void;
   selectedStatusOption: SelectProps.Option | null;
   selectedTemplateId: string | null;
   selectedTemplateOption: SelectProps.Option | null;
@@ -111,11 +112,16 @@ type EquipmentEditor = {
   onSaved: (id: string) => void;
 };
 
-export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
+type SystemEditor = {
+  assetId: string;
+  onClose: () => void;
+};
+
+export function AssetFormPage({ equipment, system }: { equipment?: EquipmentEditor; system?: SystemEditor }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const route = useParams();
-  const assetId = equipment?.assetId ?? route.assetId;
+  const assetId = equipment?.assetId ?? system?.assetId ?? route.assetId;
   const systems = useQuery({
     queryKey: ["equipment-types", "all"],
     queryFn: listAllEquipmentTypes,
@@ -202,7 +208,7 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
       }
 
       if (assetId) {
-        setSelectedAssetId(assetId);
+        if (!system) setSelectedAssetId(assetId);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["assets"] }),
           queryClient.invalidateQueries({ queryKey: ["templates"] }),
@@ -210,7 +216,8 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
           queryClient.invalidateQueries({ queryKey: ["dashboard", assetId] }),
         ]);
         success("Asset updated", "The asset details have been saved.");
-        navigate(`/assets/${assetId}`, { replace: true });
+        if (system) system.onClose();
+        else navigate(`/assets/${assetId}`, { replace: true });
       }
     },
     onError: (mutationError: Error) => {
@@ -232,17 +239,11 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
     ? { label: form.assigned_project, value: form.assigned_project } : null;
   const selectedTestOptions = testOptions.filter((option) => form.single_equipment?.test_type_ids.includes(option.value ?? ""));
 
-  if (isEditing && assetQuery.isLoading) {
-    return <PageLoading>{"Loading asset details\u2026"}</PageLoading>;
-  }
-
-  if (isEditing && assetQuery.isError) {
-    return (
-      <PageError
-        description="The asset could not be loaded for editing."
-        onRetry={() => void assetQuery.refetch()}
-      />
-    );
+  if (isEditing && (assetQuery.isLoading || assetQuery.isError)) {
+    const content = assetQuery.isLoading ? <PageLoading>Loading asset details…</PageLoading> :
+      <PageError description="The asset could not be loaded for editing." onRetry={() => void assetQuery.refetch()} />;
+    return system ? <Modal visible size="large" header="Edit system" closeAriaLabel="Close edit system"
+      onDismiss={system.onClose}>{content}</Modal> : content;
   }
 
   let pageTitle = "Create diving system";
@@ -296,6 +297,7 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
       selectedAssignedProjectOption={selectedAssignedProjectOption}
       selectedAssetKindOption={selectedAssetKindOption}
       equipment={equipment}
+      onCloseModal={system?.onClose ?? equipment?.onClose}
       selectedStatusOption={selectedStatusOption}
       selectedTemplateId={selectedTemplateId}
       selectedTemplateOption={selectedTemplateOption}
@@ -308,15 +310,15 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
 }
 
 function AssetFormView(props: AssetFormViewProps) {
-  if (props.equipment) {
-    const editor = props.equipment;
-    const title = props.isEditing ? "Edit equipment" : "Add equipment";
-    return <Modal visible size="large" header={title + " · " + editor.typeName}
-      onDismiss={() => { if (!props.savePending) editor.onClose(); }}
+  const { equipment, onCloseModal } = props;
+  if (onCloseModal) {
+    const title = equipment ? (props.isEditing ? "Edit equipment" : "Add equipment") + " · " + equipment.typeName : props.pageTitle;
+    return <Modal visible size="large" header={title} closeAriaLabel={equipment ? "Close equipment editor" : "Close edit system"}
+      onDismiss={() => { if (!props.savePending) onCloseModal(); }}
       footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs">
-        <Button disabled={props.savePending} onClick={editor.onClose}>Cancel</Button>
+        <Button disabled={props.savePending} onClick={onCloseModal}>Cancel</Button>
         <Button variant="primary" loading={props.savePending} onClick={props.onSubmit}
-          disabled={Boolean(parseSerials(props.form.serial_numbers).duplicate)}>
+          disabled={props.showEquipmentFields && Boolean(parseSerials(props.form.serial_numbers).duplicate)}>
           {props.isEditing ? "Save changes" : "Add equipment"}
         </Button>
       </SpaceBetween></Box>}>

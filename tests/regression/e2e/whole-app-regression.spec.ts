@@ -598,14 +598,36 @@ test.describe("whole app regression", () => {
         await expect(page.getByRole("heading", { name: "Asset information" })).toBeVisible();
         await expect(page.getByRole("heading", { name: /Workspace impact|Template preview/ })).toHaveCount(0);
       };
-      await systemCard.getByRole("button", { name: "Edit system", exact: true }).click();
-      await expectSystemEdit();
-      await page.getByRole("textbox", { name: "System serial number" }).fill("DS-" + fixture.assetId);
-      await page.getByRole("textbox", { name: "Manufacturer", exact: true }).fill("Marine Systems");
-      await page.getByRole("textbox", { name: "Model", exact: true }).fill("DS 400");
-      await page.getByRole("textbox", { name: "Class", exact: true }).fill("Lloyd's Register");
-      await page.getByRole("button", { name: "Save changes", exact: true }).click();
-      await expect(page.getByText("DS-" + fixture.assetId, { exact: true })).toBeVisible();
+      const systemSearch = page.getByPlaceholder("Search diving systems");
+      await systemSearch.fill(fixture.assetName);
+      await expect(systemCard.getByRole("link", { name: /View datasheet/ })).toHaveAttribute(
+        "href", "https://example.com/whole-app-datasheet.pdf",
+      );
+      await expect(systemCard.getByText(/^(Components|Certificates|Expiring \/ expired|Next service at)$/)).toHaveCount(0);
+      const listUrl = page.url();
+      const editFromList = systemCard.getByRole("button", { name: "Edit system", exact: true });
+      const listEditor = page.getByRole("dialog", { name: "Edit system", exact: true });
+
+      await editFromList.click();
+      await listEditor.getByRole("textbox", { name: "Class", exact: true }).fill("Discard this edit");
+      await listEditor.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(listEditor).toBeHidden();
+      await expect(page).toHaveURL(listUrl);
+      await expect(systemSearch).toHaveValue(fixture.assetName);
+
+      await editFromList.click();
+      await expect(listEditor.getByRole("textbox", { name: "Class", exact: true })).toHaveValue("");
+      await listEditor.getByRole("textbox", { name: "System serial number" }).fill("DS-" + fixture.assetId);
+      await listEditor.getByRole("textbox", { name: "Manufacturer", exact: true }).fill("Marine Systems");
+      await listEditor.getByRole("textbox", { name: "Model", exact: true }).fill("DS 400");
+      await listEditor.getByRole("textbox", { name: "Class", exact: true }).fill("Lloyd's Register");
+      await listEditor.getByRole("button", { name: "Save changes", exact: true }).click();
+      await expect(listEditor).toBeHidden();
+      await expect(page).toHaveURL(listUrl);
+      await expect(systemSearch).toHaveValue(fixture.assetName);
+      for (const value of ["DS-" + fixture.assetId, "Marine Systems", "DS 400", "Lloyd's Register"]) {
+        await expect(systemCard.getByText(value, { exact: true })).toBeVisible();
+      }
 
       await page.goto(`/assets/${fixture.assetId}`);
       await page.getByRole("button", { name: "More actions" }).click();

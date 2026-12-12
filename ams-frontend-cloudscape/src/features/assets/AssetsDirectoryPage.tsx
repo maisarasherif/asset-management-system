@@ -9,35 +9,25 @@ import {
   Modal,
   SpaceBetween,
 } from "@cloudscape-design/components";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PageEmpty, PageError, PageLoading } from "../../components/shared/PageStates";
 import { RouterLink } from "../../components/shared/RouterLink";
-import { deleteAsset, getAssetCertificateSummary, listAssets } from "../../lib/api/ams";
+import { deleteAsset, listAssets } from "../../lib/api/ams";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset } from "../../types/ams";
 import { formatDate } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
-import { listPlans } from "../../lib/api/maintenance";
-
-function NextServiceHours({ assetId }: { assetId: string }) {
-  const plans = useQuery({
-    queryKey: ["maintenance", "dashboard-next-service", assetId, "hours"],
-    queryFn: () => listPlans({ asset_id: assetId, active_only: "true", order_by: "next_due_hours", limit: 1 }),
-  });
-  if (plans.isPending) return <Box>Loading…</Box>;
-  if (plans.isError) return <Box>Unavailable</Box>;
-  const hours = plans.data.data[0]?.next_due_hours;
-  return <Box>{hours == null ? "No hour-based plan" : hours.toLocaleString() + " h"}</Box>;
-}
+import { AssetFormPage } from "./AssetFormPage";
 
 export function AssetsDirectoryPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { error, success } = useFlashbar();
   const { isAdmin, selectedAssetId, setSelectedAssetId } = useAuth();
+  const [editingSystemId, setEditingSystemId] = useState<string | null>(null);
   const [assetPendingDelete, setAssetPendingDelete] = useState<Asset | null>(null);
 
   const controls = useListControls("", ["status", "project"]);
@@ -47,13 +37,6 @@ export function AssetsDirectoryPage() {
   });
 
   const assets = assetsQuery.data?.data ?? [];
-  const assetDashboardQueries = useQueries({
-    queries: assets.map((asset) => ({
-      queryKey: ["asset-certificate-summary", asset.asset_id],
-      queryFn: () => getAssetCertificateSummary(asset.asset_id),
-      staleTime: 60_000,
-    })),
-  });
 
   const deleteAssetMutation = useMutation({
     mutationFn: deleteAsset,
@@ -111,118 +94,114 @@ export function AssetsDirectoryPage() {
             <TextFacet key={controls.filters.project} label="Project" value={controls.filters.project}
               onApply={(project) => controls.setFilters({ project })} />
           </ListFilters>
-          {assetsQuery.isPending && <PageLoading>Loading diving systems…</PageLoading>}
+          {assetsQuery.isPending && <PageLoading>Loading diving systemsâ€¦</PageLoading>}
           {assetsQuery.isError && <PageError description="Diving systems could not be loaded." onRetry={() => void assetsQuery.refetch()} />}
           {assetsQuery.isSuccess && assets.length === 0 && <PageEmpty title="No diving systems found" description="No diving systems match this view." />}
           <div className="asset-directory-list">
-            {assets.map((asset, index) => {
-              const dashboardQuery = assetDashboardQueries[index];
-              const summary = dashboardQuery.data;
-              const componentCount = summary?.all_components;
-              const certificateCount = summary?.certificate_count;
-              const urgentCount = summary ? summary.expired + summary.expiring_soon : undefined;
+            {assets.map((asset) => (
+              <Container key={asset.asset_id}>
+                <div className="asset-directory-card">
+                  <div className="asset-directory-card__media">
+                    {asset.photo ? (
+                      <img
+                        alt={`${asset.name} asset`}
+                        className="asset-directory-card__image"
+                        src={asset.photo}
+                      />
+                    ) : (
+                      <div className="asset-directory-card__placeholder">
+                        <Box fontWeight="bold">No photo</Box>
+                        <Box color="text-body-secondary">Photo appears here once the asset record has one.</Box>
+                      </div>
+                    )}
+                  </div>
 
-              return (
-                <Container key={asset.asset_id}>
-                  <div className="asset-directory-card">
-                    <div className="asset-directory-card__media">
-                      {asset.photo ? (
-                        <img
-                          alt={`${asset.name} asset`}
-                          className="asset-directory-card__image"
-                          src={asset.photo}
-                        />
-                      ) : (
-                        <div className="asset-directory-card__placeholder">
-                          <Box fontWeight="bold">No photo</Box>
-                          <Box color="text-body-secondary">Photo appears here once the asset record has one.</Box>
-                        </div>
-                      )}
+                  <div className="asset-directory-card__content">
+                    <div className="asset-directory-card__header">
+                      <div>
+                        <RouterLink to={`/assets/${asset.asset_id}`}>
+                          {asset.name}
+                        </RouterLink>
+                        <Box color="text-body-secondary">{asset.display_id}</Box>
+                        {asset.serial_numbers && <Box color="text-body-secondary">
+                          System serial number <span translate="no">{asset.serial_numbers}</span>
+                        </Box>}
+                      </div>
+                      <Availability quarantined={asset.quarantined} status={asset.status} />
                     </div>
 
-                    <div className="asset-directory-card__content">
-                      <div className="asset-directory-card__header">
-                        <div>
-                          <RouterLink to={`/assets/${asset.asset_id}`}>
-                            {asset.name}
-                          </RouterLink>
-                          <Box color="text-body-secondary">{asset.display_id}</Box>
-                          {asset.serial_numbers && <Box color="text-body-secondary">
-                            System serial number <span translate="no">{asset.serial_numbers}</span>
-                          </Box>}
-                        </div>
-                        <Availability quarantined={asset.quarantined} status={asset.status} />
+                    <div className="asset-directory-card__meta">
+                      <div className="asset-directory-card__meta-item">
+                        <Box variant="awsui-key-label">Assigned project</Box>
+                        <Box>{asset.assigned_project || "No project - warehouse"}</Box>
                       </div>
-
-                      <div className="asset-directory-card__meta">
-                        <div className="asset-directory-card__meta-item">
-                          <Box variant="awsui-key-label">Assigned project</Box>
-                          <Box>{asset.assigned_project || "No project - warehouse"}</Box>
-                        </div>
-                        <div className="asset-directory-card__meta-item">
-                          <Box variant="awsui-key-label">Location</Box>
-                          <Box>{asset.location || "Not set"}</Box>
-                        </div>
-                        <div className="asset-directory-card__meta-item">
-                          <Box variant="awsui-key-label">Updated</Box>
-                          <Box>{formatDate(asset.updated_at)}</Box>
-                        </div>
+                      <div className="asset-directory-card__meta-item">
+                        <Box variant="awsui-key-label">Location</Box>
+                        <Box>{asset.location || "Not set"}</Box>
                       </div>
-
-                      <div className="asset-directory-card__summary">
-                        <div className="asset-directory-card__stat">
-                          <Box variant="awsui-key-label">Components</Box>
-                          <Box>{componentCount ?? "\u2026"}</Box>
-                        </div>
-                        <div className="asset-directory-card__stat">
-                          <Box variant="awsui-key-label">Certificates</Box>
-                          <Box>{certificateCount ?? "\u2026"}</Box>
-                        </div>
-                        <div className="asset-directory-card__stat">
-                          <Box variant="awsui-key-label">Expiring / expired</Box>
-                          <Box>{urgentCount ?? "\u2026"}</Box>
-                        </div>
-                        <div className="asset-directory-card__stat">
-                          <Box variant="awsui-key-label">Next service at</Box>
-                          <NextServiceHours assetId={asset.asset_id} />
-                        </div>
+                      <div className="asset-directory-card__meta-item">
+                        <Box variant="awsui-key-label">Updated</Box>
+                        <Box>{formatDate(asset.updated_at)}</Box>
                       </div>
+                    </div>
 
-                      <Box color="text-body-secondary">
-                        {asset.description || "No asset description is available yet."}
-                      </Box>
-
-                      <div className="asset-directory-card__actions">
-                        <Button variant="primary" onClick={() => navigate(`/assets/${asset.asset_id}`)}>
-                          Open workspace
-                        </Button>
-                        {isAdmin ? (
-                          <>
-                            <Button onClick={() => navigate(`/assets/${asset.asset_id}/edit`)}>
-                              Edit system
-                            </Button>
-                            <Button
-                              loading={
-                                deleteAssetMutation.isPending &&
-                                assetPendingDelete?.asset_id === asset.asset_id
-                              }
-                              onClick={() => setAssetPendingDelete(asset)}
-                            >
-                              Delete system
-                            </Button>
-                          </>
-                        ) : null}
+                    <div className="asset-directory-card__meta">
+                      <div className="asset-directory-card__meta-item">
+                        <Box variant="awsui-key-label">Manufacturer</Box>
+                        <Box>{asset.manufacturer || "Not set"}</Box>
                       </div>
+                      <div className="asset-directory-card__meta-item">
+                        <Box variant="awsui-key-label">Model</Box>
+                        <Box>{asset.model || "Not set"}</Box>
+                      </div>
+                      <div className="asset-directory-card__meta-item">
+                        <Box variant="awsui-key-label">Class</Box>
+                        <Box>{asset.system_class || "Not set"}</Box>
+                      </div>
+                    </div>
+
+                    <div>
+                      <Box variant="awsui-key-label">Description</Box>
+                      <Box color="text-body-secondary">{asset.description?.trim() || "No description provided."}</Box>
+                    </div>
+
+                    <div className="asset-directory-card__actions">
+                      <Button variant="primary" onClick={() => navigate(`/assets/${asset.asset_id}`)}>
+                        Open workspace
+                      </Button>
+                      {asset.datasheet && <Button href={asset.datasheet} target="_blank" external
+                        i18nStrings={{ externalIconAriaLabel: "Opens in a new tab" }}>
+                        View datasheet
+                      </Button>}
+                      {isAdmin ? (
+                        <>
+                          <Button onClick={() => setEditingSystemId(asset.asset_id)}>
+                            Edit system
+                          </Button>
+                          <Button
+                            loading={
+                              deleteAssetMutation.isPending &&
+                              assetPendingDelete?.asset_id === asset.asset_id
+                            }
+                            onClick={() => setAssetPendingDelete(asset)}
+                          >
+                            Delete system
+                          </Button>
+                        </>
+                      ) : null}
                     </div>
                   </div>
-                </Container>
-              );
-            })}
+                </div>
+              </Container>
+            ))}
           </div>
           <ListPagination controls={controls} meta={assetsQuery.data?.meta} />
         </SpaceBetween>
 
       </ContentLayout>
+
+      {isAdmin && editingSystemId && <AssetFormPage key={editingSystemId}
+        system={{ assetId: editingSystemId, onClose: () => setEditingSystemId(null) }} />}
 
       <Modal
         visible={Boolean(assetPendingDelete)}
