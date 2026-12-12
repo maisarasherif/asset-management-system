@@ -600,11 +600,21 @@ test.describe("whole app regression", () => {
       };
       await systemCard.getByRole("button", { name: "Edit system", exact: true }).click();
       await expectSystemEdit();
+      await page.getByRole("textbox", { name: "System serial number" }).fill("DS-" + fixture.assetId);
+      await page.getByRole("textbox", { name: "Manufacturer", exact: true }).fill("Marine Systems");
+      await page.getByRole("textbox", { name: "Model", exact: true }).fill("DS 400");
+      await page.getByRole("textbox", { name: "Class", exact: true }).fill("Lloyd's Register");
+      await page.getByRole("button", { name: "Save changes", exact: true }).click();
+      await expect(page.getByText("DS-" + fixture.assetId, { exact: true })).toBeVisible();
 
       await page.goto(`/assets/${fixture.assetId}`);
       await page.getByRole("button", { name: "More actions" }).click();
       await page.getByRole("menuitem", { name: "Edit system", exact: true }).click();
       await expectSystemEdit();
+      await expect(page.getByRole("textbox", { name: "System serial number" })).toHaveValue("DS-" + fixture.assetId);
+      await expect(page.getByRole("textbox", { name: "Manufacturer", exact: true })).toHaveValue("Marine Systems");
+      await expect(page.getByRole("textbox", { name: "Model", exact: true })).toHaveValue("DS 400");
+      await expect(page.getByRole("textbox", { name: "Class", exact: true })).toHaveValue("Lloyd's Register");
       await expectRoute(page, `/assets/${fixture.warehouseAssetId}/edit`, [
         "Edit asset",
         "Asset information",

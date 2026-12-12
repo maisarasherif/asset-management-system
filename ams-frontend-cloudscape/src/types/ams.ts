@@ -318,6 +318,7 @@ export interface Asset {
   equipment_component_id?: string | null;
   register_scope?: "SHOWCASE" | "DIVING_SYSTEMS" | "UNCLASSIFIED";
   serial_numbers?: string;
+  system_class?: string;
   manufacturer?: string;
   model?: string;
   quarantined: boolean;
@@ -672,6 +673,7 @@ export interface CompetentPersonInput {
 
 export interface AssetInput {
   serial_numbers?: string;
+  system_class?: string;
   manufacturer?: string;
   model?: string;
   name: string;

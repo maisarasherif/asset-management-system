@@ -155,6 +155,7 @@ func saveEquipmentRecord(c *gin.Context, ctx context.Context, queries *db.Querie
 	}
 	err := queries.SaveEquipmentRecord(ctx, db.SaveEquipmentRecordParams{
 		AssetID: id, SerialNumbers: serials, Manufacturer: optional(input.Manufacturer), Model: optional(input.Model),
+		SystemClass: optional(input.SystemClass),
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save equipment identifiers"})

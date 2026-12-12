@@ -45,6 +45,7 @@ type AssetFormViewProps = {
   isEditing: boolean;
   isSingleEquipment: boolean;
   showEquipmentFields: boolean;
+  isDivingSystem: boolean;
   navigate: ReturnType<typeof useNavigate>;
   onFormChange: Dispatch<SetStateAction<Partial<AssetInput>>>;
   onSubmit: () => void;
@@ -138,12 +139,15 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
 
   const showEquipmentFields = Boolean(equipment || assetQuery.data?.register_scope === "SHOWCASE" ||
     assetQuery.data?.asset_kind === "SINGLE_EQUIPMENT");
+  const isDivingSystem = !equipment && (!assetId || assetQuery.data?.register_scope === "DIVING_SYSTEMS");
+  const showManufacturerAndModel = showEquipmentFields || isDivingSystem;
   const baseForm = assetQuery.data
     ? {
       name: assetQuery.data.name,
       serial_numbers: assetQuery.data.serial_numbers,
-      manufacturer: showEquipmentFields ? assetQuery.data.manufacturer : undefined,
-      model: showEquipmentFields ? assetQuery.data.model : undefined,
+      system_class: isDivingSystem ? assetQuery.data.system_class : undefined,
+      manufacturer: showManufacturerAndModel ? assetQuery.data.manufacturer : undefined,
+      model: showManufacturerAndModel ? assetQuery.data.model : undefined,
       photo: assetQuery.data.photo || "",
       datasheet: assetQuery.data.datasheet || "",
       description: assetQuery.data.description || "",
@@ -243,7 +247,6 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
 
   let pageTitle = "Create diving system";
   if (isEditing) {
-    const isDivingSystem = assetQuery.data?.register_scope === "DIVING_SYSTEMS";
     pageTitle = showEquipmentFields ? "Edit equipment" : isDivingSystem ? "Edit system" : "Edit asset";
   }
   const templateLocked = isEditing || isSingleEquipment;
@@ -262,7 +265,8 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
     saveMutation.mutate({
       ...form,
       equipment_type_id: isSingleEquipment ? undefined : equipment?.typeId ?? divingType?.equipment_type_id,
-      serial_numbers: showEquipmentFields ? parseSerials(form.serial_numbers).values.join(", ") : undefined,
+      serial_numbers: isDivingSystem ? form.serial_numbers?.trim() :
+        showEquipmentFields ? parseSerials(form.serial_numbers).values.join(", ") : undefined,
       template_id: isSingleEquipment ? null : form.template_id,
       single_equipment: isSingleEquipment && !isEditing ? form.single_equipment : undefined,
       name: form.name.trim(),
@@ -283,6 +287,7 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
       isEditing={isEditing}
       isSingleEquipment={isSingleEquipment}
       showEquipmentFields={showEquipmentFields}
+      isDivingSystem={isDivingSystem}
       navigate={navigate}
       onFormChange={setForm}
       onSubmit={handleSubmit}
@@ -383,6 +388,11 @@ function AssetInformation(props: AssetFormViewProps) {
             />
           </FormField>
 
+          {props.isDivingSystem && <FormField label="System serial number" stretch>
+            <Input value={form.serial_numbers ?? ""}
+              onChange={({ detail }) => onFormChange(current => ({ ...current, serial_numbers: detail.value }))} />
+          </FormField>}
+
           {props.showEquipmentFields && <>
             <FormField stretch label={"Serial numbers (" + serials.values.length + ")"}
               description="Separate serial numbers with commas or paste cells from Excel."
@@ -391,13 +401,19 @@ function AssetInformation(props: AssetFormViewProps) {
                 value={form.serial_numbers ?? ""}
                 onChange={({ detail }) => onFormChange(current => ({ ...current, serial_numbers: detail.value.replace(/[\t\r\n]+/g, ", ") }))} />
             </FormField>
-            <ColumnLayout columns={2}>
+          </>}
+          {(props.showEquipmentFields || props.isDivingSystem) && (
+            <ColumnLayout columns={props.isDivingSystem ? 3 : 2}>
               <FormField label="Manufacturer"><Input value={form.manufacturer ?? ""}
                 onChange={({ detail }) => onFormChange(current => ({ ...current, manufacturer: detail.value }))} /></FormField>
               <FormField label="Model"><Input value={form.model ?? ""}
                 onChange={({ detail }) => onFormChange(current => ({ ...current, model: detail.value }))} /></FormField>
+              {props.isDivingSystem && <FormField label="Class">
+                <Input value={form.system_class ?? ""}
+                  onChange={({ detail }) => onFormChange(current => ({ ...current, system_class: detail.value }))} />
+              </FormField>}
             </ColumnLayout>
-          </>}
+          )}
           <ColumnLayout columns={2}>
             <FormField label="Status">
               <Select

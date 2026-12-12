@@ -20,6 +20,18 @@ import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset } from "../../types/ams";
 import { formatDate } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
+import { listPlans } from "../../lib/api/maintenance";
+
+function NextServiceHours({ assetId }: { assetId: string }) {
+  const plans = useQuery({
+    queryKey: ["maintenance", "dashboard-next-service", assetId, "hours"],
+    queryFn: () => listPlans({ asset_id: assetId, active_only: "true", order_by: "next_due_hours", limit: 1 }),
+  });
+  if (plans.isPending) return <Box>Loading…</Box>;
+  if (plans.isError) return <Box>Unavailable</Box>;
+  const hours = plans.data.data[0]?.next_due_hours;
+  return <Box>{hours == null ? "No hour-based plan" : hours.toLocaleString() + " h"}</Box>;
+}
 
 export function AssetsDirectoryPage() {
   const navigate = useNavigate();
@@ -135,6 +147,9 @@ export function AssetsDirectoryPage() {
                             {asset.name}
                           </RouterLink>
                           <Box color="text-body-secondary">{asset.display_id}</Box>
+                          {asset.serial_numbers && <Box color="text-body-secondary">
+                            System serial number <span translate="no">{asset.serial_numbers}</span>
+                          </Box>}
                         </div>
                         <Availability quarantined={asset.quarantined} status={asset.status} />
                       </div>
@@ -168,10 +183,8 @@ export function AssetsDirectoryPage() {
                           <Box>{urgentCount ?? "\u2026"}</Box>
                         </div>
                         <div className="asset-directory-card__stat">
-                          <Box variant="awsui-key-label">Routine hours</Box>
-                          <Box>
-                            {"Not configured"}
-                          </Box>
+                          <Box variant="awsui-key-label">Next service at</Box>
+                          <NextServiceHours assetId={asset.asset_id} />
                         </div>
                       </div>
 

@@ -3,7 +3,7 @@ SELECT
     asset_id,
     display_id,
     name,
-    serial_numbers, manufacturer, model, equipment_component_id, register_scope,
+    serial_numbers, manufacturer, model, system_class, equipment_component_id, register_scope,
     photo,
     datasheet,
     description,
@@ -46,7 +46,7 @@ SELECT
     asset_id,
     display_id,
     name,
-    serial_numbers, manufacturer, model, equipment_component_id, register_scope,
+    serial_numbers, manufacturer, model, system_class, equipment_component_id, register_scope,
     photo,
     datasheet,
     description,
@@ -196,13 +196,29 @@ status,
 DELETE FROM assets WHERE assets.asset_id = $1;
 
 -- name: SaveEquipmentRecord :exec
-WITH updated AS (
+WITH updated_system AS (
+    UPDATE assets a
+    SET system_serial_number = COALESCE(sqlc.narg(serial_numbers)::text, a.system_serial_number),
+        system_manufacturer = COALESCE(sqlc.narg(manufacturer)::text, a.system_manufacturer),
+        system_model = COALESCE(sqlc.narg(model)::text, a.system_model),
+        system_class = COALESCE(sqlc.narg(system_class)::text, a.system_class)
+    FROM asset_register r
+    WHERE a.asset_id = sqlc.arg(asset_id) AND r.asset_id = a.asset_id
+      AND r.register_scope = 'DIVING_SYSTEMS'
+      AND (sqlc.narg(serial_numbers)::text IS NOT NULL OR sqlc.narg(manufacturer)::text IS NOT NULL
+           OR sqlc.narg(model)::text IS NOT NULL OR sqlc.narg(system_class)::text IS NOT NULL)
+    RETURNING a.asset_id
+), updated AS (
     UPDATE components c
     SET name = a.name, description = a.description, location = a.location,
         assigned_project = a.assigned_project,
-        serial_number = COALESCE(sqlc.narg(serial_numbers)::text, c.serial_number),
-        manufacturer = COALESCE(sqlc.narg(manufacturer)::text, c.manufacturer),
-        model = COALESCE(sqlc.narg(model)::text, c.model), updated_at = NOW()
+        serial_number = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.serial_number
+                             ELSE COALESCE(sqlc.narg(serial_numbers)::text, c.serial_number) END,
+        manufacturer = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.manufacturer
+                            ELSE COALESCE(sqlc.narg(manufacturer)::text, c.manufacturer) END,
+        model = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.model
+                     ELSE COALESCE(sqlc.narg(model)::text, c.model) END,
+        updated_at = NOW()
     FROM assets a
     WHERE a.asset_id = sqlc.arg(asset_id) AND c.asset_id = a.asset_id AND c.component_kind = 'SELF'
     RETURNING c.asset_id

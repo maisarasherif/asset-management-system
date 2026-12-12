@@ -63,13 +63,32 @@ func TestEquipmentShowcase(t *testing.T) {
 	createAsset(t, h, map[string]any{"name": "Showcase unclassified equipment", "status": "ACTIVE"})
 	spread := createAsset(t, h, map[string]any{
 		"name": "Complete diving spread", "status": "ACTIVE", "equipment_type_id": diveSystems,
-		"photo": "https://example.invalid/complete-dive-spread.jpg",
+		"photo": "https://example.invalid/complete-dive-spread.jpg", "serial_numbers": "DS-041",
 	})
 	spreadID := stringField(t, spread, "asset_id")
 	systems := dataArray(t, call(http.MethodGet, "/assets?scope=DIVING_SYSTEMS", nil, http.StatusOK))
 	if len(systems) != 1 || systems[0]["asset_id"] != spreadID {
 		t.Fatalf("wrong diving systems: %v", systems)
 	}
+	assertField(t, systems[0], "serial_numbers", "DS-041")
+	call(http.MethodPut, "/asset/"+spreadID, map[string]any{
+		"name": "Complete diving spread", "status": "ACTIVE", "serial_numbers": "  DS-042  ",
+		"manufacturer": "  Marine Systems  ", "model": "DS 400", "system_class": " Lloyd's Register ",
+	}, http.StatusOK)
+	diveSearch := dataArray(t, call(http.MethodGet, "/assets?scope=DIVING_SYSTEMS&search=ds-042", nil, http.StatusOK))
+	if len(diveSearch) != 1 {
+		t.Fatalf("expected the system serial number to be searchable, got %v", diveSearch)
+	}
+	assertField(t, diveSearch[0], "serial_numbers", "DS-042")
+	assertField(t, diveSearch[0], "manufacturer", "Marine Systems")
+	assertField(t, diveSearch[0], "model", "DS 400")
+	assertField(t, diveSearch[0], "system_class", "Lloyd's Register")
+	call(http.MethodPut, "/asset/"+spreadID, map[string]any{
+		"name": "Complete diving spread", "status": "ACTIVE", "system_class": "",
+	}, http.StatusOK)
+	updatedSpread := call(http.MethodGet, "/asset/"+spreadID, nil, http.StatusOK)
+	assertField(t, updatedSpread, "system_class", "")
+	assertField(t, updatedSpread, "model", "DS 400")
 	unclassified := dataArray(t, call(http.MethodGet, "/assets?scope=UNCLASSIFIED", nil, http.StatusOK))
 	if len(unclassified) != 1 {
 		t.Fatalf("wrong unclassified rows: %v", unclassified)

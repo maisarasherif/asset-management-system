@@ -23,6 +23,11 @@ test("manages equipment and certificates separately from Diving Systems", async 
   const spread = await requestMaintenance<{ asset_id: string }>(request, token, "/asset", {
     method: "POST", status: 201, data: { name: spreadName, status: "ACTIVE", equipment_type_id: systemsType!.equipment_type_id },
   });
+  await requestMaintenance(request, token, "/maintenance/plans", {
+    method: "POST", status: 201, data: {
+      asset_id: spread.asset_id, title: "Dive spread service", interval_hours: 400, next_due_hours: 400, active: true,
+    },
+  });
   const testType = await requestMaintenance<{ test_id: string }>(request, token, "/test-type", {
     method: "POST", status: 201, data: { test_name: "Showcase load test " + suffix, validity_duration: 12, requires_renewal: true },
   });
@@ -169,7 +174,11 @@ test("manages equipment and certificates separately from Diving Systems", async 
   await expect(detail.getByText(certName + " updated")).toBeVisible();
 
   await page.goto("/assets");
-  await expect(page.getByRole("link", { name: spreadName, exact: true })).toHaveAttribute("href", "/assets/" + spread.asset_id);
+  const spreadLink = page.getByRole("link", { name: spreadName, exact: true });
+  await expect(spreadLink).toHaveAttribute("href", "/assets/" + spread.asset_id);
+  const spreadCard = page.locator(".asset-directory-card").filter({ has: spreadLink });
+  await expect(spreadCard.getByText("Next service at", { exact: true })).toBeVisible();
+  await expect(spreadCard.getByText("400 h", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: equipmentName, exact: true })).toHaveCount(0);
   await expect(page.getByText(otherAsset)).toHaveCount(0);
   const unclassifiedButton = page.getByRole("button", { name: "View unclassified equipment" });

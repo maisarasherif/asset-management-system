@@ -340,6 +340,7 @@ type CatalogScopeCategoryInput struct {
 
 type AssetInput struct {
 	SerialNumbers   *string                          `json:"serial_numbers"`
+	SystemClass     *string                          `json:"system_class"`
 	Manufacturer    *string                          `json:"manufacturer"`
 	Model           *string                          `json:"model"`
 	Name            string                           `json:"name" validate:"required,min=2,max=200"`

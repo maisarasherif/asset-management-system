@@ -340,6 +340,15 @@ function AssetContextStrip({ asset }: { asset: Asset }) {
           <Box variant="awsui-key-label">Assigned project</Box>
           <Box>{asset.assigned_project || "Not set"}</Box>
         </div>
+        {asset.register_scope === "DIVING_SYSTEMS" && [
+          ["System serial number", asset.serial_numbers],
+          ["Manufacturer", asset.manufacturer],
+          ["Model", asset.model],
+          ["Class", asset.system_class],
+        ].map(([label, value]) => <div className="asset-context-strip__item" key={label}>
+          <Box variant="awsui-key-label">{label}</Box>
+          <Box><span translate={value ? "no" : undefined}>{value || "Not set"}</span></Box>
+        </div>)}
       </div>
     </Container>
   );

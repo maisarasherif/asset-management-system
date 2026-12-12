@@ -297,7 +297,7 @@ SELECT
     asset_id,
     display_id,
     name,
-    serial_numbers, manufacturer, model, equipment_component_id, register_scope,
+    serial_numbers, manufacturer, model, system_class, equipment_component_id, register_scope,
     photo,
     datasheet,
     description,
@@ -336,28 +336,29 @@ type GetAllAssetsPaginatedParams struct {
 }
 
 type GetAllAssetsPaginatedRow struct {
-	AssetID              uuid.UUID  `json:"asset_id"`
-	DisplayID            string     `json:"display_id"`
-	Name                 string     `json:"name"`
-	SerialNumbers        string     `json:"serial_numbers"`
-	Manufacturer         string     `json:"manufacturer"`
-	Model                string     `json:"model"`
-	EquipmentComponentID *uuid.UUID `json:"equipment_component_id"`
-	RegisterScope        string     `json:"register_scope"`
-	Photo                string     `json:"photo"`
-	Datasheet            string     `json:"datasheet"`
-	Description          string     `json:"description"`
-	Status               string     `json:"status"`
-	AssetKind            string     `json:"asset_kind"`
-	EquipmentTypeID      *uuid.UUID `json:"equipment_type_id"`
-	Location             string     `json:"location"`
-	AssignedProject      string     `json:"assigned_project"`
-	WorkingHours         int64      `json:"working_hours"`
-	WorkingHoursNote     string     `json:"working_hours_note"`
-	Quarantined          bool       `json:"quarantined"`
-	TemplateID           *uuid.UUID `json:"template_id"`
-	CreatedAt            time.Time  `json:"created_at"`
-	UpdatedAt            time.Time  `json:"updated_at"`
+	AssetID              uuid.UUID   `json:"asset_id"`
+	DisplayID            string      `json:"display_id"`
+	Name                 string      `json:"name"`
+	SerialNumbers        interface{} `json:"serial_numbers"`
+	Manufacturer         interface{} `json:"manufacturer"`
+	Model                interface{} `json:"model"`
+	SystemClass          string      `json:"system_class"`
+	EquipmentComponentID *uuid.UUID  `json:"equipment_component_id"`
+	RegisterScope        string      `json:"register_scope"`
+	Photo                string      `json:"photo"`
+	Datasheet            string      `json:"datasheet"`
+	Description          string      `json:"description"`
+	Status               string      `json:"status"`
+	AssetKind            string      `json:"asset_kind"`
+	EquipmentTypeID      *uuid.UUID  `json:"equipment_type_id"`
+	Location             string      `json:"location"`
+	AssignedProject      string      `json:"assigned_project"`
+	WorkingHours         int64       `json:"working_hours"`
+	WorkingHoursNote     string      `json:"working_hours_note"`
+	Quarantined          bool        `json:"quarantined"`
+	TemplateID           *uuid.UUID  `json:"template_id"`
+	CreatedAt            time.Time   `json:"created_at"`
+	UpdatedAt            time.Time   `json:"updated_at"`
 }
 
 func (q *Queries) GetAllAssetsPaginated(ctx context.Context, arg GetAllAssetsPaginatedParams) ([]GetAllAssetsPaginatedRow, error) {
@@ -384,6 +385,7 @@ func (q *Queries) GetAllAssetsPaginated(ctx context.Context, arg GetAllAssetsPag
 			&i.SerialNumbers,
 			&i.Manufacturer,
 			&i.Model,
+			&i.SystemClass,
 			&i.EquipmentComponentID,
 			&i.RegisterScope,
 			&i.Photo,
@@ -416,7 +418,7 @@ SELECT
     asset_id,
     display_id,
     name,
-    serial_numbers, manufacturer, model, equipment_component_id, register_scope,
+    serial_numbers, manufacturer, model, system_class, equipment_component_id, register_scope,
     photo,
     datasheet,
     description,
@@ -437,28 +439,29 @@ LIMIT 1
 `
 
 type GetAssetByIDRow struct {
-	AssetID              uuid.UUID  `json:"asset_id"`
-	DisplayID            string     `json:"display_id"`
-	Name                 string     `json:"name"`
-	SerialNumbers        string     `json:"serial_numbers"`
-	Manufacturer         string     `json:"manufacturer"`
-	Model                string     `json:"model"`
-	EquipmentComponentID *uuid.UUID `json:"equipment_component_id"`
-	RegisterScope        string     `json:"register_scope"`
-	Photo                string     `json:"photo"`
-	Datasheet            string     `json:"datasheet"`
-	Description          string     `json:"description"`
-	Status               string     `json:"status"`
-	AssetKind            string     `json:"asset_kind"`
-	EquipmentTypeID      *uuid.UUID `json:"equipment_type_id"`
-	Location             string     `json:"location"`
-	AssignedProject      string     `json:"assigned_project"`
-	WorkingHours         int64      `json:"working_hours"`
-	WorkingHoursNote     string     `json:"working_hours_note"`
-	Quarantined          bool       `json:"quarantined"`
-	TemplateID           *uuid.UUID `json:"template_id"`
-	CreatedAt            time.Time  `json:"created_at"`
-	UpdatedAt            time.Time  `json:"updated_at"`
+	AssetID              uuid.UUID   `json:"asset_id"`
+	DisplayID            string      `json:"display_id"`
+	Name                 string      `json:"name"`
+	SerialNumbers        interface{} `json:"serial_numbers"`
+	Manufacturer         interface{} `json:"manufacturer"`
+	Model                interface{} `json:"model"`
+	SystemClass          string      `json:"system_class"`
+	EquipmentComponentID *uuid.UUID  `json:"equipment_component_id"`
+	RegisterScope        string      `json:"register_scope"`
+	Photo                string      `json:"photo"`
+	Datasheet            string      `json:"datasheet"`
+	Description          string      `json:"description"`
+	Status               string      `json:"status"`
+	AssetKind            string      `json:"asset_kind"`
+	EquipmentTypeID      *uuid.UUID  `json:"equipment_type_id"`
+	Location             string      `json:"location"`
+	AssignedProject      string      `json:"assigned_project"`
+	WorkingHours         int64       `json:"working_hours"`
+	WorkingHoursNote     string      `json:"working_hours_note"`
+	Quarantined          bool        `json:"quarantined"`
+	TemplateID           *uuid.UUID  `json:"template_id"`
+	CreatedAt            time.Time   `json:"created_at"`
+	UpdatedAt            time.Time   `json:"updated_at"`
 }
 
 func (q *Queries) GetAssetByID(ctx context.Context, assetID uuid.UUID) (GetAssetByIDRow, error) {
@@ -471,6 +474,7 @@ func (q *Queries) GetAssetByID(ctx context.Context, assetID uuid.UUID) (GetAsset
 		&i.SerialNumbers,
 		&i.Manufacturer,
 		&i.Model,
+		&i.SystemClass,
 		&i.EquipmentComponentID,
 		&i.RegisterScope,
 		&i.Photo,
@@ -492,13 +496,29 @@ func (q *Queries) GetAssetByID(ctx context.Context, assetID uuid.UUID) (GetAsset
 }
 
 const saveEquipmentRecord = `-- name: SaveEquipmentRecord :exec
-WITH updated AS (
+WITH updated_system AS (
+    UPDATE assets a
+    SET system_serial_number = COALESCE($1::text, a.system_serial_number),
+        system_manufacturer = COALESCE($2::text, a.system_manufacturer),
+        system_model = COALESCE($3::text, a.system_model),
+        system_class = COALESCE($5::text, a.system_class)
+    FROM asset_register r
+    WHERE a.asset_id = $4 AND r.asset_id = a.asset_id
+      AND r.register_scope = 'DIVING_SYSTEMS'
+      AND ($1::text IS NOT NULL OR $2::text IS NOT NULL
+           OR $3::text IS NOT NULL OR $5::text IS NOT NULL)
+    RETURNING a.asset_id
+), updated AS (
     UPDATE components c
     SET name = a.name, description = a.description, location = a.location,
         assigned_project = a.assigned_project,
-        serial_number = COALESCE($1::text, c.serial_number),
-        manufacturer = COALESCE($2::text, c.manufacturer),
-        model = COALESCE($3::text, c.model), updated_at = NOW()
+        serial_number = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.serial_number
+                             ELSE COALESCE($1::text, c.serial_number) END,
+        manufacturer = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.manufacturer
+                            ELSE COALESCE($2::text, c.manufacturer) END,
+        model = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.model
+                     ELSE COALESCE($3::text, c.model) END,
+        updated_at = NOW()
     FROM assets a
     WHERE a.asset_id = $4 AND c.asset_id = a.asset_id AND c.component_kind = 'SELF'
     RETURNING c.asset_id
@@ -519,6 +539,7 @@ type SaveEquipmentRecordParams struct {
 	Manufacturer  pgtype.Text `json:"manufacturer"`
 	Model         pgtype.Text `json:"model"`
 	AssetID       uuid.UUID   `json:"asset_id"`
+	SystemClass   pgtype.Text `json:"system_class"`
 }
 
 func (q *Queries) SaveEquipmentRecord(ctx context.Context, arg SaveEquipmentRecordParams) error {
@@ -527,6 +548,7 @@ func (q *Queries) SaveEquipmentRecord(ctx context.Context, arg SaveEquipmentReco
 		arg.Manufacturer,
 		arg.Model,
 		arg.AssetID,
+		arg.SystemClass,
 	)
 	return err
 }

@@ -12,22 +12,26 @@ import (
 )
 
 type Asset struct {
-	Name             string     `json:"name"`
-	Photo            string     `json:"photo"`
-	Datasheet        string     `json:"datasheet"`
-	Description      string     `json:"description"`
-	Status           string     `json:"status"`
-	Location         string     `json:"location"`
-	AssignedProject  string     `json:"assigned_project"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	AssetID          uuid.UUID  `json:"asset_id"`
-	DisplayID        string     `json:"display_id"`
-	TemplateID       *uuid.UUID `json:"template_id"`
-	WorkingHours     int64      `json:"working_hours"`
-	WorkingHoursNote string     `json:"working_hours_note"`
-	AssetKind        string     `json:"asset_kind"`
-	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
+	Name               string     `json:"name"`
+	Photo              string     `json:"photo"`
+	Datasheet          string     `json:"datasheet"`
+	Description        string     `json:"description"`
+	Status             string     `json:"status"`
+	Location           string     `json:"location"`
+	AssignedProject    string     `json:"assigned_project"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
+	AssetID            uuid.UUID  `json:"asset_id"`
+	DisplayID          string     `json:"display_id"`
+	TemplateID         *uuid.UUID `json:"template_id"`
+	WorkingHours       int64      `json:"working_hours"`
+	WorkingHoursNote   string     `json:"working_hours_note"`
+	AssetKind          string     `json:"asset_kind"`
+	EquipmentTypeID    *uuid.UUID `json:"equipment_type_id"`
+	SystemSerialNumber string     `json:"system_serial_number"`
+	SystemManufacturer string     `json:"system_manufacturer"`
+	SystemModel        string     `json:"system_model"`
+	SystemClass        string     `json:"system_class"`
 }
 
 type AssetEquipmentClassification struct {
@@ -36,27 +40,31 @@ type AssetEquipmentClassification struct {
 }
 
 type AssetRegister struct {
-	Name                 string     `json:"name"`
-	Photo                string     `json:"photo"`
-	Datasheet            string     `json:"datasheet"`
-	Description          string     `json:"description"`
-	Status               string     `json:"status"`
-	Location             string     `json:"location"`
-	AssignedProject      string     `json:"assigned_project"`
-	CreatedAt            time.Time  `json:"created_at"`
-	UpdatedAt            time.Time  `json:"updated_at"`
-	AssetID              uuid.UUID  `json:"asset_id"`
-	DisplayID            string     `json:"display_id"`
-	TemplateID           *uuid.UUID `json:"template_id"`
-	WorkingHours         int64      `json:"working_hours"`
-	WorkingHoursNote     string     `json:"working_hours_note"`
-	AssetKind            string     `json:"asset_kind"`
-	EquipmentTypeID      *uuid.UUID `json:"equipment_type_id"`
-	SerialNumbers        string     `json:"serial_numbers"`
-	Manufacturer         string     `json:"manufacturer"`
-	Model                string     `json:"model"`
-	EquipmentComponentID *uuid.UUID `json:"equipment_component_id"`
-	RegisterScope        string     `json:"register_scope"`
+	Name                 string      `json:"name"`
+	Photo                string      `json:"photo"`
+	Datasheet            string      `json:"datasheet"`
+	Description          string      `json:"description"`
+	Status               string      `json:"status"`
+	Location             string      `json:"location"`
+	AssignedProject      string      `json:"assigned_project"`
+	CreatedAt            time.Time   `json:"created_at"`
+	UpdatedAt            time.Time   `json:"updated_at"`
+	AssetID              uuid.UUID   `json:"asset_id"`
+	DisplayID            string      `json:"display_id"`
+	TemplateID           *uuid.UUID  `json:"template_id"`
+	WorkingHours         int64       `json:"working_hours"`
+	WorkingHoursNote     string      `json:"working_hours_note"`
+	AssetKind            string      `json:"asset_kind"`
+	EquipmentTypeID      *uuid.UUID  `json:"equipment_type_id"`
+	SystemSerialNumber   string      `json:"system_serial_number"`
+	SystemManufacturer   string      `json:"system_manufacturer"`
+	SystemModel          string      `json:"system_model"`
+	SystemClass          string      `json:"system_class"`
+	SerialNumbers        interface{} `json:"serial_numbers"`
+	Manufacturer         interface{} `json:"manufacturer"`
+	Model                interface{} `json:"model"`
+	EquipmentComponentID *uuid.UUID  `json:"equipment_component_id"`
+	RegisterScope        string      `json:"register_scope"`
 }
 
 type AssetTemplate struct {
