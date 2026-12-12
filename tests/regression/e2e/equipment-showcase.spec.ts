@@ -3,6 +3,9 @@ import { chooseOption, requestMaintenance, signInForMaintenance } from "../suppo
 
 test("browses equipment, verifies status and deadlines, and carries the type into Asset Directory", async ({ page, request }) => {
   const token = await signInForMaintenance(page);
+  const { meta: { total: previousShowcaseTotal } } = await requestMaintenance<{ meta: { total: number } }>(
+    request, token, "/assets?scope=SHOWCASE&limit=1"
+  );
   const suffix = Date.now();
   const individualType = "Diving Equipment";
   const emptyType = "Showcase workboats " + suffix;
@@ -58,9 +61,13 @@ test("browses equipment, verifies status and deadlines, and carries the type int
 
   await page.getByRole("link", { name: "Equipment Showcase", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Equipment Showcase", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "All equipment (1)", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", {
+    name: "All equipment (" + (previousShowcaseTotal + 1).toLocaleString() + ")", exact: true,
+  })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(equipmentName) })).toBeVisible();
   await expect(page.getByRole("button", { name: "Diving Systems", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: new RegExp(spreadName) })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: new RegExp(otherAsset) })).toHaveCount(0);
   const typeCard = page.getByRole("button", { name: individualType, exact: true });
   await expect(typeCard.locator("img")).toHaveAttribute("src", photo);
   await typeCard.focus();

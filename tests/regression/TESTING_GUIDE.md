@@ -553,6 +553,20 @@ The Showcase's type tiles, asset rows, filtered Directory link, and availability
 
 **Local Windows evidence, 12 December 2026.** The full Go suite passed 228 tests in `run.y7bCq2`. The focused collection passed 20 Newman assertions and Playwright passed all three checks in `run.2c0Wip`. A separate populated migration rehearsal upgraded from `000062` to `000063` and rolled back to `000062`, preserving the existing Diving Systems catalog row and its asset assignment.
 
+#### Showcase count with shared browser fixtures
+
+The Fedora run `run.OCbnkO` passed 31 of 32 browser tests. The Showcase assertion expected one asset, and the browser showed two because AMS Overview had already created eligible equipment in the shared database. The Showcase test now checks that its own fixtures increase the starting count by exactly one. It also checks that the individual compressor appears while the complete dive spread and unclassified pump stay outside the Showcase.
+
+The isolated Windows replay `run.8WHbCa` passed all three browser tests, with both AMS Overview tests running before the Showcase test.
+
+Run from the isolated Fedora checkout to replay the contributing spec and the Showcase journey against the same database:
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/ams-overview.spec.ts ../tests/regression/e2e/equipment-showcase.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
 ### App-wide search and filtering
 
 Go integration tests cover matches beyond the first 100 rows, filtered counts, Dubai expiry status, component and certificate scope, access grants, maintenance, and catalog filters. The HR/Admin and client-certificate Newman collections verify filtered responses and client access revocation. The existing Playwright specs check filter navigation, search text clearing on reload, and client searches against the real stack.
