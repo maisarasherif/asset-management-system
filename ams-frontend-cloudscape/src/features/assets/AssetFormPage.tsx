@@ -22,7 +22,6 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   createAsset,
   getAsset,
-  getTemplatePreview,
   getTemplate,
   listAllEquipmentTypes,
   searchProjects,
@@ -61,9 +60,6 @@ type AssetFormViewProps = {
   setTestOptions: (options: MultiselectProps.Option[]) => void;
   selectedTestOptions: MultiselectProps.Option[];
   templateLocked: boolean;
-  templatePreviewError: boolean;
-  templatePreviewLoading: boolean;
-  templateSummary: Awaited<ReturnType<typeof getTemplatePreview>> | undefined;
 };
 
 const DEFAULT_FORM: AssetInput = {
@@ -166,11 +162,6 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
 
   const selectedTemplateId = form.template_id;
   const isSingleEquipment = form.asset_kind === "SINGLE_EQUIPMENT";
-  const templatePreviewQuery = useQuery({
-    queryKey: ["template-preview", selectedTemplateId],
-    queryFn: () => getTemplatePreview(selectedTemplateId!),
-    enabled: Boolean(selectedTemplateId) && !isSingleEquipment,
-  });
 
   const saveMutation = useMutation({
     mutationFn: async (payload: AssetInput) => {
@@ -251,9 +242,11 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
   }
 
   let pageTitle = "Create diving system";
-  if (isEditing) pageTitle = showEquipmentFields ? "Edit equipment" : "Edit asset";
+  if (isEditing) {
+    const isDivingSystem = assetQuery.data?.register_scope === "DIVING_SYSTEMS";
+    pageTitle = showEquipmentFields ? "Edit equipment" : isDivingSystem ? "Edit system" : "Edit asset";
+  }
   const templateLocked = isEditing || isSingleEquipment;
-  const templateSummary = templatePreviewQuery.data;
 
   const handleSubmit = () => {
     if (!form.name.trim()) {
@@ -305,9 +298,6 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
       setTemplateOption={setTemplateOption}
       setTestOptions={setTestOptions}
       templateLocked={templateLocked}
-      templatePreviewError={templatePreviewQuery.isError}
-      templatePreviewLoading={templatePreviewQuery.isLoading}
-      templateSummary={templateSummary}
     />
   );
 }
@@ -330,13 +320,9 @@ function AssetFormView(props: AssetFormViewProps) {
   }
   return (
     <ContentLayout header={<AssetFormHeader {...props} />}>
-      <ColumnLayout columns={2} variant="text-grid">
+      <div style={{ maxInlineSize: "64rem" }}>
         <AssetInformation {...props} />
-        <SpaceBetween direction="vertical" size="l">
-          <WorkspaceImpact form={props.form} isSingleEquipment={props.isSingleEquipment} />
-          <TemplateOrEquipmentPreview {...props} />
-        </SpaceBetween>
-      </ColumnLayout>
+      </div>
     </ContentLayout>
   );
 }
@@ -362,11 +348,10 @@ function AssetFormHeader({
           )}
           <Button loading={savePending} variant="primary" onClick={onSubmit}
             disabled={showEquipmentFields && Boolean(parseSerials(form.serial_numbers).duplicate)}>
-            {showEquipmentFields ? "Save changes" : isEditing ? "Save asset" : "Create diving system"}
+            {!isEditing ? "Create diving system" : pageTitle === "Edit asset" ? "Save asset" : "Save changes"}
           </Button>
         </SpaceBetween>
       }
-      description="Asset records anchor the dashboard, component pane, and nested certificate workflows."
       variant="h1"
     >
       {pageTitle}
@@ -558,101 +543,5 @@ function AssetModeFields({
           }} />
       </FormField>
     </ColumnLayout>
-  );
-}
-
-function WorkspaceImpact({
-  form,
-  isSingleEquipment,
-}: {
-  form: AssetInput;
-  isSingleEquipment: boolean;
-}) {
-  return (
-    <Container header={<Header variant="h2">Workspace impact</Header>}>
-      <SpaceBetween direction="vertical" size="s">
-        <div className="summary-row">
-          <Box variant="awsui-key-label">Dashboard scope</Box>
-          <Box>Each asset drives its own donut and certificate summary.</Box>
-        </div>
-        <div className="summary-row">
-          <Box variant="awsui-key-label">Component navigation</Box>
-          <Box>
-            {isSingleEquipment
-              ? "The asset workspace opens directly to equipment certificates."
-              : "Components appear in the asset workspace left pane."}
-          </Box>
-        </div>
-        <div className="summary-row">
-          <Box variant="awsui-key-label">Certificates</Box>
-          <Box>
-            {isSingleEquipment
-              ? "Certificate slots are created from the selected test types."
-              : "Certificates remain nested inside the selected component."}
-          </Box>
-        </div>
-        <div className="summary-row">
-          <Box variant="awsui-key-label">Status preview</Box>
-          <Box>{humanizeEnum(form.status)}</Box>
-        </div>
-      </SpaceBetween>
-    </Container>
-  );
-}
-
-function TemplateOrEquipmentPreview(props: AssetFormViewProps) {
-  return (
-    <Container
-      header={<Header variant="h2">{props.isSingleEquipment ? "Equipment preview" : "Template preview"}</Header>}
-    >
-      <TemplatePreview {...props} />
-    </Container>
-  );
-}
-
-function TemplatePreview({
-  selectedTemplateId,
-  templatePreviewError,
-  templatePreviewLoading,
-  templateSummary,
-}: AssetFormViewProps) {
-  if (!selectedTemplateId) {
-    return (
-      <Box color="text-body-secondary">
-        Select a template if you want the backend to prebuild the asset's component structure.
-      </Box>
-    );
-  }
-
-  if (templatePreviewLoading) {
-    return <Box color="text-body-secondary">{"Loading template composition\u2026"}</Box>;
-  }
-
-  if (templatePreviewError) {
-    return (
-      <Alert type="warning">
-        The template summary could not be loaded. You can still save the asset.
-      </Alert>
-    );
-  }
-
-  if (!templateSummary) {
-    return <Box color="text-body-secondary">No template summary is available.</Box>;
-  }
-
-  return (
-    <SpaceBetween direction="vertical" size="s">
-      <div className="summary-row">
-        <Box variant="awsui-key-label">Components to create</Box>
-        <Box>{templateSummary.totalComponents}</Box>
-      </div>
-      <div className="summary-row">
-        <Box variant="awsui-key-label">Tests to create</Box>
-        <Box>{templateSummary.totalTests}</Box>
-      </div>
-      <Box color="text-body-secondary">
-        Creating the asset with this template will spin up its component structure immediately.
-      </Box>
-    </SpaceBetween>
   );
 }

@@ -588,10 +588,23 @@ test.describe("whole app regression", () => {
         "Asset information",
         "No project - warehouse",
       ]);
-      await expectRoute(page, `/assets/${fixture.assetId}/edit`, [
-        "Edit asset",
-        "Asset information",
-      ]);
+      await page.goto("/assets");
+      const systemCard = page.locator(".asset-directory-card").filter({
+        has: page.getByRole("link", { name: fixture.assetName, exact: true }),
+      });
+      const expectSystemEdit = async () => {
+        await expect(page).toHaveURL(new RegExp(`/assets/${fixture.assetId}/edit$`));
+        await expect(page.getByRole("heading", { name: "Edit system", exact: true })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Asset information" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: /Workspace impact|Template preview/ })).toHaveCount(0);
+      };
+      await systemCard.getByRole("button", { name: "Edit system", exact: true }).click();
+      await expectSystemEdit();
+
+      await page.goto(`/assets/${fixture.assetId}`);
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Edit system", exact: true }).click();
+      await expectSystemEdit();
       await expectRoute(page, `/assets/${fixture.warehouseAssetId}/edit`, [
         "Edit asset",
         "Asset information",
