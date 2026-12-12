@@ -11,6 +11,7 @@ import { getEquipmentShowcaseOverview, listAssets, listEquipmentShowcaseTypes } 
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { EquipmentCarousel } from "./EquipmentCarousel";
 import { EquipmentShowcaseDetails } from "./EquipmentShowcaseDetails";
+import { UnclassifiedAssets } from "./UnclassifiedAssets";
 import "./equipment-showcase.css";
 
 const pageSize = 18;
@@ -40,7 +41,7 @@ export function EquipmentShowcasePage() {
     queryFn: ({ pageParam }) => listAssets(pageParam, pageSize, assetFilters),
     getNextPageParam: ({ meta }) => meta.page < meta.total_pages ? meta.page + 1 : undefined,
   });
-  const title = <Header variant="h1">Equipment Showcase</Header>;
+  const title = <Header variant="h1" actions={isAdmin && <UnclassifiedAssets />}>Equipment Showcase</Header>;
   if (!activeType) {
     return <ContentLayout header={title}>
       {typesQuery.isPending && <StatusIndicator type="loading">Loading equipment types</StatusIndicator>}

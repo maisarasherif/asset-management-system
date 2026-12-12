@@ -8,8 +8,8 @@ import { EquipmentTypePicker } from "./EquipmentTypePicker";
 export function UnclassifiedAssets() {
   const [visible, setVisible] = useState(false);
   return <>
-    <Button onClick={() => setVisible(true)}>Unclassified</Button>
-    {visible && <Modal visible header="Unclassified assets" size="large" onDismiss={() => setVisible(false)}>
+    <Button onClick={() => setVisible(true)}>View unclassified equipment</Button>
+    {visible && <Modal visible header="Unclassified equipment" size="large" onDismiss={() => setVisible(false)}>
       <AssignmentList />
     </Modal>}
   </>;

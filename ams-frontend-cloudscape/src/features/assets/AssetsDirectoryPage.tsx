@@ -20,7 +20,6 @@ import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset } from "../../types/ams";
 import { formatDate } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
-import { UnclassifiedAssets } from "./UnclassifiedAssets";
 
 export function AssetsDirectoryPage() {
   const navigate = useNavigate();
@@ -74,12 +73,9 @@ export function AssetsDirectoryPage() {
           <Header
             actions={
               isAdmin ? (
-                <SpaceBetween direction="horizontal" size="xs">
-                  <UnclassifiedAssets />
-                  <Button variant="primary" onClick={() => navigate("/assets/new")}>
+                <Button variant="primary" onClick={() => navigate("/assets/new")}>
                   Create diving system
-                  </Button>
-                </SpaceBetween>
+                </Button>
               ) : undefined
             }
             variant="h1"

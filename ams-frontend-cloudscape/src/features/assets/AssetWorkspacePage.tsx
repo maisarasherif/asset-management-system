@@ -303,7 +303,7 @@ function AssetWorkspaceHeader({
               { id: "work-orders", text: "View work orders", href: `/work-orders?asset_id=${assetId}` },
               { id: "datasheet", text: "Open datasheet", href: asset.datasheet || undefined,
                 external: true, externalIconAriaLabel: "Opens in a new tab", disabled: !asset.datasheet },
-              ...(isAdmin ? [{ id: "edit-asset", text: "Edit asset", href: `/assets/${assetId}/edit` }] : []),
+              ...(isAdmin ? [{ id: "edit-asset", text: isSingleEquipment || asset.register_scope === "SHOWCASE" ? "Edit equipment" : "Edit asset", href: `/assets/${assetId}/edit` }] : []),
             ]}
             onItemFollow={(event) => {
               if (event.detail.id === "datasheet" || !event.detail.href) return;

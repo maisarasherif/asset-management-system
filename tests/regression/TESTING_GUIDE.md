@@ -2,7 +2,14 @@
 
 Authoritative guide, consolidated on 2 October 2026 from the isolated and Fedora staging guides and checked against the current `run-vps-isolated-tests.sh` and Playwright configuration. Maintain execution instructions here; the older guide files redirect to this document.
 
-Use the maintained [isolated runner](./run-vps-isolated-tests.sh) for Go integration regression, Newman API checks, and Playwright browser workflows. The same runner operates locally or on the remote Fedora server. These instructions do not establish that a server is configured or tests have passed.
+Use the maintained [isolated runner](./run-vps-isolated-tests.sh) for Go integration regression, Newman API checks, and Playwright browser workflows. Use the local and Fedora workflows below. These instructions do not establish that a server is configured or tests have passed.
+
+## Where to run tests
+
+- **Local (Codex).** Run only the Go regression suite, the frontend TypeScript check, and the frontend production build. Always disable Newman and Playwright when invoking the local isolated runner with `RUN_NEWMAN=0 RUN_PLAYWRIGHT=0`. Do not run Newman API or Playwright tests locally, including targeted and mocked tests.
+- **Fedora (user).** Provide two copy-ready commands for the user to run in the isolated Fedora checkout. The targeted command selects the Go tests, Newman collections, and Playwright specs relevant to the change. The complete command runs the full Go suite and Newman collections with the `maintenance-final` Playwright profile. Codex provides these commands and leaves execution to the user.
+
+This rule supersedes earlier local test instructions. Historical run evidence remains recorded below.
 
 ## Test layers and maintained files
 
@@ -78,7 +85,7 @@ Other feature-specific and mocked specs are opt-in through `E2E_SPECS`. The whol
 
 ### HR Training and Compliance Matrix
 
-Run the focused gate from the repository root in the isolated Fedora test checkout, or from Git Bash on a configured Windows workstation. The runner applies migration `000061` to a disposable database and runs the existing HR/Admin suites with the matrix cases.
+Run the focused gate from the repository root in the isolated Fedora test checkout. The runner applies migration `000061` to a disposable database and runs the existing HR/Admin suites with the matrix cases.
 
 ```bash
 RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
@@ -172,7 +179,7 @@ The existing runner already discovers these suites. Local checks passed the fron
 
 ### Central maintenance and spare parts verification
 
-Run the focused gate from the repository root. Use the maintained Fedora test checkout for release verification. The Windows runner is available through Git Bash for local verification.
+Run the focused gate from the repository root of the isolated Fedora test checkout.
 
 ```bash
 RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
@@ -373,7 +380,7 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 ### Porto shell and HR/Admin polish
 
-Run the focused gate from the repository root of a separate test checkout containing the current release candidate. On Windows, use Git Bash. The isolated runner uses a fresh test database and cleans up its own services and storage objects.
+Run the focused gate from the repository root of the isolated Fedora test checkout containing the current release candidate. The isolated runner uses a fresh test database and cleans up its own services and storage objects.
 
 ```bash
 RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
@@ -530,7 +537,7 @@ Migration `000064` adds the optional Catalog cover URL. The Showcase spec saves 
 
 **Local Windows evidence, 11 December 2026.** The Go stage of `run.1o2dBj` passed all 228 tests with zero failures or skips. The default frontend port could not be bound on Windows, so the remaining layers ran separately on alternate ports. Newman passed 15 assertions in `run.jtAeS3`. Playwright passed the Showcase journey and both whole-app checks in `run.c689QM`. Evidence is under `.vps-test-run/` in the test checkout.
 
-Run from the configured isolated checkout on Fedora or Windows Git Bash. Windows can select installed Chrome with `PLAYWRIGHT_BROWSER_CHANNEL=chrome`. If the default ports cannot be bound, set `API_PORT` and `FRONTEND_PORT` to verified free ports and leave `RECLAIM_TEST_PORTS=0`. The Windows browser verification used `API_PORT=24082 FRONTEND_PORT=24175`.
+Run from the configured isolated Fedora checkout. If the default ports cannot be bound, set `API_PORT` and `FRONTEND_PORT` to verified free ports and leave `RECLAIM_TEST_PORTS=0`.
 
 ```bash
 GO_TEST_RUN='^Test(EquipmentShowcase|SingleAssetEquipmentCreationRegression|TemplateConfigurationAndSpinUpRegression|UpdateAsset|PatchAsset|CreateCertificate|PatchCertificateStatus)$' \
@@ -550,7 +557,7 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 #### Diving Systems and Equipment Showcase
 
-Migration `000065` preserves existing types, assigns untyped template records to the Diving Systems view and lists the remaining untyped assets under **Diving Systems → Unclassified** for admin assignment. The first matching Catalog type appears by default in Showcase. Classified machines have a protected equipment record for serial numbers and whole-machine certificates. Their individual components retain their own certificates. An optional external certificate number records the issuer’s reference.
+Migration `000065` preserves existing types, assigns untyped template records to the Diving Systems view and lists the remaining untyped assets under **Equipment Showcase → View unclassified equipment** for admin assignment. The first matching Catalog type appears by default in Showcase. Classified machines have a protected equipment record for serial numbers and whole-machine certificates. Their individual components retain their own certificates. An optional external certificate number records the issuer’s reference.
 
 The focused run checks the directory split, admin assignment, comma-separated batches, duplicate rejection, Excel paste, serial search, and certificate management. Run the standalone collection first because it cleans up its test type before Showcase uses the same sort order. The broader `maintenance-final` command above is the release gate.
 
@@ -1003,15 +1010,21 @@ curl --noproxy '*' http://127.0.0.1:14175
 
 Use the chosen ports; the frontend exists only during Playwright's stack. Readiness failures print recent logs.
 
-## Local Windows option
+## Local Windows verification
 
-Remote Fedora is the feature's agreed test target. A configured Windows host can use the runner for local diagnosis through Git Bash:
+From the repository root, run the Go regression suite through the isolated runner using Git Bash.
 
 ```powershell
-& 'C:\Program Files\Git\bin\bash.exe' -c 'RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 bash tests/regression/run-vps-isolated-tests.sh'
+& 'C:\Program Files\Git\bin\bash.exe' -c 'RUN_GO_REGRESSION=1 RUN_NEWMAN=0 RUN_PLAYWRIGHT=0 RECLAIM_TEST_PORTS=0 bash tests/regression/run-vps-isolated-tests.sh'
 ```
 
 Run from the repository root. Use Git Bash rather than `C:\Windows\system32\bash.exe` (WSL), with required tools on PATH. If `python3` resolves to the Windows Store alias, use a temporary shim/PATH entry for a real Python executable. Apply the same database/storage isolation locally.
+
+Run the frontend TypeScript check and production build from `ams-frontend-cloudscape`. The build script runs `tsc -b` before Vite.
+
+```powershell
+npm run build
+```
 
 ## HR/Admin dashboard on `hr-db`
 

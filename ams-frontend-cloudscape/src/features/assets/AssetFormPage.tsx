@@ -45,6 +45,7 @@ type AssetFormViewProps = {
   form: AssetInput;
   isEditing: boolean;
   isSingleEquipment: boolean;
+  showEquipmentFields: boolean;
   navigate: ReturnType<typeof useNavigate>;
   onFormChange: Dispatch<SetStateAction<Partial<AssetInput>>>;
   onSubmit: () => void;
@@ -139,12 +140,14 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
   const [templateOption, setTemplateOption] = useState<SelectProps.Option | null>(null);
   const [testOptions, setTestOptions] = useState<MultiselectProps.Option[]>([]);
 
+  const showEquipmentFields = Boolean(equipment || assetQuery.data?.register_scope === "SHOWCASE" ||
+    assetQuery.data?.asset_kind === "SINGLE_EQUIPMENT");
   const baseForm = assetQuery.data
     ? {
       name: assetQuery.data.name,
       serial_numbers: assetQuery.data.serial_numbers,
-      manufacturer: equipment ? assetQuery.data.manufacturer : undefined,
-      model: equipment ? assetQuery.data.model : undefined,
+      manufacturer: showEquipmentFields ? assetQuery.data.manufacturer : undefined,
+      model: showEquipmentFields ? assetQuery.data.model : undefined,
       photo: assetQuery.data.photo || "",
       datasheet: assetQuery.data.datasheet || "",
       description: assetQuery.data.description || "",
@@ -247,7 +250,8 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
     );
   }
 
-  const pageTitle = isEditing ? "Edit asset" : "Create diving system";
+  let pageTitle = "Create diving system";
+  if (isEditing) pageTitle = showEquipmentFields ? "Edit equipment" : "Edit asset";
   const templateLocked = isEditing || isSingleEquipment;
   const templateSummary = templatePreviewQuery.data;
 
@@ -260,12 +264,12 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
       setErrorMessage("Diving Systems must be available in Catalog before you can create a system.");
       return;
     }
-    if (equipment && parseSerials(form.serial_numbers).duplicate) return;
+    if (showEquipmentFields && parseSerials(form.serial_numbers).duplicate) return;
     setErrorMessage("");
     saveMutation.mutate({
       ...form,
       equipment_type_id: isSingleEquipment ? undefined : equipment?.typeId ?? divingType?.equipment_type_id,
-      serial_numbers: equipment ? parseSerials(form.serial_numbers).values.join(", ") : undefined,
+      serial_numbers: showEquipmentFields ? parseSerials(form.serial_numbers).values.join(", ") : undefined,
       template_id: isSingleEquipment ? null : form.template_id,
       single_equipment: isSingleEquipment && !isEditing ? form.single_equipment : undefined,
       name: form.name.trim(),
@@ -285,6 +289,7 @@ export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
       form={form}
       isEditing={isEditing}
       isSingleEquipment={isSingleEquipment}
+      showEquipmentFields={showEquipmentFields}
       navigate={navigate}
       onFormChange={setForm}
       onSubmit={handleSubmit}
@@ -343,6 +348,8 @@ function AssetFormHeader({
   onSubmit,
   pageTitle,
   savePending,
+  showEquipmentFields,
+  form,
 }: AssetFormViewProps) {
   return (
     <Header
@@ -353,8 +360,9 @@ function AssetFormHeader({
           ) : (
             <Button onClick={() => navigate("/assets")}>Cancel</Button>
           )}
-          <Button loading={savePending} variant="primary" onClick={onSubmit}>
-            {isEditing ? "Save asset" : "Create diving system"}
+          <Button loading={savePending} variant="primary" onClick={onSubmit}
+            disabled={showEquipmentFields && Boolean(parseSerials(form.serial_numbers).duplicate)}>
+            {showEquipmentFields ? "Save changes" : isEditing ? "Save asset" : "Create diving system"}
           </Button>
         </SpaceBetween>
       }
@@ -383,14 +391,14 @@ function AssetInformation(props: AssetFormViewProps) {
       <Form>
         <SpaceBetween direction="vertical" size="l">
           {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
-          <FormField label={props.equipment ? "Equipment name" : "Asset name"} stretch>
+          <FormField label={props.showEquipmentFields ? "Equipment name" : "Asset name"} stretch>
             <Input
               value={form.name}
               onChange={({ detail }) => onFormChange((current) => ({ ...current, name: detail.value }))}
             />
           </FormField>
 
-          {props.equipment && <>
+          {props.showEquipmentFields && <>
             <FormField stretch label={"Serial numbers (" + serials.values.length + ")"}
               description="Separate serial numbers with commas or paste cells from Excel."
               errorText={serials.duplicate ? "Duplicate serial number: " + serials.duplicate : undefined}>

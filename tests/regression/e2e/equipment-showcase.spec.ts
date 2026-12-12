@@ -157,17 +157,32 @@ test("manages equipment and certificates separately from Diving Systems", async 
   await typeCard.focus();
   await page.keyboard.press("Space");
   await expect(card).toBeVisible();
+  await page.goto("/assets/" + asset.asset_id + "/edit");
+  await expect(page.getByRole("heading", { name: "Edit equipment", exact: true })).toBeVisible();
+  const legacySerials = page.getByRole("textbox", { name: /Serial numbers/ });
+  await expect(legacySerials).toHaveValue("SER-01, SER-02, SER-03");
+  await legacySerials.fill("SER-01, SER-02, SER-03, SER-04");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL(new RegExp("/assets/" + asset.asset_id + "$"));
+  await page.goto("/equipment-showcase?equipment_type_id=" + type.equipment_type_id + "&asset=" + asset.asset_id);
+  await expect(detail.getByText("SER-04")).toBeVisible();
+  await expect(detail.getByText(certName + " updated")).toBeVisible();
+
   await page.goto("/assets");
   await expect(page.getByRole("link", { name: spreadName, exact: true })).toHaveAttribute("href", "/assets/" + spread.asset_id);
   await expect(page.getByRole("link", { name: equipmentName, exact: true })).toHaveCount(0);
   await expect(page.getByText(otherAsset)).toHaveCount(0);
-  await page.getByRole("button", { name: "Unclassified" }).click();
+  const unclassifiedButton = page.getByRole("button", { name: "View unclassified equipment" });
+  await expect(unclassifiedButton).toHaveCount(0);
+  await page.getByRole("link", { name: "Equipment Showcase", exact: true }).click();
+  await unclassifiedButton.click();
   await dialog.getByRole("searchbox").fill(otherAsset);
   const unclassified = dialog.getByRole("row").filter({ hasText: otherAsset });
   await chooseOption(page, unclassified.getByRole("button", { name: /Equipment type|Choose a type/ }), "Diving Systems");
   await unclassified.getByRole("button", { name: "Assign" }).click();
   await expect(unclassified).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Diving Systems", exact: true }).click();
   await expect(page.getByRole("link", { name: otherAsset, exact: true })).toBeVisible();
 
   const assetList = new RegExp("/v1/assets\\?.*equipment_type_id=" + type.equipment_type_id);
