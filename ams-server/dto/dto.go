@@ -483,15 +483,17 @@ type CertificateResponse struct {
 // ==================== Equipment Type DTOs ====================
 
 type EquipmentTypeInput struct {
-	SortOrder         int32  `json:"sort_order" validate:"required,min=1"`
-	EquipmentTypeName string `json:"equipment_type_name" validate:"required,min=2,max=120"`
-	Description       string `json:"description"`
+	SortOrder         int32   `json:"sort_order" validate:"required,min=1"`
+	EquipmentTypeName string  `json:"equipment_type_name" validate:"required,min=2,max=120"`
+	Description       string  `json:"description"`
+	CoverImageURL     *string `json:"cover_image_url"`
 }
 
 type PatchEquipmentTypeInput struct {
 	SortOrder         *int32  `json:"sort_order" validate:"omitempty,min=1"`
 	EquipmentTypeName *string `json:"equipment_type_name" validate:"omitempty,min=2,max=120"`
 	Description       *string `json:"description"`
+	CoverImageURL     *string `json:"cover_image_url"`
 }
 
 // ==================== Asset Template DTOs ====================

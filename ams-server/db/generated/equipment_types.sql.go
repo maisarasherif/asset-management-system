@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countEquipmentTypes = `-- name: CountEquipmentTypes :one
@@ -44,6 +45,7 @@ INSERT INTO equipment_types (
     equipment_type_name,
     directory_only,
     description,
+    cover_image_url,
     created_at,
     updated_at
 )
@@ -53,6 +55,7 @@ VALUES (
     $2::text,
     lower(btrim($2::text)) = 'diving systems',
     $3,
+    $4,
     NOW(),
     NOW()
 )
@@ -62,6 +65,7 @@ RETURNING
     sort_order,
     equipment_type_name,
     description,
+    cover_image_url,
     created_at,
     updated_at
 `
@@ -70,6 +74,7 @@ type CreateEquipmentTypeParams struct {
 	SortOrder         int32  `json:"sort_order"`
 	EquipmentTypeName string `json:"equipment_type_name"`
 	Description       string `json:"description"`
+	CoverImageUrl     string `json:"cover_image_url"`
 }
 
 type CreateEquipmentTypeRow struct {
@@ -78,12 +83,18 @@ type CreateEquipmentTypeRow struct {
 	SortOrder         int32     `json:"sort_order"`
 	EquipmentTypeName string    `json:"equipment_type_name"`
 	Description       string    `json:"description"`
+	CoverImageUrl     string    `json:"cover_image_url"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 func (q *Queries) CreateEquipmentType(ctx context.Context, arg CreateEquipmentTypeParams) (CreateEquipmentTypeRow, error) {
-	row := q.db.QueryRow(ctx, createEquipmentType, arg.SortOrder, arg.EquipmentTypeName, arg.Description)
+	row := q.db.QueryRow(ctx, createEquipmentType,
+		arg.SortOrder,
+		arg.EquipmentTypeName,
+		arg.Description,
+		arg.CoverImageUrl,
+	)
 	var i CreateEquipmentTypeRow
 	err := row.Scan(
 		&i.EquipmentTypeID,
@@ -91,6 +102,7 @@ func (q *Queries) CreateEquipmentType(ctx context.Context, arg CreateEquipmentTy
 		&i.SortOrder,
 		&i.EquipmentTypeName,
 		&i.Description,
+		&i.CoverImageUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -116,6 +128,7 @@ SELECT
     sort_order,
     equipment_type_name,
     description,
+    cover_image_url,
     created_at,
     updated_at
 FROM equipment_types
@@ -136,6 +149,7 @@ type GetAllEquipmentTypesPaginatedRow struct {
 	SortOrder         int32     `json:"sort_order"`
 	EquipmentTypeName string    `json:"equipment_type_name"`
 	Description       string    `json:"description"`
+	CoverImageUrl     string    `json:"cover_image_url"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }
@@ -155,6 +169,7 @@ func (q *Queries) GetAllEquipmentTypesPaginated(ctx context.Context, arg GetAllE
 			&i.SortOrder,
 			&i.EquipmentTypeName,
 			&i.Description,
+			&i.CoverImageUrl,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -175,6 +190,7 @@ SELECT
     sort_order,
     equipment_type_name,
     description,
+    cover_image_url,
     created_at,
     updated_at
 FROM equipment_types
@@ -188,6 +204,7 @@ type GetEquipmentTypeByIDRow struct {
 	SortOrder         int32     `json:"sort_order"`
 	EquipmentTypeName string    `json:"equipment_type_name"`
 	Description       string    `json:"description"`
+	CoverImageUrl     string    `json:"cover_image_url"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }
@@ -201,6 +218,7 @@ func (q *Queries) GetEquipmentTypeByID(ctx context.Context, equipmentTypeID uuid
 		&i.SortOrder,
 		&i.EquipmentTypeName,
 		&i.Description,
+		&i.CoverImageUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -213,15 +231,17 @@ SET sort_order = $1,
     equipment_type_name = $2::text,
     directory_only = directory_only OR lower(btrim($2::text)) = 'diving systems',
     description = $3,
+    cover_image_url = COALESCE($4::text, cover_image_url),
     updated_at = NOW()
-WHERE equipment_type_id = $4
+WHERE equipment_type_id = $5
 `
 
 type UpdateEquipmentTypeParams struct {
-	SortOrder         int32     `json:"sort_order"`
-	EquipmentTypeName string    `json:"equipment_type_name"`
-	Description       string    `json:"description"`
-	EquipmentTypeID   uuid.UUID `json:"equipment_type_id"`
+	SortOrder         int32       `json:"sort_order"`
+	EquipmentTypeName string      `json:"equipment_type_name"`
+	Description       string      `json:"description"`
+	CoverImageUrl     pgtype.Text `json:"cover_image_url"`
+	EquipmentTypeID   uuid.UUID   `json:"equipment_type_id"`
 }
 
 func (q *Queries) UpdateEquipmentType(ctx context.Context, arg UpdateEquipmentTypeParams) (int64, error) {
@@ -229,6 +249,7 @@ func (q *Queries) UpdateEquipmentType(ctx context.Context, arg UpdateEquipmentTy
 		arg.SortOrder,
 		arg.EquipmentTypeName,
 		arg.Description,
+		arg.CoverImageUrl,
 		arg.EquipmentTypeID,
 	)
 	if err != nil {

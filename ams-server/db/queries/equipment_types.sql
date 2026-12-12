@@ -5,6 +5,7 @@ SELECT
     sort_order,
     equipment_type_name,
     description,
+    cover_image_url,
     created_at,
     updated_at
 FROM equipment_types
@@ -23,6 +24,7 @@ SELECT
     sort_order,
     equipment_type_name,
     description,
+    cover_image_url,
     created_at,
     updated_at
 FROM equipment_types
@@ -36,6 +38,7 @@ INSERT INTO equipment_types (
     equipment_type_name,
     directory_only,
     description,
+    cover_image_url,
     created_at,
     updated_at
 )
@@ -45,6 +48,7 @@ VALUES (
     sqlc.arg(equipment_type_name)::text,
     lower(btrim(sqlc.arg(equipment_type_name)::text)) = 'diving systems',
     sqlc.arg(description),
+    sqlc.arg(cover_image_url),
     NOW(),
     NOW()
 )
@@ -54,6 +58,7 @@ RETURNING
     sort_order,
     equipment_type_name,
     description,
+    cover_image_url,
     created_at,
     updated_at;
 
@@ -63,6 +68,7 @@ SET sort_order = sqlc.arg(sort_order),
     equipment_type_name = sqlc.arg(equipment_type_name)::text,
     directory_only = directory_only OR lower(btrim(sqlc.arg(equipment_type_name)::text)) = 'diving systems',
     description = sqlc.arg(description),
+    cover_image_url = COALESCE(sqlc.narg(cover_image_url)::text, cover_image_url),
     updated_at = NOW()
 WHERE equipment_type_id = sqlc.arg(equipment_type_id);
 

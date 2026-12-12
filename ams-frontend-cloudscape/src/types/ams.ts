@@ -543,6 +543,7 @@ export interface EquipmentType {
   sort_order: number;
   equipment_type_name: string;
   description: string;
+  cover_image_url: string;
   created_at: string;
   updated_at: string;
 }
@@ -908,6 +909,7 @@ export interface EquipmentTypeInput {
   equipment_type_name: string;
   description: string;
   sort_order: number;
+  cover_image_url?: string;
 }
 
 export interface AssetDashboardData {

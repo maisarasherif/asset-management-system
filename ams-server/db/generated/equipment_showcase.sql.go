@@ -64,17 +64,9 @@ func (q *Queries) GetEquipmentShowcaseOverview(ctx context.Context, arg GetEquip
 
 const listEquipmentShowcaseTypes = `-- name: ListEquipmentShowcaseTypes :many
 SELECT et.equipment_type_id, et.equipment_type_name,
-       COALESCE(cover.photo, '')::text AS photo
+       et.cover_image_url AS photo
 FROM equipment_types et
 JOIN showcase_equipment_types st USING (equipment_type_id)
-LEFT JOIN LATERAL (
-    SELECT a.photo
-    FROM assets a
-    JOIN showcase_equipment_assets ac USING (asset_id)
-    WHERE ac.equipment_type_id = et.equipment_type_id AND a.photo <> ''
-    ORDER BY a.asset_id
-    LIMIT 1
-) cover ON true
 ORDER BY et.sort_order, et.created_at, et.equipment_type_id
 `
 

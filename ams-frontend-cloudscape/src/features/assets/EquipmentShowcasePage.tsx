@@ -33,7 +33,6 @@ export function EquipmentShowcasePage() {
   const assets = assetQuery.data?.pages.flatMap(({ data }) => data ?? []) ?? [];
   const selected = assets.find((asset) => asset.asset_id === selectedId);
   const scope = typeId ? types.find((type) => type.equipment_type_id === typeId)?.equipment_type_name ?? "Equipment type" : "All equipment";
-  const allPhoto = types.find((type) => type.photo)?.photo || (!typeId ? assets.find((asset) => asset.photo)?.photo : undefined);
   const directory = "/assets?" + listQueryString(assetFilters);
   const activeTab = selected && params.get("view") !== "overview" ? "asset" : "type";
   const count = assetQuery.data?.pages[0]?.meta.total;
@@ -62,7 +61,7 @@ export function EquipmentShowcasePage() {
           The equipment types could not be loaded.
         </Alert>}
         <EquipmentCarousel title="Equipment types" label="Equipment types" layout="types" itemCount={types.length + 1}>
-          <ShowcaseCard name="All equipment" photo={allPhoto} selected={!typeId} onSelect={() => selectType("")} />
+          <ShowcaseCard name="All equipment" selected={!typeId} onSelect={() => selectType("")} />
           {types.map((type) => <ShowcaseCard key={type.equipment_type_id} name={type.equipment_type_name}
             photo={type.photo} selected={type.equipment_type_id === typeId} onSelect={() => selectType(type.equipment_type_id)} />)}
         </EquipmentCarousel>

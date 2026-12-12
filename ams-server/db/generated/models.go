@@ -303,6 +303,7 @@ type EquipmentType struct {
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 	DirectoryOnly     bool      `json:"directory_only"`
+	CoverImageUrl     string    `json:"cover_image_url"`
 }
 
 type ForgotPasswordRateLimit struct {

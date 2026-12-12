@@ -14,7 +14,21 @@ func TestEquipmentShowcase(t *testing.T) {
 		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, method, "/v1"+path, payload, status))
 	}
 	emptyType := createEquipmentType(t, h, "Showcase workboats", 20)
-	equipmentType := createEquipmentType(t, h, "Diving Equipment", 10)
+	cover := "https://example.invalid/diving-equipment.jpg"
+	createdType := call(http.MethodPost, "/equipment-type", map[string]any{
+		"equipment_type_name": "Diving Equipment", "sort_order": 10, "cover_image_url": " " + cover + " ",
+	}, http.StatusCreated)
+	equipmentType := stringField(t, createdType, "equipment_type_id")
+	typePath := "/equipment-type/" + equipmentType
+	assertField(t, createdType, "cover_image_url", cover)
+	call(http.MethodPut, typePath, map[string]any{
+		"equipment_type_name": "Diving Equipment", "sort_order": 10, "description": "Diving tools",
+	}, http.StatusOK)
+	assertField(t, call(http.MethodGet, typePath, nil, http.StatusOK), "cover_image_url", cover)
+	call(http.MethodPatch, typePath, map[string]any{"cover_image_url": "data:image/png;base64,AA"}, http.StatusBadRequest)
+	call(http.MethodPatch, typePath, map[string]any{"cover_image_url": ""}, http.StatusOK)
+	assertField(t, call(http.MethodGet, typePath, nil, http.StatusOK), "cover_image_url", "")
+	call(http.MethodPatch, typePath, map[string]any{"cover_image_url": cover}, http.StatusOK)
 	diveSystems := createEquipmentType(t, h, "Diving Systems", 30)
 	testType := createTestType(t, h, "Showcase visual inspection", 12)
 	photo := "https://example.invalid/showcase-generator.jpg"
@@ -57,7 +71,7 @@ func TestEquipmentShowcase(t *testing.T) {
 		t.Fatalf("expected two fixture types, got %v", matchingTypes)
 	}
 	assertField(t, matchingTypes[0], "equipment_type_id", equipmentType)
-	assertField(t, matchingTypes[0], "photo", photo)
+	assertField(t, matchingTypes[0], "photo", cover)
 	assertField(t, matchingTypes[1], "equipment_type_id", emptyType)
 	assertField(t, matchingTypes[1], "photo", "")
 

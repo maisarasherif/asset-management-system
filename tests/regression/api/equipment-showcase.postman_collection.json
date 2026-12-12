@@ -103,7 +103,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"equipment_type_name\": \"Diving Equipment {{suffix}}\",\n  \"sort_order\": 10\n}"
+          "raw": "{\n  \"equipment_type_name\": \"Diving Equipment {{suffix}}\",\n  \"sort_order\": 10,\n  \"cover_image_url\": \"https://example.invalid/diving-equipment-cover.jpg\"\n}"
         }
       },
       "event": [
@@ -336,7 +336,7 @@
       ]
     },
     {
-      "name": "List catalog cards with a representative photo",
+      "name": "List catalog cards with their configured cover",
       "request": {
         "method": "GET",
         "url": "{{baseUrl}}/equipment-showcase/types"
@@ -347,11 +347,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"List catalog cards with a representative photo\", () => {",
+              "pm.test(\"List catalog cards with their configured cover\", () => {",
               "  pm.response.to.have.status(200);",
               "  const types = pm.response.json().filter(item => [pm.collectionVariables.get('typeId'), pm.collectionVariables.get('emptyTypeId')].includes(item.equipment_type_id));",
               "  pm.expect(types.map(item => item.equipment_type_id)).to.eql([pm.collectionVariables.get('typeId'), pm.collectionVariables.get('emptyTypeId')]);",
-              "  pm.expect(types[0].photo).to.equal('https://example.invalid/showcase-vessel.jpg');",
+              "  pm.expect(types[0].photo).to.equal('https://example.invalid/diving-equipment-cover.jpg');",
               "  pm.expect(types[1].photo).to.equal('');",
               "  pm.expect(pm.response.json().map(item => item.equipment_type_id)).not.to.include(pm.collectionVariables.get('diveSystemTypeId'));",
               "});"

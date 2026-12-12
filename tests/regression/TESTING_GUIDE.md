@@ -526,6 +526,8 @@ The production build, focused lint, Go test compilation, catalog browser spec ty
 
 Migration `000062` adds an optional catalog type for componentized assets. Standalone equipment keeps its existing type. Go and Newman exercise both representations, catalog ordering and photos, overview counts, and type filters combined with reference lookup. Playwright covers keyboard selection, the shared quarantine and certificate statuses, navigation to the filtered directory and back, the empty type, retry, and layout at 390, 1024, 1440, and 1920 px.
 
+Migration `000064` adds the optional Catalog cover URL. The Showcase spec saves and reopens a cover in Catalog, then checks that the type card uses it and the individual card uses the asset photo. For a cover-only browser check, set `E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts'` in the isolated runner command.
+
 **Local Windows evidence, 11 December 2026.** The Go stage of `run.1o2dBj` passed all 228 tests with zero failures or skips. The default frontend port could not be bound on Windows, so the remaining layers ran separately on alternate ports. Newman passed 15 assertions in `run.jtAeS3`. Playwright passed the Showcase journey and both whole-app checks in `run.c689QM`. Evidence is under `.vps-test-run/` in the test checkout.
 
 Run from the configured isolated checkout on Fedora or Windows Git Bash. Windows can select installed Chrome with `PLAYWRIGHT_BROWSER_CHANNEL=chrome`. If the default ports cannot be bound, set `API_PORT` and `FRONTEND_PORT` to verified free ports and leave `RECLAIM_TEST_PORTS=0`. The Windows browser verification used `API_PORT=24082 FRONTEND_PORT=24175`.

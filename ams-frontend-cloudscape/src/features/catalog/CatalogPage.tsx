@@ -100,6 +100,7 @@ type EquipmentTypeEditor =
       equipment_type_name: string;
       sort_order: string;
       description: string;
+      cover_image_url: string;
     }
   | null;
 
@@ -353,6 +354,7 @@ function useCatalogMutations({
         equipment_type_name: editor.equipment_type_name.trim(),
         sort_order: Number(editor.sort_order),
         description: editor.description.trim(),
+        cover_image_url: editor.cover_image_url.trim(),
       };
 
       return editor.mode === "create"
@@ -762,6 +764,7 @@ export function CatalogPage() {
           equipment_type_name: equipmentType.equipment_type_name,
           sort_order: String(equipmentType.sort_order),
           description: equipmentType.description || "",
+          cover_image_url: equipmentType.cover_image_url || "",
         });
       },
       onEditMainCategory: (mainCategory) => {
@@ -939,6 +942,7 @@ export function CatalogPage() {
           equipment_type_name: "",
           sort_order: String(getNextEquipmentTypeSortOrder(equipmentTypesQuery.data)),
           description: "",
+          cover_image_url: "",
         });
       }}
       onCreateMainCategory={() => {
@@ -1949,6 +1953,15 @@ function EquipmentTypeEditorModal({
             value={draft?.sort_order || ""}
             onChange={({ detail }) =>
               setDraft((current) => current && { ...current, sort_order: detail.value })
+            }
+          />
+        </FormField>
+        <FormField label="Cover image URL" description="Optional. Use a direct image link for this type’s Equipment Showcase card.">
+          <Input
+            type="url"
+            value={draft?.cover_image_url || ""}
+            onChange={({ detail }) =>
+              setDraft((current) => current && { ...current, cover_image_url: detail.value })
             }
           />
         </FormField>

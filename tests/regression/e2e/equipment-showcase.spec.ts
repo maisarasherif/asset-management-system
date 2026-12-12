@@ -30,7 +30,8 @@ test("browses equipment, verifies status and deadlines, and carries the type int
     method: "POST", status: 201, data: { test_name: "Showcase load test " + suffix, validity_duration: 12, requires_renewal: true },
   });
   const photo = "https://example.invalid/equipment-showcase.jpg";
-  await page.route(photo, (route) => route.fulfill({
+  const cover = "https://example.invalid/diving-equipment-cover.jpg";
+  await page.route(/^https:\/\/example\.invalid\/(equipment-showcase|diving-equipment-cover)\.jpg$/, (route) => route.fulfill({
     contentType: "image/svg+xml",
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="#5b748b"/></svg>',
   }));
@@ -59,6 +60,18 @@ test("browses equipment, verifies status and deadlines, and carries the type int
     method: "POST", status: 201, data: { asset_id: asset.asset_id, reason: "Workshop check" },
   });
 
+  await page.goto("/catalog");
+  const equipmentTypeRow = page.getByRole("row").filter({ hasText: individualType });
+  await equipmentTypeRow.getByRole("button", { name: "Edit", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Edit equipment type" });
+  await expect(editor.getByRole("textbox", { name: "Cover image URL" })).toHaveValue("");
+  await editor.getByRole("textbox", { name: "Cover image URL" }).fill(cover);
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect(editor).toBeHidden();
+  await equipmentTypeRow.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(editor.getByRole("textbox", { name: "Cover image URL" })).toHaveValue(cover);
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+
   await page.getByRole("link", { name: "Equipment Showcase", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Equipment Showcase", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", {
@@ -69,12 +82,13 @@ test("browses equipment, verifies status and deadlines, and carries the type int
   await expect(page.getByRole("button", { name: new RegExp(spreadName) })).toHaveCount(0);
   await expect(page.getByRole("button", { name: new RegExp(otherAsset) })).toHaveCount(0);
   const typeCard = page.getByRole("button", { name: individualType, exact: true });
-  await expect(typeCard.locator("img")).toHaveAttribute("src", photo);
+  await expect(typeCard.locator("img")).toHaveAttribute("src", cover);
   await typeCard.focus();
   await page.keyboard.press("Space");
   await expect(typeCard).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: individualType + " overview" })).toBeVisible();
   const card = page.getByRole("button", { name: new RegExp(equipmentName) });
+  await expect(card.locator("img")).toHaveAttribute("src", photo);
   await expect(card).toContainText("Red tag · Quarantined");
   await expect(page.getByRole("button", { name: new RegExp(otherAsset) })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Next equipment", exact: true })).toHaveCount(0);

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 	"github.com/maisarasherif/asset-management-system/ams-server/dto"
@@ -87,6 +89,11 @@ func AddEquipmentType(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		coverImageURL, ok := readEquipmentTypeCoverImageURL(c, input.CoverImageURL)
+		if !ok {
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
@@ -94,6 +101,7 @@ func AddEquipmentType(pool *pgxpool.Pool) gin.HandlerFunc {
 			SortOrder:         input.SortOrder,
 			EquipmentTypeName: input.EquipmentTypeName,
 			Description:       input.Description,
+			CoverImageUrl:     coverImageURL.String,
 		})
 		if err != nil {
 			if isUniqueViolation(err) {
@@ -125,6 +133,11 @@ func UpdateEquipmentType(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		coverImageURL, ok := readEquipmentTypeCoverImageURL(c, input.CoverImageURL)
+		if !ok {
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
@@ -132,6 +145,7 @@ func UpdateEquipmentType(pool *pgxpool.Pool) gin.HandlerFunc {
 			SortOrder:         input.SortOrder,
 			EquipmentTypeName: input.EquipmentTypeName,
 			Description:       input.Description,
+			CoverImageUrl:     coverImageURL,
 			EquipmentTypeID:   equipmentTypeID,
 		})
 		if err != nil {
@@ -168,6 +182,11 @@ func PatchEquipmentType(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		coverImageURL, ok := readEquipmentTypeCoverImageURL(c, input.CoverImageURL)
+		if !ok {
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
@@ -200,6 +219,7 @@ func PatchEquipmentType(pool *pgxpool.Pool) gin.HandlerFunc {
 			SortOrder:         sortOrder,
 			EquipmentTypeName: equipmentTypeName,
 			Description:       description,
+			CoverImageUrl:     coverImageURL,
 			EquipmentTypeID:   equipmentTypeID,
 		})
 		if err != nil {
@@ -217,6 +237,18 @@ func PatchEquipmentType(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		c.JSON(http.StatusOK, gin.H{"message": "equipment type updated successfully"})
 	}
+}
+
+func readEquipmentTypeCoverImageURL(c *gin.Context, input *string) (pgtype.Text, bool) {
+	if input == nil {
+		return pgtype.Text{}, true
+	}
+	coverImageURL := strings.TrimSpace(*input)
+	if err := validate.Var(coverImageURL, "omitempty,http_url"); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Cover image URL must be a valid HTTP or HTTPS URL."})
+		return pgtype.Text{}, false
+	}
+	return pgtype.Text{String: coverImageURL, Valid: true}, true
 }
 
 func DeleteEquipmentType(pool *pgxpool.Pool) gin.HandlerFunc {
