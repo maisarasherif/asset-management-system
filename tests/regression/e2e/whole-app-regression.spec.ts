@@ -579,14 +579,13 @@ test.describe("whole app regression", () => {
         "Certificate action queue",
       ]);
       await expectRoute(page, "/assets", [
-        "Assets directory",
+        "Diving Systems",
         fixture.assetName,
-        fixture.warehouseAssetName,
-        "No project - warehouse",
+        "Unclassified",
       ]);
       await expectRoute(page, "/equipment-showcase", ["Equipment Showcase", /Type overview|No equipment types available/]);
       await expectRoute(page, "/assets/new", [
-        "Create asset",
+        "Create diving system",
         "Asset information",
         "No project - warehouse",
       ]);

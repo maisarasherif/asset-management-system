@@ -74,11 +74,14 @@ function categoryRulesAllowCompetentPerson(allowedCategoryIDs: string[], person:
   return allowedCategoryIDs.length === 0 || allowedCategoryIDs.includes(person.competency_category_id);
 }
 
-export function CertificateDetailPage() {
+export function CertificateDetailPage({ inline }: {
+  inline?: { assetId: string; componentId: string; certificateId: string };
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const { assetId, componentId, certificateId } = useParams();
+  const params = useParams();
+  const { assetId, componentId, certificateId } = inline ?? params;
   const { isAdmin } = useAuth();
   const { error, success } = useFlashbar();
   const approvalId = useRef<string | null>(null);
@@ -276,6 +279,7 @@ export function CertificateDetailPage() {
     ) ?? null;
 
   return renderCertificateDetailPage({
+    embedded: Boolean(inline),
     asset: assetQuery.data,
     assetId,
     certificate: certificateQuery.data,
@@ -336,6 +340,7 @@ interface CertificateDetailPageViewProps {
   fileInputKey: number;
   isAdmin: boolean;
   locationPath: string;
+  embedded: boolean;
   navigate: ReturnType<typeof useNavigate>;
   onDownload: () => void;
   onExpiryDateChange: (value: string) => void;
@@ -370,6 +375,7 @@ function renderCertificateDetailPage({
   fileInputKey,
   isAdmin,
   locationPath,
+  embedded,
   navigate,
   onDownload,
   onExpiryDateChange,
@@ -393,14 +399,14 @@ function renderCertificateDetailPage({
         <Header
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button
+              {!embedded && <Button
                 onClick={() =>
                   navigate(`/assets/${assetId}?component=${componentId}`)
                 }
               >
                 Back to asset
-              </Button>
-              {isAdmin ? (
+              </Button>}
+              {isAdmin && !embedded ? (
                 <Button
                   onClick={() =>
                     navigate(
@@ -466,6 +472,10 @@ function renderCertificateDetailPage({
                 <Box variant="awsui-key-label">Component</Box>
                 <Box>{component.name}</Box>
               </div>
+              {certificate.external_number && <div className="summary-row">
+                <Box variant="awsui-key-label">Certificate number</Box>
+                <Box>{certificate.external_number}</Box>
+              </div>}
               <div className="summary-row">
                 <Box variant="awsui-key-label">IMCA Ref</Box>
                 <Box>{certificate.imca_ref || "Not set"}</Box>

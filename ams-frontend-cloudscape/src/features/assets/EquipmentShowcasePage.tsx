@@ -1,11 +1,13 @@
-import { Alert, Box, Button, ColumnLayout, Container, ContentLayout, Header, Icon, SpaceBetween, StatusIndicator, Tabs } from "@cloudscape-design/components";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Alert, Box, Button, ColumnLayout, Container, ContentLayout, Header, Icon, Input, SpaceBetween, StatusIndicator, Tabs } from "@cloudscape-design/components";
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PageEmpty } from "../../components/shared/PageStates";
-import { RouterLink } from "../../components/shared/RouterLink";
+import { useAuth } from "../../providers/auth-context";
+import { AssetFormPage } from "./AssetFormPage";
+import { EquipmentSerials } from "./EquipmentSerials";
+import type { Asset } from "../../types/ams";
 import { getEquipmentShowcaseOverview, listAssets, listEquipmentShowcaseTypes } from "../../lib/api/ams";
-import { listQueryString } from "../../lib/api/list-query";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { EquipmentCarousel } from "./EquipmentCarousel";
 import { EquipmentShowcaseDetails } from "./EquipmentShowcaseDetails";
@@ -15,6 +17,9 @@ const pageSize = 18;
 
 export function EquipmentShowcasePage() {
   const [params, setParams] = useSearchParams();
+  const { isAdmin } = useAuth();
+  const [editor, setEditor] = useState<"create" | "edit" | null>(null);
+  const search = params.get("search") ?? "";
   const requestedTypeId = params.get("equipment_type_id");
   const selectedId = params.get("asset") ?? "";
   const typesQuery = useQuery({
@@ -25,10 +30,12 @@ export function EquipmentShowcasePage() {
   const types = typesQuery.data ?? [];
   const activeType = types.find((type) => type.equipment_type_id === requestedTypeId) ?? types[0];
   const typeId = activeType?.equipment_type_id;
-  const assetFilters = { equipment_type_id: typeId, scope: "SHOWCASE" };
+  const assetFilters = { equipment_type_id: typeId, scope: "SHOWCASE", search };
+  const cache = useQueryClient();
+  const listKey = ["assets", "equipment-showcase", typeId, search];
   const assetQuery = useInfiniteQuery({
     enabled: Boolean(typeId),
-    queryKey: ["assets", "equipment-showcase", typeId],
+    queryKey: listKey,
     initialPageParam: 1,
     queryFn: ({ pageParam }) => listAssets(pageParam, pageSize, assetFilters),
     getNextPageParam: ({ meta }) => meta.page < meta.total_pages ? meta.page + 1 : undefined,
@@ -47,7 +54,6 @@ export function EquipmentShowcasePage() {
   const assets = assetQuery.data?.pages.flatMap(({ data }) => data ?? []) ?? [];
   const selected = assets.find((asset) => asset.asset_id === selectedId);
   const scope = activeType.equipment_type_name;
-  const directory = "/assets?" + listQueryString(assetFilters);
   const activeTab = selected && params.get("view") !== "overview" ? "asset" : "type";
   const count = assetQuery.data?.pages[0]?.meta.total;
   const showListError = assetQuery.isError && !assetQuery.data;
@@ -58,10 +64,12 @@ export function EquipmentShowcasePage() {
     setParams(next, { preventScrollReset: true });
   }
 
-  function selectAsset(id: string) {
+  function selectAsset(id: string, filter = search) {
     const next = new URLSearchParams(params);
     next.set("equipment_type_id", typeId);
     next.set("asset", id);
+    if (filter) next.set("search", filter);
+    else next.delete("search");
     next.delete("view");
     setParams(next, { preventScrollReset: true });
   }
@@ -74,7 +82,15 @@ export function EquipmentShowcasePage() {
             photo={type.photo} selected={type.equipment_type_id === typeId} onSelect={() => selectType(type.equipment_type_id)} />)}
         </EquipmentCarousel>
         <EquipmentCarousel key={typeId} title={scope} label="Equipment" layout="assets" counter={count == null ? undefined : "(" + count.toLocaleString() + ")"}
-          itemCount={assets.length} actions={<RouterLink to={directory}>View in Asset Directory</RouterLink>}>
+          itemCount={assets.length} actions={<>
+            <Input type="search" ariaLabel="Search equipment" placeholder="Name or serial number" value={search}
+              onChange={({ detail }) => {
+                const next = new URLSearchParams({ equipment_type_id: typeId });
+                if (detail.value) next.set("search", detail.value);
+                setParams(next, { replace: true, preventScrollReset: true });
+              }} />
+            {isAdmin && <Button iconName="add-plus" variant="primary" onClick={() => setEditor("create")}>Add equipment</Button>}
+          </>}>
           {assets.map((asset) => <ShowcaseCard key={asset.asset_id} name={asset.name} photo={asset.photo}
             selected={asset.asset_id === selectedId} onSelect={() => selectAsset(asset.asset_id)}>
             <Box variant="span" color="text-body-secondary" fontSize="body-s"><span translate="no">{asset.display_id}</span></Box>
@@ -86,8 +102,8 @@ export function EquipmentShowcasePage() {
           The equipment list could not be loaded.
         </Alert>}
         {assetQuery.isSuccess && assets.length === 0 && <PageEmpty embedded
-          title="No equipment in this type"
-          description="Assign this type to equipment in Asset Directory to see it here." />}
+          title={search ? "No matching equipment" : "No equipment in this type"}
+          description={search ? "Try another name or serial number." : "Equipment added to this type will appear here."} />}
         {assetQuery.hasNextPage && <div className="equipment-showcase__load-more">
           <Button loading={assetQuery.isFetchingNextPage} onClick={() => void assetQuery.fetchNextPage()}>
             {assetQuery.isFetchNextPageError ? "Retry loading more equipment" : "Load more equipment"}
@@ -100,16 +116,30 @@ export function EquipmentShowcasePage() {
           else next.delete("view");
           setParams(next, { preventScrollReset: true });
         }} tabs={[
-          { id: "type", label: "Type overview", content: <EquipmentOverview typeId={typeId} scope={scope} /> },
+          { id: "type", label: "Type overview", content: <EquipmentOverview typeId={typeId} scope={scope} assets={assets} /> },
           { id: "asset", label: "Equipment details", disabled: !selected,
-            content: selected && <EquipmentShowcaseDetails asset={selected} /> },
+            content: selected && <EquipmentShowcaseDetails key={selected.asset_id} asset={selected} onEdit={() => setEditor("edit")} /> },
         ]} />
       </SpaceBetween>
+      {isAdmin && editor && (editor === "create" || selected) && <AssetFormPage equipment={{
+        typeId, typeName: scope, assetId: editor === "edit" ? selected?.asset_id : undefined,
+        onClose: () => setEditor(null),
+        onSaved: id => {
+          setEditor(null);
+          const refreshed = cache.getQueryData<InfiniteData<Awaited<ReturnType<typeof listAssets>>>>(listKey);
+          const stillListed = refreshed?.pages.some(page => page.data?.some(asset => asset.asset_id === id));
+          selectAsset(id, editor === "create" ? "" : stillListed ? search : selected?.display_id);
+        },
+      }} />}
     </div>
   </ContentLayout>;
 }
 
-function EquipmentOverview({ typeId, scope }: { typeId: string; scope: string }) {
+function EquipmentOverview({ typeId, scope, assets }: {
+  typeId: string;
+  scope: string;
+  assets: Asset[];
+}) {
   const query = useQuery({
     queryKey: ["assets", "equipment-showcase-overview", typeId],
     queryFn: () => getEquipmentShowcaseOverview(typeId),
@@ -129,6 +159,10 @@ function EquipmentOverview({ typeId, scope }: { typeId: string; scope: string })
         <div><Box variant="awsui-key-label">Inactive</Box>{overview.inactive.toLocaleString()}</div>
       </ColumnLayout>
       <Box color="text-body-secondary">{overview.certificate_attention.toLocaleString()} assets with certificates overdue or due within 30 days</Box>
+      {assets.map(asset => <div key={asset.asset_id} className="equipment-showcase__insight">
+        <Box fontWeight="bold">{asset.name} · {asset.display_id}</Box>
+        <EquipmentSerials serials={asset.serial_numbers} />
+      </div>)}
     </SpaceBetween>}
   </Container>;
 }

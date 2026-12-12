@@ -595,6 +595,13 @@ export function updateAsset(assetId: string, payload: AssetInput) {
   });
 }
 
+export function assignEquipmentType(assetId: string, typeId: string) {
+  return apiRequest<MessageResponse>("/v1/asset/" + assetId, {
+    method: "PATCH",
+    body: JSON.stringify({ equipment_type_id: typeId }),
+  });
+}
+
 export function deleteAsset(assetId: string) {
   return apiRequest<MessageResponse>(`/v1/asset/${assetId}`, {
     method: "DELETE",

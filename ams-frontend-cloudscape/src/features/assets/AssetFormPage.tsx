@@ -10,6 +10,7 @@ import {
   FormField,
   Header,
   Input,
+  Modal,
   SpaceBetween,
   Textarea,
   type MultiselectProps,
@@ -23,7 +24,7 @@ import {
   getAsset,
   getTemplatePreview,
   getTemplate,
-  listEquipmentTypes,
+  listAllEquipmentTypes,
   searchProjects,
   searchTestTypes,
   searchTemplates,
@@ -33,8 +34,8 @@ import { Select } from "../../components/shared/OptimizedSelect";
 import { PageError, PageLoading } from "../../components/shared/PageStates";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
-import type { AssetInput, AssetStatus, AssetTemplate, EquipmentType, Project, TestType } from "../../types/ams";
-import { EquipmentTypePicker } from "./EquipmentTypePicker";
+import type { AssetInput, AssetStatus, AssetTemplate, Project, TestType } from "../../types/ams";
+import { parseSerials } from "./equipmentSerialNumbers";
 import { formatRenewalDuration, humanizeEnum } from "../../utils/format";
 
 type AssetFormViewProps = {
@@ -51,12 +52,11 @@ type AssetFormViewProps = {
   savePending: boolean;
   selectedAssignedProjectOption: SelectProps.Option | null;
   selectedAssetKindOption: SelectProps.Option | null;
-  selectedEquipmentTypeOption: SelectProps.Option | null;
+  equipment?: EquipmentEditor;
   selectedStatusOption: SelectProps.Option | null;
   selectedTemplateId: string | null;
   selectedTemplateOption: SelectProps.Option | null;
   setTemplateOption: (option: SelectProps.Option | null) => void;
-  setEquipmentOption: (option: SelectProps.Option | null) => void;
   setTestOptions: (options: MultiselectProps.Option[]) => void;
   selectedTestOptions: MultiselectProps.Option[];
   templateLocked: boolean;
@@ -84,12 +84,12 @@ const STATUS_OPTIONS: SelectProps.Option[] = [
 
 const ASSET_KIND_OPTIONS: SelectProps.Option[] = [
   {
-    label: "Componentized asset",
+    label: "Equipment with components",
     description: "Use components, categories, templates, and component-level certificates.",
     value: "COMPONENTIZED",
   },
   {
-    label: "Single-asset equipment",
+    label: "Standalone or bundled equipment",
     description: "Use one equipment type and asset-level certificate slots.",
     value: "SINGLE_EQUIPMENT",
   },
@@ -101,17 +101,29 @@ const toProjectOption = (project: Project) => ({
 const toTemplateOption = (template: AssetTemplate) => ({
   label: template.template_name, value: template.template_id, description: template.description || template.display_id,
 });
-const toEquipmentOption = (item: EquipmentType) => ({
-  label: item.equipment_type_name, value: item.equipment_type_id, description: item.description || item.display_id,
-});
 const toTestOption = (item: TestType) => ({
   label: item.test_name, value: item.test_id, description: formatRenewalDuration(item.requires_renewal, item.validity_duration),
 });
 
-export function AssetFormPage() {
+type EquipmentEditor = {
+  typeId: string;
+  typeName: string;
+  assetId?: string;
+  onClose: () => void;
+  onSaved: (id: string) => void;
+};
+
+export function AssetFormPage({ equipment }: { equipment?: EquipmentEditor }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { assetId } = useParams();
+  const route = useParams();
+  const assetId = equipment?.assetId ?? route.assetId;
+  const systems = useQuery({
+    queryKey: ["equipment-types", "all"],
+    queryFn: listAllEquipmentTypes,
+    enabled: !equipment && !assetId,
+  });
+  const divingType = systems.data?.find(type => type.directory_only);
   const { setSelectedAssetId } = useAuth();
   const { error, success } = useFlashbar();
   const isEditing = Boolean(assetId);
@@ -124,13 +136,15 @@ export function AssetFormPage() {
     enabled: Boolean(assetId),
   });
 
-  const [equipmentOption, setEquipmentOption] = useState<SelectProps.Option | null>(null);
   const [templateOption, setTemplateOption] = useState<SelectProps.Option | null>(null);
   const [testOptions, setTestOptions] = useState<MultiselectProps.Option[]>([]);
 
   const baseForm = assetQuery.data
     ? {
       name: assetQuery.data.name,
+      serial_numbers: assetQuery.data.serial_numbers,
+      manufacturer: equipment ? assetQuery.data.manufacturer : undefined,
+      model: equipment ? assetQuery.data.model : undefined,
       photo: assetQuery.data.photo || "",
       datasheet: assetQuery.data.datasheet || "",
       description: assetQuery.data.description || "",
@@ -141,7 +155,10 @@ export function AssetFormPage() {
       assigned_project: assetQuery.data.assigned_project || "",
       template_id: assetQuery.data.template_id,
     }
-    : DEFAULT_FORM;
+    : equipment ? {
+      ...DEFAULT_FORM, asset_kind: "SINGLE_EQUIPMENT" as const,
+      single_equipment: { equipment_type_id: equipment.typeId, test_type_ids: [] },
+    } : DEFAULT_FORM;
   const form: AssetInput = { ...baseForm, ...formDraft };
 
   const selectedTemplateId = form.template_id;
@@ -161,6 +178,15 @@ export function AssetFormPage() {
       return createAsset(payload);
     },
     onSuccess: async (createdAsset) => {
+      if (equipment) {
+        const id = createdAsset?.asset_id ?? assetId!;
+        await Promise.all(["assets", "asset", "components", "component", "dashboard", "certificates", "maintenance"].map(
+          key => queryClient.invalidateQueries({ queryKey: [key] })
+        ));
+        success(createdAsset ? "Equipment added" : "Equipment updated", form.name);
+        equipment.onSaved(id);
+        return;
+      }
       if (createdAsset) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["assets"] }),
@@ -206,8 +232,6 @@ export function AssetFormPage() {
   const selectedAssetKindOption = ASSET_KIND_OPTIONS.find((option) => option.value === form.asset_kind) ?? null;
   const selectedAssignedProjectOption = form.assigned_project
     ? { label: form.assigned_project, value: form.assigned_project } : null;
-  const selectedEquipmentTypeOption = equipmentOption?.value === form.single_equipment?.equipment_type_id
-    ? equipmentOption : null;
   const selectedTestOptions = testOptions.filter((option) => form.single_equipment?.test_type_ids.includes(option.value ?? ""));
 
   if (isEditing && assetQuery.isLoading) {
@@ -223,7 +247,7 @@ export function AssetFormPage() {
     );
   }
 
-  const pageTitle = isEditing ? "Edit asset" : "Create asset";
+  const pageTitle = isEditing ? "Edit asset" : "Create diving system";
   const templateLocked = isEditing || isSingleEquipment;
   const templateSummary = templatePreviewQuery.data;
 
@@ -232,19 +256,16 @@ export function AssetFormPage() {
       setErrorMessage("Asset name is required.");
       return;
     }
-    if (isSingleEquipment && !isEditing) {
-      if (!form.single_equipment?.equipment_type_id) {
-        setErrorMessage("Choose an equipment type for this asset.");
-        return;
-      }
-      if (!form.single_equipment.test_type_ids.length) {
-        setErrorMessage("Select at least one certificate test type.");
-        return;
-      }
+    if (!isEditing && !equipment && !divingType) {
+      setErrorMessage("Diving Systems must be available in Catalog before you can create a system.");
+      return;
     }
+    if (equipment && parseSerials(form.serial_numbers).duplicate) return;
     setErrorMessage("");
     saveMutation.mutate({
       ...form,
+      equipment_type_id: isSingleEquipment ? undefined : equipment?.typeId ?? divingType?.equipment_type_id,
+      serial_numbers: equipment ? parseSerials(form.serial_numbers).values.join(", ") : undefined,
       template_id: isSingleEquipment ? null : form.template_id,
       single_equipment: isSingleEquipment && !isEditing ? form.single_equipment : undefined,
       name: form.name.trim(),
@@ -271,13 +292,12 @@ export function AssetFormPage() {
       savePending={saveMutation.isPending}
       selectedAssignedProjectOption={selectedAssignedProjectOption}
       selectedAssetKindOption={selectedAssetKindOption}
-      selectedEquipmentTypeOption={selectedEquipmentTypeOption}
+      equipment={equipment}
       selectedStatusOption={selectedStatusOption}
       selectedTemplateId={selectedTemplateId}
       selectedTemplateOption={selectedTemplateOption}
       selectedTestOptions={selectedTestOptions}
       setTemplateOption={setTemplateOption}
-      setEquipmentOption={setEquipmentOption}
       setTestOptions={setTestOptions}
       templateLocked={templateLocked}
       templatePreviewError={templatePreviewQuery.isError}
@@ -288,6 +308,21 @@ export function AssetFormPage() {
 }
 
 function AssetFormView(props: AssetFormViewProps) {
+  if (props.equipment) {
+    const editor = props.equipment;
+    const title = props.isEditing ? "Edit equipment" : "Add equipment";
+    return <Modal visible size="large" header={title + " · " + editor.typeName}
+      onDismiss={() => { if (!props.savePending) editor.onClose(); }}
+      footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs">
+        <Button disabled={props.savePending} onClick={editor.onClose}>Cancel</Button>
+        <Button variant="primary" loading={props.savePending} onClick={props.onSubmit}
+          disabled={Boolean(parseSerials(props.form.serial_numbers).duplicate)}>
+          {props.isEditing ? "Save changes" : "Add equipment"}
+        </Button>
+      </SpaceBetween></Box>}>
+      <AssetInformation {...props} />
+    </Modal>;
+  }
   return (
     <ContentLayout header={<AssetFormHeader {...props} />}>
       <ColumnLayout columns={2} variant="text-grid">
@@ -319,7 +354,7 @@ function AssetFormHeader({
             <Button onClick={() => navigate("/assets")}>Cancel</Button>
           )}
           <Button loading={savePending} variant="primary" onClick={onSubmit}>
-            {isEditing ? "Save asset" : "Create asset"}
+            {isEditing ? "Save asset" : "Create diving system"}
           </Button>
         </SpaceBetween>
       }
@@ -342,18 +377,34 @@ function AssetInformation(props: AssetFormViewProps) {
     selectedStatusOption,
   } = props;
 
+  const serials = parseSerials(form.serial_numbers);
   return (
-    <Container header={<Header variant="h2">Asset information</Header>}>
+    <Container header={props.equipment ? undefined : <Header variant="h2">Asset information</Header>}>
       <Form>
         <SpaceBetween direction="vertical" size="l">
           {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
-          <FormField label="Asset name" stretch>
+          <FormField label={props.equipment ? "Equipment name" : "Asset name"} stretch>
             <Input
               value={form.name}
               onChange={({ detail }) => onFormChange((current) => ({ ...current, name: detail.value }))}
             />
           </FormField>
 
+          {props.equipment && <>
+            <FormField stretch label={"Serial numbers (" + serials.values.length + ")"}
+              description="Separate serial numbers with commas or paste cells from Excel."
+              errorText={serials.duplicate ? "Duplicate serial number: " + serials.duplicate : undefined}>
+              <Textarea rows={Math.min(10, Math.max(3, Math.ceil((form.serial_numbers?.length ?? 0) / 60)))}
+                value={form.serial_numbers ?? ""}
+                onChange={({ detail }) => onFormChange(current => ({ ...current, serial_numbers: detail.value.replace(/[\t\r\n]+/g, ", ") }))} />
+            </FormField>
+            <ColumnLayout columns={2}>
+              <FormField label="Manufacturer"><Input value={form.manufacturer ?? ""}
+                onChange={({ detail }) => onFormChange(current => ({ ...current, manufacturer: detail.value }))} /></FormField>
+              <FormField label="Model"><Input value={form.model ?? ""}
+                onChange={({ detail }) => onFormChange(current => ({ ...current, model: detail.value }))} /></FormField>
+            </ColumnLayout>
+          </>}
           <ColumnLayout columns={2}>
             <FormField label="Status">
               <Select
@@ -367,14 +418,7 @@ function AssetInformation(props: AssetFormViewProps) {
                 }
               />
             </FormField>
-            <FormField
-              description={
-                isEditing
-                  ? "Asset creation mode cannot be changed after the asset is created."
-                  : "Choose whether this asset has many components or is itself the certified equipment."
-              }
-              label="Asset creation mode"
-            >
+            {props.equipment && !isEditing && <FormField label="Equipment structure">
               <div data-testid="asset-kind-select">
                 <Select
                   disabled={isEditing}
@@ -391,7 +435,7 @@ function AssetInformation(props: AssetFormViewProps) {
                         single_equipment:
                           nextKind === "SINGLE_EQUIPMENT"
                             ? current.single_equipment || {
-                                equipment_type_id: "",
+                                equipment_type_id: props.equipment!.typeId,
                                 test_type_ids: [],
                               }
                             : undefined,
@@ -400,7 +444,7 @@ function AssetInformation(props: AssetFormViewProps) {
                   }
                 />
               </div>
-            </FormField>
+            </FormField>}
             <FormField label="Assigned project" description={props.quarantined ? "Red-tagged equipment can be removed from a project. Release it before assigning it to a new project." : undefined}>
               <PagedSelect label="Assigned project" queryKey={["projects", "asset-assignment"]}
                 allLabel="No project - warehouse" load={(page, search) => searchProjects({ page, search, limit: 20 })}
@@ -451,46 +495,20 @@ function AssetInformation(props: AssetFormViewProps) {
 }
 
 function AssetModeFields({
-  form,
+  equipment,
   isEditing,
   isSingleEquipment,
   onFormChange,
-  selectedEquipmentTypeOption,
   selectedTemplateOption,
   selectedTestOptions,
   setTemplateOption,
-  setEquipmentOption,
   setTestOptions,
   templateLocked,
 }: AssetFormViewProps) {
-  if (isSingleEquipment && isEditing) {
-    return (
-      <Alert type="info">
-        Equipment type and certificate slots are managed from the asset workspace after creation.
-      </Alert>
-    );
-  }
-
+  if (isSingleEquipment && isEditing) return null;
   if (isSingleEquipment) {
     return (
-      <ColumnLayout columns={2}>
-        <FormField
-          description="Select the catalog type for this equipment."
-          label="Equipment type"
-        >
-          <div data-testid="single-equipment-type-select">
-            <PagedSelect label="Equipment type" queryKey={["equipment-types", "asset-picker"]}
-              load={(page, search) => listEquipmentTypes(page, 20, { search })}
-              getOption={toEquipmentOption} selected={selectedEquipmentTypeOption}
-              onSelect={(option) => {
-                setEquipmentOption(option);
-                onFormChange((current) => ({ ...current, single_equipment: {
-                  equipment_type_id: option?.value ?? "",
-                  test_type_ids: current.single_equipment?.test_type_ids ?? [],
-                } }));
-              }} />
-          </div>
-        </FormField>
+      <SpaceBetween size="xs">
         <FormField
           description="Each selected test type creates a pending certificate slot."
           label="Certificate test types"
@@ -502,22 +520,19 @@ function AssetModeFields({
               onSelect={(options) => {
                 setTestOptions([...options]);
                 onFormChange((current) => ({ ...current, single_equipment: {
-                  equipment_type_id: current.single_equipment?.equipment_type_id ?? "",
+                  equipment_type_id: equipment!.typeId,
                   test_type_ids: options.flatMap((option) => option.value ? [option.value] : []),
                 } }));
               }} />
           </div>
         </FormField>
-      </ColumnLayout>
+        <Box color="text-body-secondary">Certificate slots: {selectedTestOptions.length}</Box>
+      </SpaceBetween>
     );
   }
 
   return (
     <ColumnLayout columns={2}>
-      <FormField label="Equipment type" description="Choose Diving Systems for a complete dive spread. Eligible equipment types appear in the Showcase.">
-        <EquipmentTypePicker value={form.equipment_type_id ?? ""} allLabel="No equipment type"
-          onChange={(equipment_type_id) => onFormChange((current) => ({ ...current, equipment_type_id }))} />
-      </FormField>
       <FormField
         description={
           templateLocked
@@ -582,32 +597,8 @@ function TemplateOrEquipmentPreview(props: AssetFormViewProps) {
     <Container
       header={<Header variant="h2">{props.isSingleEquipment ? "Equipment preview" : "Template preview"}</Header>}
     >
-      {props.isSingleEquipment ? <EquipmentPreview {...props} /> : <TemplatePreview {...props} />}
+      <TemplatePreview {...props} />
     </Container>
-  );
-}
-
-function EquipmentPreview({
-  isEditing,
-  selectedEquipmentTypeOption,
-  selectedTestOptions,
-}: AssetFormViewProps) {
-  return (
-    <SpaceBetween direction="vertical" size="s">
-      <div className="summary-row">
-        <Box variant="awsui-key-label">Equipment type</Box>
-        <Box>{selectedEquipmentTypeOption?.label || (isEditing ? "Configured" : "Not selected")}</Box>
-      </div>
-      <div className="summary-row">
-        <Box variant="awsui-key-label">Certificate slots</Box>
-        <Box>{isEditing ? "Managed in workspace" : selectedTestOptions.length}</Box>
-      </div>
-      <Box color="text-body-secondary">
-        {isEditing
-          ? "Single-asset equipment keeps certificates at the asset level."
-          : "Creating this asset will create one internal equipment bridge and pending certificates."}
-      </Box>
-    </SpaceBetween>
   );
 }
 

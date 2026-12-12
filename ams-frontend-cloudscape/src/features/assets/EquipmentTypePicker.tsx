@@ -19,6 +19,7 @@ export function EquipmentTypePicker({ value, onChange, allLabel }: {
   });
   return <PagedSelect
     label="Equipment type"
+    expandToViewport
     allLabel={allLabel}
     queryKey={["equipment-types", "asset-picker"]}
     load={(page, search) => listEquipmentTypes(page, 20, { search })}

@@ -56,6 +56,7 @@ type CertificateFormState = {
   component_id: string;
   test_id: string;
   certificate_name: string;
+  external_number: string;
   issuing_authority: string;
   issue_date: string;
   expiry_date: string;
@@ -92,6 +93,7 @@ function buildPatchPayload(baseForm: CertificateFormState, nextForm: Certificate
   const fields: PatchableCertificateFormField[] = [
     "component_id",
     "certificate_name",
+    "external_number",
     "issuing_authority",
     "test_id",
     "imca_ref",
@@ -114,6 +116,7 @@ function getCertificateBaseForm(certificate?: Certificate | null): CertificateFo
     component_id: certificate?.component_id ?? "",
     test_id: certificate?.test_id ?? "",
     certificate_name: certificate?.certificate_name ?? "",
+    external_number: certificate?.external_number ?? "",
     issuing_authority: certificate?.issuing_authority ?? "",
     issue_date: toDateInputValue(certificate?.issue_date),
     expiry_date: toDateInputValue(certificate?.expiry_date),
@@ -221,6 +224,7 @@ function useCertificateSaveMutation({
   selectedFile,
   selectedCompetentPersonId,
   onClearUpload,
+  onSaved,
   onError,
 }: {
   assetId?: string;
@@ -230,6 +234,7 @@ function useCertificateSaveMutation({
   selectedFile: File | null;
   selectedCompetentPersonId: string;
   onClearUpload: () => void;
+  onSaved?: () => void;
   onError: (message: string) => void;
 }) {
   const queryClient = useQueryClient();
@@ -272,6 +277,7 @@ function useCertificateSaveMutation({
         } else {
           success("Certificate created.", "The certificate record has been created.");
         }
+        if (onSaved) return onSaved();
         navigate(`/assets/${assetId}/components/${componentId}/certificates/${createdCertificate.certificate_id}`, {
           replace: true,
         });
@@ -287,6 +293,7 @@ function useCertificateSaveMutation({
         queryClient.invalidateQueries({ queryKey: ["uploads", certificateId] }),
       ]);
       success("Certificate updated.", "The certificate record has been updated.");
+      if (onSaved) return onSaved();
       navigate(`/assets/${assetId}/components/${componentId}/certificates/${certificateId}`, { replace: true });
     },
     onError: (error) => {
@@ -295,8 +302,11 @@ function useCertificateSaveMutation({
   });
 }
 
-export function CertificateFormPage() {
-  const { assetId, componentId, certificateId } = useParams<{ assetId: string; componentId: string; certificateId?: string }>();
+export function CertificateFormPage({ inline }: {
+  inline?: { assetId: string; componentId: string; certificateId?: string; close: () => void };
+}) {
+  const params = useParams();
+  const { assetId, componentId, certificateId } = inline ?? params;
   const navigate = useNavigate();
   const location = useLocation();
   const isEditing = Boolean(certificateId);
@@ -322,6 +332,7 @@ export function CertificateFormPage() {
     isEditing,
     selectedFile,
     selectedCompetentPersonId,
+    onSaved: inline?.close,
     onClearUpload: () => {
       setSelectedFile(null);
       setFormDraft((draft) => ({ ...draft, selectedCompetentPersonId: "" }));
@@ -376,6 +387,7 @@ export function CertificateFormPage() {
             component_id: componentId!,
             test_id: data.form.test_id,
             certificate_name: data.form.certificate_name.trim(),
+            external_number: data.form.external_number.trim() || undefined,
             issuing_authority: data.form.issuing_authority.trim(),
             issue_date: toIsoDate(data.form.issue_date)!,
             expiry_date: selectedTypeRequiresExpiry ? toIsoDate(data.form.expiry_date)! : null,
@@ -396,7 +408,7 @@ export function CertificateFormPage() {
       form={data.form}
       isEditing={isEditing}
       isSaving={saveMutation.isPending}
-      onCancel={() => navigate(cancelTarget)}
+      onCancel={inline?.close ?? (() => navigate(cancelTarget))}
       onFileChange={handleFileChange}
       onFormChange={setFormDraft}
       onSubmit={handleSubmit}
@@ -697,6 +709,10 @@ function CertificateCoreFields({
         />
       </FormField>
 
+      <FormField label="Certificate number" description="Optional reference from the issuing authority." stretch>
+        <Input value={form.external_number}
+          onChange={({ detail }) => onFormChange(draft => ({ ...draft, external_number: detail.value }))} />
+      </FormField>
       <FormField label="Issuing authority" stretch>
         <Input
           value={form.issuing_authority}

@@ -222,29 +222,33 @@ test.describe("single-asset equipment flow", () => {
       expect(token, "current browser login token for fixture requests").toBeTruthy();
       await expect(page).toHaveURL(/\/dashboard$/);
 
-      await page.goto("/assets/new");
-      await page.getByLabel("Asset name").fill(assetName);
+      await page.goto("/equipment-showcase?equipment_type_id=" + equipmentType.equipment_type_id);
+      await page.getByRole("button", { name: "Add equipment" }).click();
+      await page.getByLabel("Equipment name").fill(assetName);
       await page.getByLabel("Location").fill("PW Single Yard");
       await page
         .getByLabel("Description")
         .fill("Created by Playwright to verify single-asset equipment creation.");
 
-      await selectCloudscapeOption(page, "asset-kind-select", "Single-asset equipment");
-      await selectCloudscapeOption(page, "single-equipment-type-select", equipmentTypeName);
+      const dialog = page.getByRole("dialog");
+      const serials = dialog.getByRole("textbox", { name: /Serial numbers/ });
+      await serials.fill("SER-01, ser-01");
+      await expect(dialog.getByText(/Duplicate serial number/)).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Add equipment" })).toBeDisabled();
+      await serials.fill("SER-01, SER-02\nSER-03\tSER-04");
+      await expect(dialog.getByText("Serial numbers (4)")).toBeVisible();
       await selectCloudscapeMultiOption(page, "single-equipment-test-types", visualTestName);
       await selectCloudscapeMultiOption(page, "single-equipment-test-types", loadTestName);
 
-      await expect(page.getByText("Certificate slots", { exact: true })).toBeVisible();
-      await expect(page.getByText("2", { exact: true }).first()).toBeVisible();
-
-      await page.getByRole("button", { name: "Create asset" }).click();
-      await expect(page).toHaveURL(/\/assets\/[0-9a-f-]+$/);
-      assetId = page.url().match(/\/assets\/([^/?#]+)$/)?.[1] || null;
+      await expect(dialog.getByText("Certificate slots: 2")).toBeVisible();
+      await dialog.getByRole("button", { name: "Add equipment" }).click();
+      await expect(page).toHaveURL(/asset=[0-9a-f-]+/);
+      assetId = new URL(page.url()).searchParams.get("asset");
       expect(assetId).toBeTruthy();
-
+      await expect(page.getByText("SER-04", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: assetName })).toBeVisible();
       await expect(page.getByText(equipmentTypeName, { exact: true }).first()).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Asset certificates" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /Certificates \(2\)/ })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Components" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Add component" })).toHaveCount(0);
       await expect(page.getByText(visualTestName, { exact: true })).toBeVisible();

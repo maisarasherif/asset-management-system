@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -52,6 +53,13 @@ func currentCertificateStatusAt(storedStatus string, expiryDate *time.Time, now 
 	return computeCertificateStatusAt(*expiryDate, now)
 }
 
+func externalNumber(input *string, current string) string {
+	if input == nil {
+		return current
+	}
+	return strings.TrimSpace(*input)
+}
+
 func buildCertificateResponse(
 	ctx context.Context,
 	queries *db.Queries,
@@ -59,6 +67,7 @@ func buildCertificateResponse(
 	displayID string,
 	componentID uuid.UUID,
 	certificateName string,
+	externalNumber string,
 	issueDate *time.Time,
 	expiryDate *time.Time,
 	certificateFile string,
@@ -82,6 +91,7 @@ func buildCertificateResponse(
 		DisplayID:                   displayID,
 		ComponentID:                 componentID.String(),
 		CertificateName:             certificateName,
+		ExternalNumber:              externalNumber,
 		IssueDate:                   issueDate,
 		ExpiryDate:                  expiryDate,
 		CertificateFile:             certificateFile,
@@ -192,6 +202,7 @@ func GetCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 			certificate.DisplayID,
 			certificate.ComponentID,
 			certificate.CertificateName,
+			certificate.ExternalNumber,
 			certificate.IssueDate,
 			certificate.ExpiryDate,
 			certificate.CertificateFile,
@@ -357,6 +368,7 @@ func AddCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		certificate, err := queries.CreateCertificate(ctx, db.CreateCertificateParams{
+			ExternalNumber:   externalNumber(input.ExternalNumber, ""),
 			ComponentID:      componentID,
 			CertificateName:  input.CertificateName,
 			IssueDate:        &issueDate,
@@ -384,6 +396,7 @@ func AddCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 			certificate.DisplayID,
 			certificate.ComponentID,
 			certificate.CertificateName,
+			certificate.ExternalNumber,
 			certificate.IssueDate,
 			certificate.ExpiryDate,
 			certificate.CertificateFile,
@@ -490,6 +503,7 @@ func UpdateCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 		newStatus := certificateStatusForRenewalMode(testType.RequiresRenewal, &issueDate, expiryDate, existing.Status)
 
 		rows, err := queries.UpdateCertificate(ctx, db.UpdateCertificateParams{
+			ExternalNumber:   externalNumber(input.ExternalNumber, existing.ExternalNumber),
 			ComponentID:      componentID,
 			CertificateName:  input.CertificateName,
 			IssueDate:        &issueDate,
@@ -697,6 +711,7 @@ func PatchCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 		newStatus := certificateStatusForRenewalMode(testType.RequiresRenewal, issueDate, expiryDate, existing.Status)
 
 		rows, err := queries.UpdateCertificate(ctx, db.UpdateCertificateParams{
+			ExternalNumber:   externalNumber(input.ExternalNumber, existing.ExternalNumber),
 			ComponentID:      componentID,
 			CertificateName:  certificateName,
 			IssueDate:        issueDate,

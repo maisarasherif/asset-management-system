@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { chooseOption, requestMaintenance, signInForMaintenance } from "../support/maintenance-playwright";
 
-test("browses equipment, verifies status and deadlines, and carries the type into Asset Directory", async ({ page, request }) => {
+test("manages equipment and certificates separately from Diving Systems", async ({ page, request }) => {
   const token = await signInForMaintenance(page);
   const suffix = Date.now();
   const individualType = "Diving Equipment";
@@ -43,7 +43,7 @@ test("browses equipment, verifies status and deadlines, and carries the type int
   });
   const bridge = await requestMaintenance<{ self_component_id: string }>(request, token, "/asset/" + asset.asset_id + "/single-equipment");
   const certName = "Showcase generator certificate";
-  const certificate = await requestMaintenance<{ certificate_id: string }>(request, token, "/certificate", {
+  await requestMaintenance(request, token, "/certificate", {
     method: "POST", status: 201, data: {
       component_id: bridge.self_component_id, test_id: testType.test_id, certificate_name: certName,
       issuing_authority: "Isolated test lab", issue_date: new Date(suffix - 14 * 86400000).toISOString(),
@@ -91,13 +91,12 @@ test("browses equipment, verifies status and deadlines, and carries the type int
   await page.keyboard.press("Enter");
   await expect(card).toHaveAttribute("aria-pressed", "true");
   const detail = page.getByRole("tabpanel", { name: "Equipment details" });
-  await expect(detail.getByText("Certificate overdue", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Expired", { exact: true })).toBeVisible();
   await expect(detail.getByText("Workshop 2")).toBeVisible();
   await expect(detail.getByText("Showcase generator service", { exact: true })).toBeVisible();
-  await expect(detail.getByRole("link", { name: "View certificate" })).toHaveAttribute("href",
-    "/assets/" + asset.asset_id + "/components/" + bridge.self_component_id + "/certificates/" + certificate.certificate_id);
+  await expect(detail.getByText(certName)).toBeVisible();
   await expect(detail.getByRole("link", { name: "View routine plans" })).toHaveAttribute("href", "/maintenance/plans?asset_id=" + asset.asset_id);
-  await expect(detail.getByRole("link", { name: "Open workspace" })).toHaveAttribute("href", "/assets/" + asset.asset_id);
+
 
   for (const width of [390, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
@@ -109,41 +108,67 @@ test("browses equipment, verifies status and deadlines, and carries the type int
     if (width === 1920) {
       expect((await typeCard.locator("img").boundingBox())!.height).toBeGreaterThanOrEqual(200);
     }
-    await expect(detail.getByText("Certificate overdue", { exact: true })).toBeVisible();
+    await expect(detail.getByText("Expired", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
   }
 
-  await page.getByRole("link", { name: "View in Asset Directory", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp("/assets\\?equipment_type_id=" + type.equipment_type_id + "&scope=SHOWCASE"));
-  await expect(page.getByRole("button", { name: /Equipment type/ })).toContainText(individualType);
-  const searchResponse = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return url.pathname === "/v1/assets" && url.searchParams.get("equipment_type_id") === type.equipment_type_id &&
-      url.searchParams.get("scope") === "SHOWCASE" &&
-      url.searchParams.get("search") === asset.display_id && response.ok();
-  });
-  await page.getByRole("searchbox", { name: "Search assets" }).fill(asset.display_id);
-  await searchResponse;
-  await expect(page.getByRole("link", { name: equipmentName, exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: otherAsset, exact: true })).toHaveCount(0);
-  await page.goBack();
-  await expect(page.getByRole("tabpanel", { name: "Equipment details" }).getByRole("heading", { name: equipmentName })).toBeVisible();
-
+  await detail.getByRole("button", { name: "Edit equipment" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: /Serial numbers/ }).fill("SER-01, SER-02, SER-03");
+  await dialog.getByLabel("Manufacturer").fill("Porto");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(detail.getByText("SER-02")).toBeVisible();
+  await expect(detail).toContainText("Porto");
+  const row = detail.getByRole("row").filter({ hasText: certName });
+  await row.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByLabel("Certificate name").fill(certName + " updated");
+  await dialog.getByLabel("Certificate number").fill("CERT-022");
+  await dialog.getByRole("button", { name: "Save certificate" }).first().click();
+  await expect(row.getByText(certName + " updated")).toBeVisible();
+  await row.getByRole("button", { name: "Renew" }).click();
+  await expect(dialog.getByText("Upload external document")).toBeVisible();
+  await expect(dialog.getByText("CERT-022")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Type overview" }).click();
+  await expect(page.getByRole("tabpanel").getByText("SER-03")).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search equipment" });
+  await search.fill("missing-serial");
+  await expect(page.getByText("No matching equipment")).toBeVisible();
+  await search.fill("ser-02");
+  await expect(card).toBeVisible();
   await page.getByRole("button", { name: emptyType, exact: true }).click();
   await expect(page.getByRole("heading", { name: "No equipment in this type" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open workspace" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "View in Asset Directory" })).toHaveAttribute("href", "/assets?equipment_type_id=" + empty.equipment_type_id + "&scope=SHOWCASE");
   await expect(page.getByText(/all equipment/i)).toHaveCount(0);
+  await page.getByRole("button", { name: "Add equipment" }).click();
+  await dialog.getByLabel("Equipment name").fill("Vessel " + suffix);
+  await chooseOption(page, dialog.getByTestId("asset-kind-select").getByRole("button"), /Equipment with components/);
+  await dialog.getByRole("button", { name: "Add equipment" }).click();
+  await expect(detail.getByText("Vessel " + suffix)).toBeVisible();
+  await detail.getByText("Components (0)").click();
+  await expect(detail.getByRole("button", { name: "Add component" })).toBeVisible();
+  await detail.getByRole("button", { name: "Add certificate" }).click();
+  await expect(dialog.getByText("Applies to")).toBeVisible();
+  await dialog.getByLabel("Certificate name").fill("Vessel inspection");
+  await chooseOption(page, dialog.getByRole("button", { name: /Test \/ Certificate type/ }), "Showcase load test " + suffix);
+  await dialog.getByLabel("Issuing authority").fill("Inspection office");
+  await dialog.getByLabel("Certificate issue date").fill("2026-12-01");
+  await dialog.getByRole("button", { name: "Create certificate" }).first().click();
+  await expect(detail.getByText("Vessel inspection")).toBeVisible();
   await typeCard.focus();
   await page.keyboard.press("Space");
-  await expect(page.getByRole("link", { name: "View in Asset Directory" })).toHaveAttribute("href", "/assets?equipment_type_id=" + type.equipment_type_id + "&scope=SHOWCASE");
-  await page.getByRole("link", { name: "View in Asset Directory" }).click();
-  await expect(page.getByRole("link", { name: equipmentName, exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: spreadName, exact: true })).toHaveCount(0);
-  await chooseOption(page, page.getByRole("button", { name: /Equipment type/ }), "Diving Systems");
-  await expect(page).toHaveURL(new RegExp("/assets\\?equipment_type_id=" + systemsType!.equipment_type_id + "$"));
+  await expect(card).toBeVisible();
+  await page.goto("/assets");
   await expect(page.getByRole("link", { name: spreadName, exact: true })).toHaveAttribute("href", "/assets/" + spread.asset_id);
   await expect(page.getByRole("link", { name: equipmentName, exact: true })).toHaveCount(0);
+  await expect(page.getByText(otherAsset)).toHaveCount(0);
+  await page.getByRole("button", { name: "Unclassified" }).click();
+  await dialog.getByRole("searchbox").fill(otherAsset);
+  const unclassified = dialog.getByRole("row").filter({ hasText: otherAsset });
+  await chooseOption(page, unclassified.getByRole("button", { name: /Equipment type|Choose a type/ }), "Diving Systems");
+  await unclassified.getByRole("button", { name: "Assign" }).click();
+  await expect(unclassified).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: otherAsset, exact: true })).toBeVisible();
 
   const assetList = new RegExp("/v1/assets\\?.*equipment_type_id=" + type.equipment_type_id);
   await page.route(assetList, (route) => route.fulfill({ status: 503, json: { error: "Fixture interruption" } }));

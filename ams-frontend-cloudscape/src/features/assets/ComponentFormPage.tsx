@@ -62,10 +62,13 @@ function findCategoryScopeId(
   return "";
 }
 
-export function ComponentFormPage() {
+export function ComponentFormPage({ inline }: {
+  inline?: { assetId: string; componentId?: string; close: () => void };
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { assetId, componentId } = useParams();
+  const params = useParams();
+  const { assetId, componentId } = inline ?? params;
   const { error, success } = useFlashbar();
   const isEditing = Boolean(componentId);
   const [errorMessage, setErrorMessage] = useState("");
@@ -195,6 +198,7 @@ export function ComponentFormPage() {
           queryClient.invalidateQueries({ queryKey: ["asset-certificate-summary", assetId] }),
         ]);
         success("Component created", `${createdComponent.name} is ready for certificates.`);
+        if (inline) return inline.close();
         navigate(`/assets/${assetId}?component=${createdComponent.component_id}`, {
           replace: true,
         });
@@ -209,6 +213,7 @@ export function ComponentFormPage() {
           queryClient.invalidateQueries({ queryKey: ["component", componentId] }),
         ]);
         success("Component updated", "The component details have been saved.");
+        if (inline) return inline.close();
         navigate(`/assets/${assetId}?component=${componentId}`, { replace: true });
       }
     },
@@ -308,7 +313,7 @@ export function ComponentFormPage() {
     errorMessage,
     form,
     isEditing,
-    onCancel: () => navigate(`/assets/${assetId}`),
+    onCancel: inline?.close ?? (() => navigate(`/assets/${assetId}`)),
     onFormChange: updateForm,
     onScopeChange: updateScope,
     onSubmit: handleSubmit,

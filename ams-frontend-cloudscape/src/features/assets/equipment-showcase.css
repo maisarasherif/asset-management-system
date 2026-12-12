@@ -166,3 +166,16 @@
 @media (prefers-reduced-motion: no-preference) {
   .equipment-showcase__rail { scroll-behavior: smooth; }
 }
+
+.equipment-serials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.equipment-serials span {
+  border-radius: 4px;
+  padding: 2px 8px;
+  color: var(--porto-navy);
+  background: var(--porto-canvas);
+}

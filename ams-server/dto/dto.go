@@ -339,6 +339,9 @@ type CatalogScopeCategoryInput struct {
 // ==================== Asset DTOs ====================
 
 type AssetInput struct {
+	SerialNumbers   *string                          `json:"serial_numbers"`
+	Manufacturer    *string                          `json:"manufacturer"`
+	Model           *string                          `json:"model"`
 	Name            string                           `json:"name" validate:"required,min=2,max=200"`
 	Photo           string                           `json:"photo" validate:"omitempty,url"`
 	Datasheet       string                           `json:"datasheet" validate:"omitempty,url"`
@@ -353,6 +356,7 @@ type AssetInput struct {
 }
 
 type PatchAssetInput struct {
+	EquipmentTypeID *string `json:"equipment_type_id" validate:"omitempty,uuid"`
 	Name            *string `json:"name" validate:"omitempty,min=2,max=200"`
 	Photo           *string `json:"photo" validate:"omitempty,url"`
 	Datasheet       *string `json:"datasheet" validate:"omitempty,url"`
@@ -364,7 +368,7 @@ type PatchAssetInput struct {
 
 type SingleAssetEquipmentCreateInput struct {
 	EquipmentTypeID string   `json:"equipment_type_id" validate:"required,uuid"`
-	TestTypeIDs     []string `json:"test_type_ids" validate:"required,min=1,dive,uuid"`
+	TestTypeIDs     []string `json:"test_type_ids" validate:"dive,uuid"`
 }
 
 type AssetWorkingHoursInput struct {
@@ -412,6 +416,7 @@ type PatchComponentInput struct {
 // ==================== Certificate DTOs ====================
 
 type CertificateInput struct {
+	ExternalNumber        *string    `json:"external_number"`
 	ComponentID           string     `json:"component_id" validate:"required,uuid"`
 	CertificateName       string     `json:"certificate_name" validate:"required,min=2,max=200"`
 	IssueDate             time.Time  `json:"issue_date" validate:"required"`
@@ -425,6 +430,7 @@ type CertificateInput struct {
 }
 
 type PatchCertificateInput struct {
+	ExternalNumber   *string    `json:"external_number"`
 	ComponentID      *string    `json:"component_id" validate:"omitempty,uuid"`
 	CertificateName  *string    `json:"certificate_name" validate:"omitempty,min=2,max=200"`
 	IssueDate        *time.Time `json:"issue_date"`
@@ -461,6 +467,7 @@ type CompetencyCategoryRuleResponse struct {
 }
 
 type CertificateResponse struct {
+	ExternalNumber              string                           `json:"external_number"`
 	CertificateID               string                           `json:"certificate_id"`
 	DisplayID                   string                           `json:"display_id"`
 	ComponentID                 string                           `json:"component_id"`

@@ -315,6 +315,11 @@ export interface MessageResponse {
 }
 
 export interface Asset {
+  equipment_component_id?: string | null;
+  register_scope?: "SHOWCASE" | "DIVING_SYSTEMS" | "UNCLASSIFIED";
+  serial_numbers?: string;
+  manufacturer?: string;
+  model?: string;
   quarantined: boolean;
   asset_id: string;
   display_id: string;
@@ -360,6 +365,7 @@ export interface ComponentRecord {
 }
 
 export interface Certificate {
+  external_number?: string;
   certificate_id: string;
   display_id: string;
   component_id: string;
@@ -538,6 +544,7 @@ export interface CompetencyCategoryRule {
 }
 
 export interface EquipmentType {
+  directory_only: boolean;
   equipment_type_id: string;
   display_id: string;
   sort_order: number;
@@ -664,6 +671,9 @@ export interface CompetentPersonInput {
 }
 
 export interface AssetInput {
+  serial_numbers?: string;
+  manufacturer?: string;
+  model?: string;
   name: string;
   photo: string;
   datasheet: string;
@@ -709,6 +719,7 @@ export interface ComponentInput {
 }
 
 export interface CertificateInput {
+  external_number?: string;
   component_id: string;
   certificate_name: string;
   issue_date: string;
@@ -722,6 +733,7 @@ export interface CertificateInput {
 }
 
 export interface PatchCertificateInput {
+  external_number?: string;
   component_id?: string;
   certificate_name?: string;
   issue_date?: string;

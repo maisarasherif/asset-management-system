@@ -242,7 +242,7 @@ export function AppShellLayout() {
         label: "Overview",
         items: [
           { href: "/dashboard", text: "Dashboard" },
-          { href: "/assets", text: "Asset Directory" },
+          { href: "/assets", text: "Diving Systems" },
           { href: "/equipment-showcase", text: "Equipment Showcase" },
         ],
       },
@@ -377,14 +377,14 @@ export function AppShellLayout() {
             className="brand-sidebar__side-navigation"
             items={sideNavigationItems}
             itemsControl={
-              !isHRAdminRoute && !isEquipmentShowcase && !location.pathname.startsWith("/maintenance") && !location.pathname.startsWith("/work-orders") ? (
+              !isHRAdminRoute && !isEquipmentShowcase && !matchPath("/assets", location.pathname) && !matchPath("/assets/new", location.pathname) && !location.pathname.startsWith("/maintenance") && !location.pathname.startsWith("/work-orders") ? (
                 <div className="brand-sidebar__asset">
                   <span className="brand-sidebar__asset-label">Current asset</span>
                   <PagedSelect label="Select asset" showSelectedDescription
-                    queryKey={[isClient ? "client-assets" : "assets", "picker"]}
+                    queryKey={[isClient ? "client-assets" : "assets", "picker", isAssetWorkspace]}
                     load={(page, search) => isClient
                       ? listClientAssets(page, 20, { search })
-                      : listAssets(page, 20, { search })}
+                      : listAssets(page, 20, { search, scope: isAssetWorkspace ? "DIVING_SYSTEMS" : undefined })}
                     getOption={assetOption}
                     selected={currentAsset ? {
                       label: currentAsset.name,

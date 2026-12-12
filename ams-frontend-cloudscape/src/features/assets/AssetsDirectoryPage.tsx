@@ -20,7 +20,7 @@ import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset } from "../../types/ams";
 import { formatDate } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
-import { EquipmentTypePicker } from "./EquipmentTypePicker";
+import { UnclassifiedAssets } from "./UnclassifiedAssets";
 
 export function AssetsDirectoryPage() {
   const navigate = useNavigate();
@@ -29,10 +29,10 @@ export function AssetsDirectoryPage() {
   const { isAdmin, selectedAssetId, setSelectedAssetId } = useAuth();
   const [assetPendingDelete, setAssetPendingDelete] = useState<Asset | null>(null);
 
-  const controls = useListControls("", ["status", "project", "equipment_type_id", "scope"]);
+  const controls = useListControls("", ["status", "project"]);
   const assetsQuery = useQuery({
-    queryKey: ["assets", controls.query],
-    queryFn: () => listAssets(controls.page, controls.query.limit, controls.query),
+    queryKey: ["assets", "diving-systems", controls.query],
+    queryFn: () => listAssets(controls.page, controls.query.limit, { ...controls.query, scope: "DIVING_SYSTEMS" }),
   });
 
   const assets = assetsQuery.data?.data ?? [];
@@ -74,42 +74,38 @@ export function AssetsDirectoryPage() {
           <Header
             actions={
               isAdmin ? (
-                <Button variant="primary" onClick={() => navigate("/assets/new")}>
-                  Create asset
-                </Button>
+                <SpaceBetween direction="horizontal" size="xs">
+                  <UnclassifiedAssets />
+                  <Button variant="primary" onClick={() => navigate("/assets/new")}>
+                  Create diving system
+                  </Button>
+                </SpaceBetween>
               ) : undefined
             }
-            description="Asset roster and admin management page for selecting or creating operational workspaces."
             variant="h1"
           >
-            Assets directory
+            Diving Systems
           </Header>
         }
       >
         <SpaceBetween direction="vertical" size="l">
           <Header
             counter={`(${assetsQuery.data?.meta.total ?? 0})`}
-            description="Open a specific asset to work inside its component and certificate workspace."
             variant="h2"
           >
-            Assets
+            Systems
           </Header>
 
-          <ListFilters controls={controls} label="Search assets" facets={[{ key: "status", label: "Status", options: [
+          <ListFilters controls={controls} label="Search diving systems" facets={[{ key: "status", label: "Status", options: [
             { value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" },
             { value: "QUARANTINED", label: "Quarantined" },
           ] }]}>
             <TextFacet key={controls.filters.project} label="Project" value={controls.filters.project}
               onApply={(project) => controls.setFilters({ project })} />
-            <EquipmentTypePicker value={controls.filters.equipment_type_id} allLabel="All equipment types"
-              onChange={(equipment_type_id) => controls.setFilters({ equipment_type_id, scope: "" })} />
-            {controls.filters.scope === "SHOWCASE" && <Button variant="inline-link" onClick={() => controls.setFilters({ scope: "" })}>
-              Remove Showcase filter
-            </Button>}
           </ListFilters>
-          {assetsQuery.isPending && <PageLoading>Loading assets…</PageLoading>}
-          {assetsQuery.isError && <PageError description="Assets could not be loaded." onRetry={() => void assetsQuery.refetch()} />}
-          {assetsQuery.isSuccess && assets.length === 0 && <PageEmpty title="No assets found" description="No assets match this view." />}
+          {assetsQuery.isPending && <PageLoading>Loading diving systems…</PageLoading>}
+          {assetsQuery.isError && <PageError description="Diving systems could not be loaded." onRetry={() => void assetsQuery.refetch()} />}
+          {assetsQuery.isSuccess && assets.length === 0 && <PageEmpty title="No diving systems found" description="No diving systems match this view." />}
           <div className="asset-directory-list">
             {assets.map((asset, index) => {
               const dashboardQuery = assetDashboardQueries[index];
@@ -194,7 +190,7 @@ export function AssetsDirectoryPage() {
                         {isAdmin ? (
                           <>
                             <Button onClick={() => navigate(`/assets/${asset.asset_id}/edit`)}>
-                              Edit asset
+                              Edit system
                             </Button>
                             <Button
                               loading={
@@ -203,7 +199,7 @@ export function AssetsDirectoryPage() {
                               }
                               onClick={() => setAssetPendingDelete(asset)}
                             >
-                              Delete asset
+                              Delete system
                             </Button>
                           </>
                         ) : null}
@@ -217,14 +213,11 @@ export function AssetsDirectoryPage() {
           <ListPagination controls={controls} meta={assetsQuery.data?.meta} />
         </SpaceBetween>
 
-        <Box color="text-body-secondary" margin={{ top: "s" }}>
-          Standalone component and certificate pages are intentionally removed. Operational work continues from each asset workspace.
-        </Box>
       </ContentLayout>
 
       <Modal
         visible={Boolean(assetPendingDelete)}
-        header="Delete asset"
+        header="Delete system"
         onDismiss={() => setAssetPendingDelete(null)}
         footer={
           <SpaceBetween direction="horizontal" size="xs">
@@ -237,14 +230,14 @@ export function AssetsDirectoryPage() {
                 deleteAssetMutation.mutate(assetPendingDelete.asset_id)
               }
             >
-              Delete asset
+              Delete system
             </Button>
           </SpaceBetween>
         }
       >
         <SpaceBetween direction="vertical" size="s">
           <Box>
-            Delete <strong>{assetPendingDelete?.name}</strong> from the asset directory?
+            Delete <strong>{assetPendingDelete?.name}</strong> from Diving Systems?
           </Box>
           <Box color="text-body-secondary">
             This removes the asset record and its workspace data.

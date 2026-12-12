@@ -3,6 +3,7 @@ SELECT
     asset_id,
     display_id,
     name,
+    serial_numbers, manufacturer, model, equipment_component_id, register_scope,
     photo,
     datasheet,
     description,
@@ -17,12 +18,10 @@ status,
     template_id,
     created_at,
     updated_at
-FROM assets
-WHERE strpos(lower(concat_ws(' ', display_id, name, description, location, assigned_project)), lower(sqlc.arg(search_text)::text)) > 0
+FROM asset_register assets
+WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, assigned_project)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_project)::text = '' OR lower(assigned_project) = lower(sqlc.arg(filter_project)))
-  AND (NOT sqlc.arg(filter_showcase)::boolean OR EXISTS (
-      SELECT 1 FROM showcase_equipment_assets sa WHERE sa.asset_id = assets.asset_id
-  ))
+  AND (sqlc.arg(filter_scope)::text = '' OR register_scope = sqlc.arg(filter_scope))
   AND (sqlc.arg(filter_type)::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
       SELECT 1 FROM asset_equipment_classifications ac
       WHERE ac.asset_id = assets.asset_id AND ac.equipment_type_id = sqlc.arg(filter_type)
@@ -32,12 +31,10 @@ ORDER BY created_at DESC, asset_id
 LIMIT $1 OFFSET $2;
 
 -- name: CountAssets :one
-SELECT COUNT(*) FROM assets
-WHERE strpos(lower(concat_ws(' ', display_id, name, description, location, assigned_project)), lower(sqlc.arg(search_text)::text)) > 0
+SELECT COUNT(*) FROM asset_register assets
+WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, assigned_project)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_project)::text = '' OR lower(assigned_project) = lower(sqlc.arg(filter_project)))
-  AND (NOT sqlc.arg(filter_showcase)::boolean OR EXISTS (
-      SELECT 1 FROM showcase_equipment_assets sa WHERE sa.asset_id = assets.asset_id
-  ))
+  AND (sqlc.arg(filter_scope)::text = '' OR register_scope = sqlc.arg(filter_scope))
   AND (sqlc.arg(filter_type)::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
       SELECT 1 FROM asset_equipment_classifications ac
       WHERE ac.asset_id = assets.asset_id AND ac.equipment_type_id = sqlc.arg(filter_type)
@@ -49,6 +46,7 @@ SELECT
     asset_id,
     display_id,
     name,
+    serial_numbers, manufacturer, model, equipment_component_id, register_scope,
     photo,
     datasheet,
     description,
@@ -63,7 +61,7 @@ status,
     template_id,
     created_at,
     updated_at
-FROM assets
+FROM asset_register assets
 WHERE assets.asset_id = $1
 LIMIT 1;
 
@@ -196,3 +194,25 @@ status,
 
 -- name: DeleteAsset :execrows
 DELETE FROM assets WHERE assets.asset_id = $1;
+
+-- name: SaveEquipmentRecord :exec
+WITH updated AS (
+    UPDATE components c
+    SET name = a.name, description = a.description, location = a.location,
+        assigned_project = a.assigned_project,
+        serial_number = COALESCE(sqlc.narg(serial_numbers)::text, c.serial_number),
+        manufacturer = COALESCE(sqlc.narg(manufacturer)::text, c.manufacturer),
+        model = COALESCE(sqlc.narg(model)::text, c.model), updated_at = NOW()
+    FROM assets a
+    WHERE a.asset_id = sqlc.arg(asset_id) AND c.asset_id = a.asset_id AND c.component_kind = 'SELF'
+    RETURNING c.asset_id
+)
+INSERT INTO components (display_id, asset_id, component_kind, name, description, location,
+                        assigned_project, serial_number, manufacturer, model, safety_critical)
+SELECT allocate_display_id('components.display_id', 'components'::regclass), a.asset_id,
+       'SELF', a.name, a.description, a.location, a.assigned_project,
+       COALESCE(sqlc.narg(serial_numbers)::text, ''), COALESCE(sqlc.narg(manufacturer)::text, ''),
+       COALESCE(sqlc.narg(model)::text, ''), 'NO'
+FROM assets a JOIN showcase_equipment_assets sa USING (asset_id)
+WHERE a.asset_id = sqlc.arg(asset_id)
+  AND NOT EXISTS (SELECT 1 FROM updated);

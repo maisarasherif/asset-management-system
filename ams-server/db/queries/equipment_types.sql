@@ -6,6 +6,7 @@ SELECT
     equipment_type_name,
     description,
     cover_image_url,
+    directory_only,
     created_at,
     updated_at
 FROM equipment_types
@@ -25,6 +26,7 @@ SELECT
     equipment_type_name,
     description,
     cover_image_url,
+    directory_only,
     created_at,
     updated_at
 FROM equipment_types
@@ -59,6 +61,7 @@ RETURNING
     equipment_type_name,
     description,
     cover_image_url,
+    directory_only,
     created_at,
     updated_at;
 

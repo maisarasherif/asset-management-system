@@ -154,7 +154,7 @@ func (q *Queries) CountSearchComponentCertificates(ctx context.Context, arg Coun
 const createCertificate = `-- name: CreateCertificate :one
 INSERT INTO certificates (
     display_id,
-    component_id, certificate_name, issue_date, expiry_date, certificate_file,
+    component_id, certificate_name, external_number, issue_date, expiry_date, certificate_file,
     issuing_authority, status, test_id, imca_ref, imca_d018, maintenance_notes, created_at, updated_at
 )
 VALUES (
@@ -170,6 +170,7 @@ VALUES (
     $9,
     $10,
     $11,
+    $12,
     NOW(),
     NOW()
 )
@@ -178,6 +179,7 @@ RETURNING
     display_id,
     component_id,
     certificate_name,
+    external_number,
     issue_date,
     expiry_date,
     certificate_file,
@@ -194,6 +196,7 @@ RETURNING
 type CreateCertificateParams struct {
 	ComponentID      uuid.UUID  `json:"component_id"`
 	CertificateName  string     `json:"certificate_name"`
+	ExternalNumber   string     `json:"external_number"`
 	IssueDate        *time.Time `json:"issue_date"`
 	ExpiryDate       *time.Time `json:"expiry_date"`
 	CertificateFile  string     `json:"certificate_file"`
@@ -210,6 +213,7 @@ type CreateCertificateRow struct {
 	DisplayID        string     `json:"display_id"`
 	ComponentID      uuid.UUID  `json:"component_id"`
 	CertificateName  string     `json:"certificate_name"`
+	ExternalNumber   string     `json:"external_number"`
 	IssueDate        *time.Time `json:"issue_date"`
 	ExpiryDate       *time.Time `json:"expiry_date"`
 	CertificateFile  string     `json:"certificate_file"`
@@ -227,6 +231,7 @@ func (q *Queries) CreateCertificate(ctx context.Context, arg CreateCertificatePa
 	row := q.db.QueryRow(ctx, createCertificate,
 		arg.ComponentID,
 		arg.CertificateName,
+		arg.ExternalNumber,
 		arg.IssueDate,
 		arg.ExpiryDate,
 		arg.CertificateFile,
@@ -243,6 +248,7 @@ func (q *Queries) CreateCertificate(ctx context.Context, arg CreateCertificatePa
 		&i.DisplayID,
 		&i.ComponentID,
 		&i.CertificateName,
+		&i.ExternalNumber,
 		&i.IssueDate,
 		&i.ExpiryDate,
 		&i.CertificateFile,
@@ -770,6 +776,7 @@ SELECT
     display_id,
     component_id,
     certificate_name,
+    external_number,
     issue_date,
     expiry_date,
     certificate_file,
@@ -791,6 +798,7 @@ type GetCertificateByIDRow struct {
 	DisplayID        string     `json:"display_id"`
 	ComponentID      uuid.UUID  `json:"component_id"`
 	CertificateName  string     `json:"certificate_name"`
+	ExternalNumber   string     `json:"external_number"`
 	IssueDate        *time.Time `json:"issue_date"`
 	ExpiryDate       *time.Time `json:"expiry_date"`
 	CertificateFile  string     `json:"certificate_file"`
@@ -812,6 +820,7 @@ func (q *Queries) GetCertificateByID(ctx context.Context, certificateID uuid.UUI
 		&i.DisplayID,
 		&i.ComponentID,
 		&i.CertificateName,
+		&i.ExternalNumber,
 		&i.IssueDate,
 		&i.ExpiryDate,
 		&i.CertificateFile,
@@ -1396,22 +1405,24 @@ const updateCertificate = `-- name: UpdateCertificate :execrows
 UPDATE certificates
 SET component_id = $1,
     certificate_name = $2,
-    issue_date = $3,
-    expiry_date = $4,
-    certificate_file = $5,
-    issuing_authority = $6,
-    status = $7,
-    test_id = $8,
-    imca_ref = $9,
-    imca_d018 = $10,
-    maintenance_notes = $11,
+    external_number = $3,
+    issue_date = $4,
+    expiry_date = $5,
+    certificate_file = $6,
+    issuing_authority = $7,
+    status = $8,
+    test_id = $9,
+    imca_ref = $10,
+    imca_d018 = $11,
+    maintenance_notes = $12,
     updated_at = NOW()
-WHERE certificate_id = $12
+WHERE certificate_id = $13
 `
 
 type UpdateCertificateParams struct {
 	ComponentID      uuid.UUID  `json:"component_id"`
 	CertificateName  string     `json:"certificate_name"`
+	ExternalNumber   string     `json:"external_number"`
 	IssueDate        *time.Time `json:"issue_date"`
 	ExpiryDate       *time.Time `json:"expiry_date"`
 	CertificateFile  string     `json:"certificate_file"`
@@ -1428,6 +1439,7 @@ func (q *Queries) UpdateCertificate(ctx context.Context, arg UpdateCertificatePa
 	result, err := q.db.Exec(ctx, updateCertificate,
 		arg.ComponentID,
 		arg.CertificateName,
+		arg.ExternalNumber,
 		arg.IssueDate,
 		arg.ExpiryDate,
 		arg.CertificateFile,

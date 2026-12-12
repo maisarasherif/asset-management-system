@@ -524,7 +524,7 @@ The production build, focused lint, Go test compilation, catalog browser spec ty
 
 ### Equipment Showcase
 
-Migration `000062` adds an optional catalog type for componentized assets. Standalone equipment keeps its existing type. Go and Newman exercise both representations, catalog ordering and photos, overview counts, and type filters combined with reference lookup. Playwright covers keyboard selection, the shared quarantine and certificate statuses, navigation to the filtered directory and back, the empty type, retry, and layout at 390, 1024, 1440, and 1920 px.
+Migration `000062` adds an optional catalog type for componentized assets. Standalone equipment keeps its existing type. Go and Newman exercise both representations, catalog ordering and photos, overview counts, and type filters combined with reference lookup. Playwright covers keyboard selection, the shared quarantine and certificate statuses, inline equipment editing, serial lookup, certificate actions, the empty type, retry, and layout at 390, 1024, 1440, and 1920 px.
 
 Migration `000064` adds the optional Catalog cover URL. The Showcase spec saves and reopens a cover in Catalog, then checks that the type card uses it and the individual card uses the asset photo. For a cover-only browser check, set `E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts'` in the isolated runner command.
 
@@ -533,25 +533,28 @@ Migration `000064` adds the optional Catalog cover URL. The Showcase spec saves 
 Run from the configured isolated checkout on Fedora or Windows Git Bash. Windows can select installed Chrome with `PLAYWRIGHT_BROWSER_CHANNEL=chrome`. If the default ports cannot be bound, set `API_PORT` and `FRONTEND_PORT` to verified free ports and leave `RECLAIM_TEST_PORTS=0`. The Windows browser verification used `API_PORT=24082 FRONTEND_PORT=24175`.
 
 ```bash
+GO_TEST_RUN='^Test(EquipmentShowcase|SingleAssetEquipmentCreationRegression|TemplateConfigurationAndSpinUpRegression|UpdateAsset|PatchAsset|CreateCertificate|PatchCertificateStatus)$' \
 RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
-NEWMAN_COLLECTIONS='tests/regression/api/equipment-showcase.postman_collection.json' \
-E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts ../tests/regression/e2e/whole-app-regression.spec.ts' \
+NEWMAN_COLLECTIONS='tests/regression/api/single-asset-equipment.postman_collection.json tests/regression/api/equipment-showcase.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts ../tests/regression/e2e/single-asset-equipment.spec.ts ../tests/regression/e2e/shared-work-orders.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 Run the broader release gate from the isolated Fedora checkout.
 
 ```bash
-RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='' RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
 E2E_PROFILE=maintenance-final NEWMAN_COLLECTIONS='' E2E_SPECS='' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
 
-#### Diving Systems scope
+#### Diving Systems and Equipment Showcase
 
-Migration `000062` retains the catalog assignment. Migration `000063` provisions the Directory-only **Diving Systems** type or adopts an existing matching type. Assign existing complete dive spreads to that type in **Edit asset**. Assign eligible individual units to **Diving Equipment** or another equipment type. Unclassified assets appear in Asset Directory while they await classification.
+Migration `000065` preserves existing types, assigns untyped template records to the Diving Systems view and lists the remaining untyped assets under **Diving Systems → Unclassified** for admin assignment. The first matching Catalog type appears by default in Showcase. Classified machines have a protected equipment record for serial numbers and whole-machine certificates. Their individual components retain their own certificates. An optional external certificate number records the issuer’s reference.
 
-The Showcase's type tiles, asset rows, filtered Directory link, and availability and certificate counts use the same eligibility rule. The regular Directory still lists complete dive spreads and their workspaces. The focused command above covers both kinds of diving asset in Go, Newman, and Playwright, including exclusion from the list and counts and the scoped Directory link. Run the broader `maintenance-final` gate before deployment.
+The focused run checks the directory split, admin assignment, comma-separated batches, duplicate rejection, Excel paste, serial search, and certificate management. Run the standalone collection first because it cleans up its test type before Showcase uses the same sort order. The broader `maintenance-final` command above is the release gate.
+
+**Targeted Windows evidence for migration `000065`.** In `run.k2TZj6`, 7 Go tests, 49 Newman assertions and the standalone equipment and shared work-order browser checks passed. The Showcase check exposed the global sidebar selection on Diving Systems. The next run exposed a clipped assignment menu. After both fixes, the Showcase check passed in `run.78PXPG`, including admin assignment. Both isolated databases and test storage were cleaned up. The complete release gate was not run for this change.
 
 **Local Windows evidence, 12 December 2026.** The full Go suite passed 228 tests in `run.y7bCq2`. The focused collection passed 20 Newman assertions and Playwright passed all three checks in `run.2c0Wip`. A separate populated migration rehearsal upgraded from `000062` to `000063` and rolled back to `000062`, preserving the existing Diving Systems catalog row and its asset assignment.
 
@@ -851,7 +854,7 @@ PY
 
 This advanced direct command does not provision/drop the database or start the API. It uses test storage from the shell/test checkout; verify and clean up its side effects and database afterwards. Confirm the intended test appears: a filter matching no tests is not coverage. The runner sets `AMS_RUN_INTEGRATION=1`; direct integration runs without it can skip. Storage checks have a separate gate.
 
-Do not put test-only `-run` or `-count` flags in `GOFLAGS` for the maintained runner: it also invokes `go run` and `go build`, which reject those flags. The original guides' `GOFLAGS=-run=...` example is superseded. For the normal isolated workflow, use the Go-layer command above.
+Do not put test-only `-run` or `-count` flags in `GOFLAGS` for the maintained runner: it also invokes `go run` and `go build`, which reject those flags. Use `GO_TEST_RUN` for a targeted regular expression. It applies only to `go test`. Leave it unset or empty for the complete Go suite. For the normal isolated workflow, use the Go-layer command above.
 
 ### Newman API regression
 

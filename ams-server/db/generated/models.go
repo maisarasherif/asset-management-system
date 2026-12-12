@@ -35,6 +35,30 @@ type AssetEquipmentClassification struct {
 	EquipmentTypeID uuid.UUID `json:"equipment_type_id"`
 }
 
+type AssetRegister struct {
+	Name                 string     `json:"name"`
+	Photo                string     `json:"photo"`
+	Datasheet            string     `json:"datasheet"`
+	Description          string     `json:"description"`
+	Status               string     `json:"status"`
+	Location             string     `json:"location"`
+	AssignedProject      string     `json:"assigned_project"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+	AssetID              uuid.UUID  `json:"asset_id"`
+	DisplayID            string     `json:"display_id"`
+	TemplateID           *uuid.UUID `json:"template_id"`
+	WorkingHours         int64      `json:"working_hours"`
+	WorkingHoursNote     string     `json:"working_hours_note"`
+	AssetKind            string     `json:"asset_kind"`
+	EquipmentTypeID      *uuid.UUID `json:"equipment_type_id"`
+	SerialNumbers        string     `json:"serial_numbers"`
+	Manufacturer         string     `json:"manufacturer"`
+	Model                string     `json:"model"`
+	EquipmentComponentID *uuid.UUID `json:"equipment_component_id"`
+	RegisterScope        string     `json:"register_scope"`
+}
+
 type AssetTemplate struct {
 	TemplateName string    `json:"template_name"`
 	Description  string    `json:"description"`
@@ -104,6 +128,7 @@ type Certificate struct {
 	TestID                  uuid.UUID  `json:"test_id"`
 	TemplateComponentTestID *uuid.UUID `json:"template_component_test_id"`
 	RenewalVersion          int64      `json:"renewal_version"`
+	ExternalNumber          string     `json:"external_number"`
 }
 
 type CertificateCompetencyCategory struct {

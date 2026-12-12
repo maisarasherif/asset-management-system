@@ -198,7 +198,7 @@ export function DashboardPage() {
   if (!assetsQuery.data || assetsQuery.data.data.length === 0) {
     return (
       <PageEmpty
-        action={isAdmin ? <Button onClick={() => navigate("/assets/new")}>Create asset</Button> : undefined}
+        action={isAdmin ? <Button onClick={() => navigate("/assets/new")}>Create diving system</Button> : undefined}
         description="Add an asset first so the dashboard has a selected asset to summarize."
         title="No assets available"
       />

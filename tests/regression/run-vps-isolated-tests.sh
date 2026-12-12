@@ -492,7 +492,7 @@ if [[ "$RUN_GO_REGRESSION" == "1" ]]; then
       ALERT_RECIPIENT_EMAIL="" \
       CLICKUP_API_TOKEN="" \
       CLICKUP_LIST_ID="" \
-      go test -count=1 -json ./...
+      go test -count=1 -json -run "${GO_TEST_RUN:-.}" ./...
   ) | tee "$RUN_DIR/go-results.jsonl"
   GO_STATUS=passed
   echo "Recreating isolated database for browser E2E"

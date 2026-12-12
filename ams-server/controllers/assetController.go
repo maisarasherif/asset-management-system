@@ -11,6 +11,7 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 	"github.com/maisarasherif/asset-management-system/ams-server/dto"
@@ -36,14 +37,21 @@ func GetAssets(pool *pgxpool.Pool) gin.HandlerFunc {
 		filterProject := filters.Text("project")
 		filterStatus := filters.Enum("status", "ACTIVE", "INACTIVE", "QUARANTINED")
 		filterType := filters.UUID("equipment_type_id")
-		filterShowcase := filters.Enum("scope", "SHOWCASE") == "SHOWCASE"
+		scope := filters.Enum("scope", "SHOWCASE", "DIVING_SYSTEMS", "UNCLASSIFIED")
+		if scope == "UNCLASSIFIED" {
+			role, _ := utils.GetRoleFromContext(c)
+			if !isAdminRole(role) {
+				c.JSON(http.StatusForbidden, gin.H{"error": "admin access required"})
+				return
+			}
+		}
 		if !filters.Valid() {
 			return
 		}
 
 		assets, err := queries.GetAllAssetsPaginated(ctx, db.GetAllAssetsPaginatedParams{
 			SearchText: search, FilterProject: filterProject, FilterStatus: filterStatus, FilterType: filterType,
-			FilterShowcase: filterShowcase, Limit: limit, Offset: offset,
+			FilterScope: scope, Limit: limit, Offset: offset,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch assets"})
@@ -52,7 +60,7 @@ func GetAssets(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		total, err := queries.CountAssets(ctx, db.CountAssetsParams{
 			SearchText: search, FilterProject: filterProject, FilterStatus: filterStatus,
-			FilterType: filterType, FilterShowcase: filterShowcase,
+			FilterType: filterType, FilterScope: scope,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count assets"})
@@ -114,6 +122,45 @@ func resolveAssetEquipmentType(c *gin.Context, ctx context.Context, queries *db.
 		return nil, false
 	}
 	return id, true
+}
+
+// The protected SELF row owns machine identifiers and whole-equipment certificates.
+func saveEquipmentRecord(c *gin.Context, ctx context.Context, queries *db.Queries, id uuid.UUID, input dto.AssetInput) bool {
+	optional := func(value *string) pgtype.Text {
+		if value == nil {
+			return pgtype.Text{}
+		}
+		return pgtype.Text{String: strings.TrimSpace(*value), Valid: true}
+	}
+	serials := optional(input.SerialNumbers)
+	if serials.Valid {
+		seen := map[string]bool{}
+		values := []string{}
+		for _, raw := range strings.FieldsFunc(serials.String, func(r rune) bool {
+			return r == ',' || r == '\n' || r == '\r' || r == '\t'
+		}) {
+			value := strings.TrimSpace(raw)
+			if value == "" {
+				continue
+			}
+			key := strings.ToLower(value)
+			if seen[key] {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Duplicate serial number: " + value})
+				return false
+			}
+			seen[key] = true
+			values = append(values, value)
+		}
+		serials.String = strings.Join(values, ", ")
+	}
+	err := queries.SaveEquipmentRecord(ctx, db.SaveEquipmentRecordParams{
+		AssetID: id, SerialNumbers: serials, Manufacturer: optional(input.Manufacturer), Model: optional(input.Model),
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save equipment identifiers"})
+		return false
+	}
+	return true
 }
 
 func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
@@ -206,6 +253,9 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				return
 			}
 
+			if !saveEquipmentRecord(c, ctx, queries, asset.AssetID, input) {
+				return
+			}
 			if err := tx.Commit(ctx); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit asset creation"})
 				return
@@ -220,7 +270,6 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		queries := db.New(pool)
 		if assetKind == "SINGLE_EQUIPMENT" {
 			tx, err := pool.Begin(ctx)
 			if err != nil {
@@ -241,7 +290,8 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 				return
 			}
-			if _, err := queries.GetEquipmentTypeByID(ctx, equipmentTypeID); err != nil {
+			equipmentType, err := queries.GetEquipmentTypeByID(ctx, equipmentTypeID)
+			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					c.JSON(http.StatusNotFound, gin.H{"error": "equipment type not found"})
 					return
@@ -250,6 +300,10 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				return
 			}
 
+			if equipmentType.DirectoryOnly {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Choose a Showcase equipment type."})
+				return
+			}
 			testIDs := make([]uuid.UUID, 0, len(input.SingleEquipment.TestTypeIDs))
 			seenTestIDs := map[uuid.UUID]struct{}{}
 			for _, rawTestID := range input.SingleEquipment.TestTypeIDs {
@@ -272,11 +326,6 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				seenTestIDs[testID] = struct{}{}
 				testIDs = append(testIDs, testID)
 			}
-			if len(testIDs) == 0 {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "at least one test type is required"})
-				return
-			}
-
 			asset, err := queries.CreateAsset(ctx, db.CreateAssetParams{
 				Name:            input.Name,
 				Photo:           input.Photo,
@@ -330,6 +379,9 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				}
 			}
 
+			if !saveEquipmentRecord(c, ctx, queries, asset.AssetID, input) {
+				return
+			}
 			if err := tx.Commit(ctx); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit asset creation"})
 				return
@@ -344,6 +396,13 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin asset creation"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
 		assignedProject, err := resolveAssetAssignedProject(ctx, queries, input.AssignedProject)
 		if err != nil {
 			respondToAssignedProjectError(c, err)
@@ -366,6 +425,13 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if !saveEquipmentRecord(c, ctx, queries, asset.AssetID, input) {
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit asset creation"})
+			return
+		}
 		c.JSON(http.StatusCreated, asset)
 	}
 }
@@ -437,6 +503,9 @@ func UpdateAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if !saveEquipmentRecord(c, ctx, queries, assetID, input) {
+			return
+		}
 		if err := tx.Commit(ctx); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit asset update"})
 			return
@@ -525,6 +594,14 @@ func PatchAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if input.EquipmentTypeID != nil && existing.RegisterScope != "UNCLASSIFIED" {
+			c.JSON(http.StatusConflict, gin.H{"error": "This record already has a classification. Refresh the list."})
+			return
+		}
+		typeID, ok := resolveAssetEquipmentType(c, ctx, queries, existing.AssetKind, input.EquipmentTypeID)
+		if !ok {
+			return
+		}
 		name := existing.Name
 		photo := existing.Photo
 		datasheet := existing.Datasheet
@@ -561,13 +638,15 @@ func PatchAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		_, err = queries.UpdateAsset(ctx, db.UpdateAssetParams{
-			Name:            name,
-			Photo:           photo,
-			Datasheet:       datasheet,
-			Description:     description,
-			Status:          status,
-			Location:        location,
-			AssignedProject: assignedProject,
+			EquipmentTypeID:     typeID,
+			UpdateEquipmentType: input.EquipmentTypeID != nil,
+			Name:                name,
+			Photo:               photo,
+			Datasheet:           datasheet,
+			Description:         description,
+			Status:              status,
+			Location:            location,
+			AssignedProject:     assignedProject,
 
 			AssetID: assetID,
 		})
@@ -582,6 +661,9 @@ func PatchAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if !saveEquipmentRecord(c, ctx, queries, assetID, dto.AssetInput{}) {
+			return
+		}
 		if err := tx.Commit(ctx); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit asset update"})
 			return

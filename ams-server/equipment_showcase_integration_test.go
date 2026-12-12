@@ -42,12 +42,38 @@ func TestEquipmentShowcase(t *testing.T) {
 		"single_equipment": map[string]any{"equipment_type_id": equipmentType, "test_type_ids": []string{testType}},
 	})
 	standaloneID := stringField(t, standalone, "asset_id")
+	for _, id := range []string{parentID, standaloneID} {
+		path := "/asset/" + id
+		record := call(http.MethodGet, path, nil, http.StatusOK)
+		bridge := stringField(t, record, "equipment_component_id")
+		payload := map[string]any{"name": record["name"], "status": "ACTIVE", "serial_numbers": " A-01, A-02\tA-03\nB-04 ", "manufacturer": "Porto", "model": "D2"}
+		call(http.MethodPut, path, payload, http.StatusOK)
+		payload["serial_numbers"] = "a-01, A-01"
+		payload["name"] = "Rejected edit"
+		call(http.MethodPut, path, payload, http.StatusBadRequest)
+		saved := call(http.MethodGet, path, nil, http.StatusOK)
+		assertField(t, saved, "name", record["name"])
+		assertField(t, saved, "serial_numbers", "A-01, A-02, A-03, B-04")
+		assertField(t, saved, "equipment_component_id", bridge)
+		assertField(t, saved, "manufacturer", "Porto")
+		assertField(t, saved, "model", "D2")
+	}
+	matches := call(http.MethodGet, "/assets?scope=SHOWCASE&search=a-03&limit=1", nil, http.StatusOK)
+	assertField(t, objectField(t, matches, "meta"), "total", 2)
 	createAsset(t, h, map[string]any{"name": "Showcase unclassified equipment", "status": "ACTIVE"})
 	spread := createAsset(t, h, map[string]any{
 		"name": "Complete diving spread", "status": "ACTIVE", "equipment_type_id": diveSystems,
 		"photo": "https://example.invalid/complete-dive-spread.jpg",
 	})
 	spreadID := stringField(t, spread, "asset_id")
+	systems := dataArray(t, call(http.MethodGet, "/assets?scope=DIVING_SYSTEMS", nil, http.StatusOK))
+	if len(systems) != 1 || systems[0]["asset_id"] != spreadID {
+		t.Fatalf("wrong diving systems: %v", systems)
+	}
+	unclassified := dataArray(t, call(http.MethodGet, "/assets?scope=UNCLASSIFIED", nil, http.StatusOK))
+	if len(unclassified) != 1 {
+		t.Fatalf("wrong unclassified rows: %v", unclassified)
+	}
 	componentCategory := createCategory(t, h, createMainCategory(t, h, "Spread components"), "Air supply")
 	component := componentPayload(spreadID, componentCategory, "Spread air system")
 	component["assigned_project"] = ""
@@ -99,11 +125,15 @@ func TestEquipmentShowcase(t *testing.T) {
 	}
 
 	self := call(http.MethodGet, "/asset/"+standaloneID+"/single-equipment", nil, http.StatusOK)
-	createCertificate(t, h, map[string]any{
+	record := createCertificate(t, h, map[string]any{
 		"component_id": stringField(t, self, "self_component_id"), "test_id": testType,
-		"certificate_name": "Showcase dated certificate", "issuing_authority": "Test inspector",
+		"certificate_name": "Showcase dated certificate", "external_number": "CERT-001", "issuing_authority": "Test inspector",
 		"issue_date": time.Now().AddDate(0, -2, 0), "expiry_date": time.Now().AddDate(0, 0, -2),
 	})
+	assertField(t, record, "external_number", "CERT-001")
+	certPath := "/certificate/" + stringField(t, record, "certificate_id")
+	call(http.MethodPatch, certPath, map[string]any{"external_number": "CERT-002"}, http.StatusOK)
+	assertField(t, call(http.MethodGet, certPath, nil, http.StatusOK), "external_number", "CERT-002")
 	createCertificate(t, h, map[string]any{
 		"component_id": componentID, "test_id": testType,
 		"certificate_name": "Excluded spread certificate", "issuing_authority": "Test inspector",
@@ -141,4 +171,10 @@ func TestEquipmentShowcase(t *testing.T) {
 	assertField(t, call(http.MethodGet, "/asset/"+parentID, nil, http.StatusOK), "equipment_type_id", nil)
 	update["equipment_type_id"] = emptyType
 	call(http.MethodPut, "/asset/"+standaloneID, update, http.StatusBadRequest)
+	path := "/asset/" + stringField(t, unclassified[0], "asset_id")
+	call(http.MethodPatch, path, map[string]any{"equipment_type_id": equipmentType}, http.StatusOK)
+	call(http.MethodPatch, path, map[string]any{"equipment_type_id": diveSystems}, http.StatusConflict)
+	assigned := call(http.MethodGet, path, nil, http.StatusOK)
+	assertField(t, assigned, "register_scope", "SHOWCASE")
+	stringField(t, assigned, "equipment_component_id")
 }

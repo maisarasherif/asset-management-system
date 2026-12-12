@@ -60,6 +60,7 @@ SELECT
     display_id,
     component_id,
     certificate_name,
+    external_number,
     issue_date,
     expiry_date,
     certificate_file,
@@ -78,13 +79,14 @@ LIMIT 1;
 -- name: CreateCertificate :one
 INSERT INTO certificates (
     display_id,
-    component_id, certificate_name, issue_date, expiry_date, certificate_file,
+    component_id, certificate_name, external_number, issue_date, expiry_date, certificate_file,
     issuing_authority, status, test_id, imca_ref, imca_d018, maintenance_notes, created_at, updated_at
 )
 VALUES (
     allocate_display_id('certificates.display_id', 'certificates'::REGCLASS),
     sqlc.arg(component_id),
     sqlc.arg(certificate_name),
+    sqlc.arg(external_number),
     sqlc.arg(issue_date),
     sqlc.arg(expiry_date),
     sqlc.arg(certificate_file),
@@ -102,6 +104,7 @@ RETURNING
     display_id,
     component_id,
     certificate_name,
+    external_number,
     issue_date,
     expiry_date,
     certificate_file,
@@ -118,6 +121,7 @@ RETURNING
 UPDATE certificates
 SET component_id = sqlc.arg(component_id),
     certificate_name = sqlc.arg(certificate_name),
+    external_number = sqlc.arg(external_number),
     issue_date = sqlc.arg(issue_date),
     expiry_date = sqlc.arg(expiry_date),
     certificate_file = sqlc.arg(certificate_file),

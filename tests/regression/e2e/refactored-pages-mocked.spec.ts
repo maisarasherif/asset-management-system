@@ -752,7 +752,9 @@ async function installMockApi(page: Page) {
     }
 
     if (path === "/equipment-types" && method === "GET") {
-      return fulfillJson(route, paginated(state.equipmentTypes));
+      return fulfillJson(route, paginated([...state.equipmentTypes, {
+        equipment_type_id: "systems", equipment_type_name: "Diving Systems", directory_only: true,
+      }]));
     }
 
     if (path === "/equipment-type" && method === "POST") {
@@ -1959,15 +1961,15 @@ test.describe("mocked refactored page smoke coverage", () => {
     await expectNoUnexpectedApi(state);
   });
 
-  test("AssetFormPage preserves single-equipment validation, select IDs, payload trimming, and navigation", async ({
+  test("AssetFormPage preserves diving system validation, classification, payload trimming, and navigation", async ({
     page,
   }) => {
     const state = await bootMockedAdmin(page, "/assets/new");
 
     await expect(
-      page.getByRole("heading", { name: "Create asset" }),
+      page.getByRole("heading", { name: "Create diving system" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Create asset" }).click();
+    await page.getByRole("button", { name: "Create diving system" }).click();
     await expect(page.getByText("Asset name is required.")).toBeVisible();
     expect(
       state.recorded.filter(
@@ -1975,51 +1977,29 @@ test.describe("mocked refactored page smoke coverage", () => {
       ),
     ).toHaveLength(0);
 
-    await page.getByLabel("Asset name").fill("  Single Lift Bag  ");
+    await page.getByLabel("Asset name").fill("  Dive spread  ");
     await page.getByLabel("Location").fill("  Deck B  ");
-    await page.getByLabel("Description").fill("  Single equipment asset  ");
+    await page.getByLabel("Description").fill("  Dive system  ");
     await page
       .getByLabel("Photo URL")
       .fill("  https://example.test/photo.jpg  ");
     await page
       .getByLabel("Datasheet URL")
       .fill("  https://example.test/datasheet.pdf  ");
-    await selectCloudscapeOption(
-      page,
-      "asset-kind-select",
-      "Single-asset equipment",
-    );
-    await selectCloudscapeOption(
-      page,
-      "single-equipment-type-select",
-      "Lift Bag Assembly",
-    );
-    await selectCloudscapeMultiOption(
-      page,
-      "single-equipment-test-types",
-      "Annual Load Test",
-    );
-
-    await expect(
-      page.getByText("Certificate slots", { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText("1", { exact: true }).first()).toBeVisible();
-    await page.getByRole("button", { name: "Create asset" }).click();
+    await expect(page.getByTestId("asset-kind-select")).toHaveCount(0);
+    await page.getByRole("button", { name: "Create diving system" }).click();
 
     const createRequest = latestRequest(state, "POST", "/v1/asset");
     expect(createRequest.body).toMatchObject({
-      name: "Single Lift Bag",
-      asset_kind: "SINGLE_EQUIPMENT",
+      name: "Dive spread",
+      asset_kind: "COMPONENTIZED",
       template_id: null,
       location: "Deck B",
-      description: "Single equipment asset",
+      description: "Dive system",
 
       photo: "https://example.test/photo.jpg",
       datasheet: "https://example.test/datasheet.pdf",
-      single_equipment: {
-        equipment_type_id: "equipment-1",
-        test_type_ids: ["test-1"],
-      },
+      equipment_type_id: "systems",
     });
     await expect(page).toHaveURL(/\/assets\/asset-created$/);
     await expectNoUnexpectedApi(state);
@@ -2083,7 +2063,7 @@ test.describe("mocked refactored page smoke coverage", () => {
       page.getByRole("heading", { name: "Components" }),
     ).toBeVisible();
     await expect(
-      page.getByText("Diving Systems", { exact: true }),
+      page.getByRole("button", { name: "Diving Systems", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /Lifting/ })).toBeVisible();
     await expect(

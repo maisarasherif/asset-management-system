@@ -28,7 +28,7 @@ test("Dashboard and AMS sidebar open the shared inspection and maintenance regis
   await expect(page.getByRole("table", { name: "Open work orders" }).getByRole("link", { name: testName, exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Repair gauge housing", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Inspection & maintenance", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Asset Directory", exact: true })).toHaveAttribute("href", "/assets");
+  await expect(page.getByRole("link", { name: "Diving Systems", exact: true })).toHaveAttribute("href", "/assets");
   await page.getByRole("link", { name: "View all open work orders", exact: true }).click();
   await expect(page).toHaveURL(new RegExp("/work-orders\\?asset_id=" + equipment.asset_id));
 

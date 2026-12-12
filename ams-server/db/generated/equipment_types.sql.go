@@ -66,6 +66,7 @@ RETURNING
     equipment_type_name,
     description,
     cover_image_url,
+    directory_only,
     created_at,
     updated_at
 `
@@ -84,6 +85,7 @@ type CreateEquipmentTypeRow struct {
 	EquipmentTypeName string    `json:"equipment_type_name"`
 	Description       string    `json:"description"`
 	CoverImageUrl     string    `json:"cover_image_url"`
+	DirectoryOnly     bool      `json:"directory_only"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }
@@ -103,6 +105,7 @@ func (q *Queries) CreateEquipmentType(ctx context.Context, arg CreateEquipmentTy
 		&i.EquipmentTypeName,
 		&i.Description,
 		&i.CoverImageUrl,
+		&i.DirectoryOnly,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -129,6 +132,7 @@ SELECT
     equipment_type_name,
     description,
     cover_image_url,
+    directory_only,
     created_at,
     updated_at
 FROM equipment_types
@@ -150,6 +154,7 @@ type GetAllEquipmentTypesPaginatedRow struct {
 	EquipmentTypeName string    `json:"equipment_type_name"`
 	Description       string    `json:"description"`
 	CoverImageUrl     string    `json:"cover_image_url"`
+	DirectoryOnly     bool      `json:"directory_only"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }
@@ -170,6 +175,7 @@ func (q *Queries) GetAllEquipmentTypesPaginated(ctx context.Context, arg GetAllE
 			&i.EquipmentTypeName,
 			&i.Description,
 			&i.CoverImageUrl,
+			&i.DirectoryOnly,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -191,6 +197,7 @@ SELECT
     equipment_type_name,
     description,
     cover_image_url,
+    directory_only,
     created_at,
     updated_at
 FROM equipment_types
@@ -205,6 +212,7 @@ type GetEquipmentTypeByIDRow struct {
 	EquipmentTypeName string    `json:"equipment_type_name"`
 	Description       string    `json:"description"`
 	CoverImageUrl     string    `json:"cover_image_url"`
+	DirectoryOnly     bool      `json:"directory_only"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }
@@ -219,6 +227,7 @@ func (q *Queries) GetEquipmentTypeByID(ctx context.Context, equipmentTypeID uuid
 		&i.EquipmentTypeName,
 		&i.Description,
 		&i.CoverImageUrl,
+		&i.DirectoryOnly,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

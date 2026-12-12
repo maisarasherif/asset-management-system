@@ -10,15 +10,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countAssets = `-- name: CountAssets :one
-SELECT COUNT(*) FROM assets
-WHERE strpos(lower(concat_ws(' ', display_id, name, description, location, assigned_project)), lower($1::text)) > 0
+SELECT COUNT(*) FROM asset_register assets
+WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, assigned_project)), lower($1::text)) > 0
   AND ($2::text = '' OR lower(assigned_project) = lower($2))
-  AND (NOT $3::boolean OR EXISTS (
-      SELECT 1 FROM showcase_equipment_assets sa WHERE sa.asset_id = assets.asset_id
-  ))
+  AND ($3::text = '' OR register_scope = $3)
   AND ($4::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
       SELECT 1 FROM asset_equipment_classifications ac
       WHERE ac.asset_id = assets.asset_id AND ac.equipment_type_id = $4
@@ -27,18 +26,18 @@ WHERE strpos(lower(concat_ws(' ', display_id, name, description, location, assig
 `
 
 type CountAssetsParams struct {
-	SearchText     string    `json:"search_text"`
-	FilterProject  string    `json:"filter_project"`
-	FilterShowcase bool      `json:"filter_showcase"`
-	FilterType     uuid.UUID `json:"filter_type"`
-	FilterStatus   string    `json:"filter_status"`
+	SearchText    string    `json:"search_text"`
+	FilterProject string    `json:"filter_project"`
+	FilterScope   string    `json:"filter_scope"`
+	FilterType    uuid.UUID `json:"filter_type"`
+	FilterStatus  string    `json:"filter_status"`
 }
 
 func (q *Queries) CountAssets(ctx context.Context, arg CountAssetsParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countAssets,
 		arg.SearchText,
 		arg.FilterProject,
-		arg.FilterShowcase,
+		arg.FilterScope,
 		arg.FilterType,
 		arg.FilterStatus,
 	)
@@ -298,6 +297,7 @@ SELECT
     asset_id,
     display_id,
     name,
+    serial_numbers, manufacturer, model, equipment_component_id, register_scope,
     photo,
     datasheet,
     description,
@@ -312,12 +312,10 @@ status,
     template_id,
     created_at,
     updated_at
-FROM assets
-WHERE strpos(lower(concat_ws(' ', display_id, name, description, location, assigned_project)), lower($3::text)) > 0
+FROM asset_register assets
+WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, assigned_project)), lower($3::text)) > 0
   AND ($4::text = '' OR lower(assigned_project) = lower($4))
-  AND (NOT $5::boolean OR EXISTS (
-      SELECT 1 FROM showcase_equipment_assets sa WHERE sa.asset_id = assets.asset_id
-  ))
+  AND ($5::text = '' OR register_scope = $5)
   AND ($6::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
       SELECT 1 FROM asset_equipment_classifications ac
       WHERE ac.asset_id = assets.asset_id AND ac.equipment_type_id = $6
@@ -328,33 +326,38 @@ LIMIT $1 OFFSET $2
 `
 
 type GetAllAssetsPaginatedParams struct {
-	Limit          int32     `json:"limit"`
-	Offset         int32     `json:"offset"`
-	SearchText     string    `json:"search_text"`
-	FilterProject  string    `json:"filter_project"`
-	FilterShowcase bool      `json:"filter_showcase"`
-	FilterType     uuid.UUID `json:"filter_type"`
-	FilterStatus   string    `json:"filter_status"`
+	Limit         int32     `json:"limit"`
+	Offset        int32     `json:"offset"`
+	SearchText    string    `json:"search_text"`
+	FilterProject string    `json:"filter_project"`
+	FilterScope   string    `json:"filter_scope"`
+	FilterType    uuid.UUID `json:"filter_type"`
+	FilterStatus  string    `json:"filter_status"`
 }
 
 type GetAllAssetsPaginatedRow struct {
-	AssetID          uuid.UUID  `json:"asset_id"`
-	DisplayID        string     `json:"display_id"`
-	Name             string     `json:"name"`
-	Photo            string     `json:"photo"`
-	Datasheet        string     `json:"datasheet"`
-	Description      string     `json:"description"`
-	Status           string     `json:"status"`
-	AssetKind        string     `json:"asset_kind"`
-	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
-	Location         string     `json:"location"`
-	AssignedProject  string     `json:"assigned_project"`
-	WorkingHours     int64      `json:"working_hours"`
-	WorkingHoursNote string     `json:"working_hours_note"`
-	Quarantined      bool       `json:"quarantined"`
-	TemplateID       *uuid.UUID `json:"template_id"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	AssetID              uuid.UUID  `json:"asset_id"`
+	DisplayID            string     `json:"display_id"`
+	Name                 string     `json:"name"`
+	SerialNumbers        string     `json:"serial_numbers"`
+	Manufacturer         string     `json:"manufacturer"`
+	Model                string     `json:"model"`
+	EquipmentComponentID *uuid.UUID `json:"equipment_component_id"`
+	RegisterScope        string     `json:"register_scope"`
+	Photo                string     `json:"photo"`
+	Datasheet            string     `json:"datasheet"`
+	Description          string     `json:"description"`
+	Status               string     `json:"status"`
+	AssetKind            string     `json:"asset_kind"`
+	EquipmentTypeID      *uuid.UUID `json:"equipment_type_id"`
+	Location             string     `json:"location"`
+	AssignedProject      string     `json:"assigned_project"`
+	WorkingHours         int64      `json:"working_hours"`
+	WorkingHoursNote     string     `json:"working_hours_note"`
+	Quarantined          bool       `json:"quarantined"`
+	TemplateID           *uuid.UUID `json:"template_id"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
 }
 
 func (q *Queries) GetAllAssetsPaginated(ctx context.Context, arg GetAllAssetsPaginatedParams) ([]GetAllAssetsPaginatedRow, error) {
@@ -363,7 +366,7 @@ func (q *Queries) GetAllAssetsPaginated(ctx context.Context, arg GetAllAssetsPag
 		arg.Offset,
 		arg.SearchText,
 		arg.FilterProject,
-		arg.FilterShowcase,
+		arg.FilterScope,
 		arg.FilterType,
 		arg.FilterStatus,
 	)
@@ -378,6 +381,11 @@ func (q *Queries) GetAllAssetsPaginated(ctx context.Context, arg GetAllAssetsPag
 			&i.AssetID,
 			&i.DisplayID,
 			&i.Name,
+			&i.SerialNumbers,
+			&i.Manufacturer,
+			&i.Model,
+			&i.EquipmentComponentID,
+			&i.RegisterScope,
 			&i.Photo,
 			&i.Datasheet,
 			&i.Description,
@@ -408,6 +416,7 @@ SELECT
     asset_id,
     display_id,
     name,
+    serial_numbers, manufacturer, model, equipment_component_id, register_scope,
     photo,
     datasheet,
     description,
@@ -422,29 +431,34 @@ status,
     template_id,
     created_at,
     updated_at
-FROM assets
+FROM asset_register assets
 WHERE assets.asset_id = $1
 LIMIT 1
 `
 
 type GetAssetByIDRow struct {
-	AssetID          uuid.UUID  `json:"asset_id"`
-	DisplayID        string     `json:"display_id"`
-	Name             string     `json:"name"`
-	Photo            string     `json:"photo"`
-	Datasheet        string     `json:"datasheet"`
-	Description      string     `json:"description"`
-	Status           string     `json:"status"`
-	AssetKind        string     `json:"asset_kind"`
-	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
-	Location         string     `json:"location"`
-	AssignedProject  string     `json:"assigned_project"`
-	WorkingHours     int64      `json:"working_hours"`
-	WorkingHoursNote string     `json:"working_hours_note"`
-	Quarantined      bool       `json:"quarantined"`
-	TemplateID       *uuid.UUID `json:"template_id"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	AssetID              uuid.UUID  `json:"asset_id"`
+	DisplayID            string     `json:"display_id"`
+	Name                 string     `json:"name"`
+	SerialNumbers        string     `json:"serial_numbers"`
+	Manufacturer         string     `json:"manufacturer"`
+	Model                string     `json:"model"`
+	EquipmentComponentID *uuid.UUID `json:"equipment_component_id"`
+	RegisterScope        string     `json:"register_scope"`
+	Photo                string     `json:"photo"`
+	Datasheet            string     `json:"datasheet"`
+	Description          string     `json:"description"`
+	Status               string     `json:"status"`
+	AssetKind            string     `json:"asset_kind"`
+	EquipmentTypeID      *uuid.UUID `json:"equipment_type_id"`
+	Location             string     `json:"location"`
+	AssignedProject      string     `json:"assigned_project"`
+	WorkingHours         int64      `json:"working_hours"`
+	WorkingHoursNote     string     `json:"working_hours_note"`
+	Quarantined          bool       `json:"quarantined"`
+	TemplateID           *uuid.UUID `json:"template_id"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
 }
 
 func (q *Queries) GetAssetByID(ctx context.Context, assetID uuid.UUID) (GetAssetByIDRow, error) {
@@ -454,6 +468,11 @@ func (q *Queries) GetAssetByID(ctx context.Context, assetID uuid.UUID) (GetAsset
 		&i.AssetID,
 		&i.DisplayID,
 		&i.Name,
+		&i.SerialNumbers,
+		&i.Manufacturer,
+		&i.Model,
+		&i.EquipmentComponentID,
+		&i.RegisterScope,
 		&i.Photo,
 		&i.Datasheet,
 		&i.Description,
@@ -470,6 +489,46 @@ func (q *Queries) GetAssetByID(ctx context.Context, assetID uuid.UUID) (GetAsset
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const saveEquipmentRecord = `-- name: SaveEquipmentRecord :exec
+WITH updated AS (
+    UPDATE components c
+    SET name = a.name, description = a.description, location = a.location,
+        assigned_project = a.assigned_project,
+        serial_number = COALESCE($1::text, c.serial_number),
+        manufacturer = COALESCE($2::text, c.manufacturer),
+        model = COALESCE($3::text, c.model), updated_at = NOW()
+    FROM assets a
+    WHERE a.asset_id = $4 AND c.asset_id = a.asset_id AND c.component_kind = 'SELF'
+    RETURNING c.asset_id
+)
+INSERT INTO components (display_id, asset_id, component_kind, name, description, location,
+                        assigned_project, serial_number, manufacturer, model, safety_critical)
+SELECT allocate_display_id('components.display_id', 'components'::regclass), a.asset_id,
+       'SELF', a.name, a.description, a.location, a.assigned_project,
+       COALESCE($1::text, ''), COALESCE($2::text, ''),
+       COALESCE($3::text, ''), 'NO'
+FROM assets a JOIN showcase_equipment_assets sa USING (asset_id)
+WHERE a.asset_id = $4
+  AND NOT EXISTS (SELECT 1 FROM updated)
+`
+
+type SaveEquipmentRecordParams struct {
+	SerialNumbers pgtype.Text `json:"serial_numbers"`
+	Manufacturer  pgtype.Text `json:"manufacturer"`
+	Model         pgtype.Text `json:"model"`
+	AssetID       uuid.UUID   `json:"asset_id"`
+}
+
+func (q *Queries) SaveEquipmentRecord(ctx context.Context, arg SaveEquipmentRecordParams) error {
+	_, err := q.db.Exec(ctx, saveEquipmentRecord,
+		arg.SerialNumbers,
+		arg.Manufacturer,
+		arg.Model,
+		arg.AssetID,
+	)
+	return err
 }
 
 const updateAsset = `-- name: UpdateAsset :one
