@@ -133,7 +133,6 @@ const certificateColumns: TableProps<CertificateWithContext>["columnDefinitions"
 export function DashboardPage() {
   const navigate = useNavigate();
   const { isAdmin, selectedAssetId, setSelectedAssetId } = useAuth();
-  const { error } = useFlashbar();
 
   const assetsQuery = useQuery({
     queryKey: ["assets", "first"],
@@ -148,42 +147,8 @@ export function DashboardPage() {
 
   const activeAssetId = selectedAssetId ?? assetsQuery.data?.data[0]?.asset_id ?? null;
 
-  const dashboardQuery = useQuery({
-    queryKey: ["dashboard", activeAssetId],
-    queryFn: async () => {
-      const id = activeAssetId!;
-      const [asset, summary] = await Promise.all([
-        getAsset(id),
-        getAssetCertificateSummary(id),
-      ]);
-      return { asset, summary };
-    },
-    enabled: Boolean(activeAssetId),
-  });
-
-  const certificateControls = useListControls("certificates", ["status", "test_id", "component_id", "category_id"], 5);
-  const certificates = useQuery({
-    queryKey: ["certificates", "dashboard", activeAssetId, certificateControls.query],
-    queryFn: () => listCertificatesWithContext(certificateControls.page, certificateControls.query.limit,
-      { ...certificateControls.query, asset_id: activeAssetId ?? undefined }),
-    enabled: Boolean(activeAssetId),
-  });
-
-  const compact = useSyncExternalStore(subscribeToCompact, () => compactQuery.matches);
-
-  const trackerMutation = useMutation({
-    mutationFn: () => getAssetComponentCertificateSheet(activeAssetId!),
-    onSuccess: (blob) => {
-      const assetSegment = filenameSegment(dashboardQuery.data?.asset.display_id || activeAssetId);
-      downloadBlob(blob, `asset-${assetSegment}-certification-tracker.pdf`);
-    },
-    onError: (mutationError: Error) => {
-      error("Download failed", mutationError.message);
-    },
-  });
-
-  if (assetsQuery.isLoading || (activeAssetId && dashboardQuery.isLoading)) {
-    return <PageLoading>{"Loading the selected asset dashboard\u2026"}</PageLoading>;
+  if (assetsQuery.isLoading) {
+    return <PageLoading>Loading the selected asset dashboard…</PageLoading>;
   }
 
   if (assetsQuery.isError) {
@@ -195,7 +160,7 @@ export function DashboardPage() {
     );
   }
 
-  if (!assetsQuery.data || assetsQuery.data.data.length === 0) {
+  if (!activeAssetId || !assetsQuery.data?.data.length) {
     return (
       <PageEmpty
         action={isAdmin ? <Button onClick={() => navigate("/assets/new")}>Create diving system</Button> : undefined}
@@ -203,6 +168,49 @@ export function DashboardPage() {
         title="No assets available"
       />
     );
+  }
+
+  // Keep all panel and filter state tied to this asset, even when both assets are already cached.
+  return <AssetDashboard key={activeAssetId} activeAssetId={activeAssetId} isAdmin={isAdmin} />;
+}
+
+function AssetDashboard({ activeAssetId, isAdmin }: { activeAssetId: string; isAdmin: boolean }) {
+  const navigate = useNavigate();
+  const { error } = useFlashbar();
+
+  const dashboardQuery = useQuery({
+    queryKey: ["dashboard", activeAssetId],
+    queryFn: async () => {
+      const [asset, summary] = await Promise.all([
+        getAsset(activeAssetId),
+        getAssetCertificateSummary(activeAssetId),
+      ]);
+      return { asset, summary };
+    },
+  });
+
+  const certificateControls = useListControls("certificates", ["status", "test_id", "component_id", "category_id"], 5);
+  const certificates = useQuery({
+    queryKey: ["certificates", "dashboard", activeAssetId, certificateControls.query],
+    queryFn: () => listCertificatesWithContext(certificateControls.page, certificateControls.query.limit,
+      { ...certificateControls.query, asset_id: activeAssetId }),
+  });
+
+  const compact = useSyncExternalStore(subscribeToCompact, () => compactQuery.matches);
+
+  const trackerMutation = useMutation({
+    mutationFn: ({ assetId }: { assetId: string; displayId: string }) => getAssetComponentCertificateSheet(assetId),
+    onSuccess: (blob, { assetId, displayId }) => {
+      const assetSegment = filenameSegment(displayId || assetId);
+      downloadBlob(blob, `asset-${assetSegment}-certification-tracker.pdf`);
+    },
+    onError: (mutationError: Error) => {
+      error("Download failed", mutationError.message);
+    },
+  });
+
+  if (dashboardQuery.isLoading) {
+    return <PageLoading>Loading the selected asset dashboard…</PageLoading>;
   }
 
   if (dashboardQuery.isError || !dashboardQuery.data) {
@@ -306,7 +314,9 @@ export function DashboardPage() {
                     ...(isAdmin ? [{ id: "edit-asset", text: "Edit asset", href: `${workspaceHref}/edit` }] : []),
                   ]}
                   onItemClick={({ detail }) => {
-                    if (detail.id === "download-tracker") trackerMutation.mutate();
+                    if (detail.id === "download-tracker") {
+                      trackerMutation.mutate({ assetId: asset.asset_id, displayId: asset.display_id });
+                    }
                   }}
                   onItemFollow={(event) => {
                     if (event.detail.id === "edit-asset") {
@@ -323,8 +333,8 @@ export function DashboardPage() {
         }
       >
         <SpaceBetween direction="vertical" size="l">
-          <CurrentAsset key={asset.asset_id} asset={asset} />
-          <DashboardOverview key={asset.asset_id} asset={asset} summary={summary} certificateQueue={certificateQueue} />
+          <CurrentAsset asset={asset} />
+          <DashboardOverview asset={asset} summary={summary} certificateQueue={certificateQueue} />
         </SpaceBetween>
       </ContentLayout>
     </div>

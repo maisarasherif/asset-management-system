@@ -281,7 +281,48 @@ test.describe("AMS Overview", () => {
     await queuePanel.getByRole("button", { name: /^(?:Page )?2$/i }).click();
     await expect(queue.getByRole("link", { name: "Overview later B" })).toBeVisible();
     await expect(queue.getByRole("link", { name: "Overview later A" })).toHaveCount(0);
-    await queuePanel.getByRole("button", { name: /^(?:Page )?1$/i }).click();
+    const other = await requestMaintenance<Equipment>(request, token, "/asset", {
+      method: "POST", status: 201, data: { name: `Overview backup asset ${suffix}`, status: "ACTIVE" },
+    });
+    await requestMaintenance(request, token, "/maintenance/work-orders", {
+      method: "POST", status: 201,
+      data: { asset_id: other.asset_id, title: "Backup asset repair", description: "Dashboard switching fixture" },
+    });
+
+    const workOrders = cards.nth(2);
+    const queueSearch = page.getByPlaceholder("Search certificates");
+    await queueSearch.fill("Overview later B");
+    await expect(queue.getByRole("link", { name: "Overview later B" })).toBeVisible();
+    await expect(queue.getByRole("link", { name: "Overview valid A" })).toHaveCount(0);
+
+    // Returning to already loaded assets exercises switches without a loading screen between them.
+    for (let switchCycle = 0; switchCycle < 2; switchCycle++) {
+      await selectAsset(page, other);
+      await expect(assetRecord).toHaveCount(1);
+      await expect(cards).toHaveCount(4);
+      await expect(assetRecord.getByRole("heading", { name: other.name, exact: true })).toBeVisible();
+      await expect(assetRecord.getByRole("img")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Open workspace" })).toHaveAttribute("href", `/assets/${other.asset_id}`);
+      await expect(statusCard.getByText("No certificates with a validity status")).toBeVisible();
+      await expect(hours.getByText("No hour-based service threshold")).toBeVisible();
+      await expect(hours.getByText("Workshop test reading")).toHaveCount(0);
+      await expect(workOrders.getByRole("link", { name: "Backup asset repair" })).toBeVisible();
+      await expect(queuePanel.getByText("No certificates recorded for this asset.")).toBeVisible();
+      await expect(queueSearch).toHaveValue("");
+
+      await selectAsset(page, asset);
+      await expect(assetRecord).toHaveCount(1);
+      await expect(cards).toHaveCount(4);
+      await expect(assetPhoto).toBeVisible();
+      await expect(chart.getByRole("button", { name: "Valid (4)", exact: true })).toBeVisible();
+      await expect(hours.getByText("Workshop test reading")).toBeVisible();
+      await expect(workOrders.getByRole("link", { name: "View all open work orders" })).toHaveAttribute(
+        "href", `/work-orders?asset_id=${asset.asset_id}&open_only=true`,
+      );
+      await expect(workOrders.getByRole("link", { name: "Backup asset repair" })).toHaveCount(0);
+      await expect(queue.getByRole("link", { name: "Overview valid A", exact: true })).toBeVisible();
+      await expect(queueSearch).toHaveValue("");
+    }
 
     const certificates = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Certificate", exact: true }) });
     await expect(certificates.getByRole("link", { name: "Overview valid A", exact: true })).toHaveAttribute(
