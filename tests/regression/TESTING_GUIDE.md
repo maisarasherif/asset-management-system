@@ -6,10 +6,7 @@ Use the maintained [isolated runner](./run-vps-isolated-tests.sh) for Go integra
 
 ## Where to run tests
 
-- **Local (Codex).** Run only the Go regression suite, the frontend TypeScript check, and the frontend production build. Always disable Newman and Playwright when invoking the local isolated runner with `RUN_NEWMAN=0 RUN_PLAYWRIGHT=0`. Do not run Newman API or Playwright tests locally, including targeted and mocked tests.
-- **Fedora (user).** Provide two copy-ready commands for the user to run in the isolated Fedora checkout. The targeted command selects the Go tests, Newman collections, and Playwright specs relevant to the change. The complete command runs the full Go suite and Newman collections with the `maintenance-final` Playwright profile. Codex provides these commands and leaves execution to the user.
-
-This rule supersedes earlier local test instructions. Historical run evidence remains recorded below.
+Run Go regression, Newman API tests, and Playwright locally or in the isolated Fedora checkout. Use a focused run for diagnosis and the complete release profile when broader coverage is needed. Keep test databases and storage isolated in both environments.
 
 ## Test layers and maintained files
 
@@ -667,7 +664,7 @@ Go storage-backed tests can skip when required settings are absent. Newman uploa
 
 ## Remote Fedora setup
 
-For the current generated-certificate feature, the user owns VPS test execution and returns the results. Codex supplies code/tests/runner changes and exact commands; it does not require SSH access or start remote/local live suites. The setup instructions below are for the person operating the host.
+Use the remote Fedora checkout for verification on the server environment. Local isolated test runs can also verify the same revision.
 
 ### Connect and select the test checkout
 
@@ -1012,13 +1009,13 @@ Use the chosen ports; the frontend exists only during Playwright's stack. Readin
 
 ## Local Windows verification
 
-From the repository root, run the Go regression suite through the isolated runner using Git Bash.
+From the repository root, use Git Bash to run the isolated suite. The example uses installed Chrome and the complete release profile. Set the runner layer flags and suite selectors to focus on a change.
 
 ```powershell
-& 'C:\Program Files\Git\bin\bash.exe' -c 'RUN_GO_REGRESSION=1 RUN_NEWMAN=0 RUN_PLAYWRIGHT=0 RECLAIM_TEST_PORTS=0 bash tests/regression/run-vps-isolated-tests.sh'
+& 'C:\Program Files\Git\bin\bash.exe' -c 'RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 E2E_PROFILE=maintenance-final RECLAIM_TEST_PORTS=0 PLAYWRIGHT_BROWSER_CHANNEL=chrome bash tests/regression/run-vps-isolated-tests.sh'
 ```
 
-Run from the repository root. Use Git Bash rather than `C:\Windows\system32\bash.exe` (WSL), with required tools on PATH. If `python3` resolves to the Windows Store alias, use a temporary shim/PATH entry for a real Python executable. Apply the same database/storage isolation locally.
+If the default ports are occupied or unavailable, set `API_PORT` and `FRONTEND_PORT` to free ports. If `python3` resolves to the Windows Store alias, use a temporary shim or PATH entry for a real Python executable.
 
 Run the frontend TypeScript check and production build from `ams-frontend-cloudscape`. The build script runs `tsc -b` before Vite.
 
