@@ -1694,7 +1694,8 @@ test.describe("mocked refactored page smoke coverage", () => {
     await expect(componentDialog).toBeVisible();
     await expect(componentDialog.getByLabel("Serial number")).toHaveCount(0);
     await expect(componentDialog.getByLabel("Manufacturer")).toHaveCount(0);
-    await expect(componentDialog.getByLabel("Assigned project")).toHaveCount(0);
+    const projectPicker = componentDialog.getByRole("button", { name: /Assigned project/ });
+    await expect(projectPicker).toBeVisible();
     await expect(componentDialog.getByLabel("Location")).toHaveCount(0);
     await expect(componentDialog.getByLabel("Equipment type")).toHaveCount(0);
     await expect(componentDialog.getByLabel("Structure")).toHaveCount(0);
@@ -1734,6 +1735,8 @@ test.describe("mocked refactored page smoke coverage", () => {
     await componentDialog
       .getByLabel("Description")
       .fill("  Blueprint component  ");
+    await projectPicker.click();
+    await page.getByRole("option", { name: /North Field/ }).click();
     await selectCloudscapeMultiOption(
       page,
       "template-component-tests",
@@ -1760,7 +1763,7 @@ test.describe("mocked refactored page smoke coverage", () => {
       description: "Blueprint component",
       serial_number: "",
       manufacturer: "",
-      assigned_project: "",
+      assigned_project_id: "project-1",
       location: "",
       equipment_type: "",
       structure: "",
@@ -1770,6 +1773,7 @@ test.describe("mocked refactored page smoke coverage", () => {
       safety_critical: "NO",
       tests: [{ test_id: "test-1", competency_category_ids: [] }],
     });
+    expect(createdComponent).not.toHaveProperty("assigned_project");
     expect(
       state.recorded.filter(
         (request) =>

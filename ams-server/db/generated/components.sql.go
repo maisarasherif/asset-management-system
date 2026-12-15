@@ -26,7 +26,7 @@ WHERE a.asset_id = $1
       FROM projects p
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
-      WHERE LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      WHERE p.project_id = a.assigned_project_id
         AND upa.user_id = $3
         AND upa.status = 'ACTIVE'
         AND p.status = 'ACTIVE'
@@ -116,7 +116,7 @@ const createComponent = `-- name: CreateComponent :one
 INSERT INTO components (
     display_id,
     asset_id, category_id, scope_category_id, name, serial_number, manufacturer,
-    description, location, assigned_project, equipment_type, structure, model,
+    description, location, assigned_project, assigned_project_id, equipment_type, structure, model,
     class, class_code, safety_critical, created_at, updated_at
 )
 VALUES (
@@ -130,12 +130,13 @@ VALUES (
     $7,
     $8,
     $9,
-    $10,
+    $10::uuid,
     $11,
     $12,
     $13,
     $14,
     $15,
+    $16,
     NOW(),
     NOW()
 )
@@ -160,25 +161,27 @@ RETURNING
     created_at,
     updated_at,
     location,
-    assigned_project
+    assigned_project,
+    assigned_project_id
 `
 
 type CreateComponentParams struct {
-	AssetID         uuid.UUID  `json:"asset_id"`
-	CategoryID      *uuid.UUID `json:"category_id"`
-	ScopeCategoryID *uuid.UUID `json:"scope_category_id"`
-	Name            string     `json:"name"`
-	SerialNumber    string     `json:"serial_number"`
-	Manufacturer    string     `json:"manufacturer"`
-	Description     string     `json:"description"`
-	Location        string     `json:"location"`
-	AssignedProject string     `json:"assigned_project"`
-	EquipmentType   string     `json:"equipment_type"`
-	Structure       string     `json:"structure"`
-	Model           string     `json:"model"`
-	Class           string     `json:"class"`
-	ClassCode       string     `json:"class_code"`
-	SafetyCritical  string     `json:"safety_critical"`
+	AssetID           uuid.UUID  `json:"asset_id"`
+	CategoryID        *uuid.UUID `json:"category_id"`
+	ScopeCategoryID   *uuid.UUID `json:"scope_category_id"`
+	Name              string     `json:"name"`
+	SerialNumber      string     `json:"serial_number"`
+	Manufacturer      string     `json:"manufacturer"`
+	Description       string     `json:"description"`
+	Location          string     `json:"location"`
+	AssignedProject   string     `json:"assigned_project"`
+	AssignedProjectID *uuid.UUID `json:"assigned_project_id"`
+	EquipmentType     string     `json:"equipment_type"`
+	Structure         string     `json:"structure"`
+	Model             string     `json:"model"`
+	Class             string     `json:"class"`
+	ClassCode         string     `json:"class_code"`
+	SafetyCritical    string     `json:"safety_critical"`
 }
 
 type CreateComponentRow struct {
@@ -203,6 +206,7 @@ type CreateComponentRow struct {
 	UpdatedAt              time.Time  `json:"updated_at"`
 	Location               string     `json:"location"`
 	AssignedProject        string     `json:"assigned_project"`
+	AssignedProjectID      *uuid.UUID `json:"assigned_project_id"`
 }
 
 func (q *Queries) CreateComponent(ctx context.Context, arg CreateComponentParams) (CreateComponentRow, error) {
@@ -216,6 +220,7 @@ func (q *Queries) CreateComponent(ctx context.Context, arg CreateComponentParams
 		arg.Description,
 		arg.Location,
 		arg.AssignedProject,
+		arg.AssignedProjectID,
 		arg.EquipmentType,
 		arg.Structure,
 		arg.Model,
@@ -246,6 +251,7 @@ func (q *Queries) CreateComponent(ctx context.Context, arg CreateComponentParams
 		&i.UpdatedAt,
 		&i.Location,
 		&i.AssignedProject,
+		&i.AssignedProjectID,
 	)
 	return i, err
 }
@@ -264,6 +270,7 @@ INSERT INTO components (
     description,
     location,
     assigned_project,
+    assigned_project_id,
     equipment_type,
     structure,
     model,
@@ -286,6 +293,7 @@ VALUES (
     $4,
     $5,
     $6,
+    $7::uuid,
     '',
     '',
     '',
@@ -316,7 +324,8 @@ RETURNING
     created_at,
     updated_at,
     location,
-    assigned_project
+    assigned_project,
+    assigned_project_id
 `
 
 type CreateSelfComponentParams struct {
@@ -326,6 +335,7 @@ type CreateSelfComponentParams struct {
 	Description            string     `json:"description"`
 	Location               string     `json:"location"`
 	AssignedProject        string     `json:"assigned_project"`
+	AssignedProjectID      *uuid.UUID `json:"assigned_project_id"`
 }
 
 type CreateSelfComponentRow struct {
@@ -350,6 +360,7 @@ type CreateSelfComponentRow struct {
 	UpdatedAt              time.Time  `json:"updated_at"`
 	Location               string     `json:"location"`
 	AssignedProject        string     `json:"assigned_project"`
+	AssignedProjectID      *uuid.UUID `json:"assigned_project_id"`
 }
 
 func (q *Queries) CreateSelfComponent(ctx context.Context, arg CreateSelfComponentParams) (CreateSelfComponentRow, error) {
@@ -360,6 +371,7 @@ func (q *Queries) CreateSelfComponent(ctx context.Context, arg CreateSelfCompone
 		arg.Description,
 		arg.Location,
 		arg.AssignedProject,
+		arg.AssignedProjectID,
 	)
 	var i CreateSelfComponentRow
 	err := row.Scan(
@@ -384,6 +396,7 @@ func (q *Queries) CreateSelfComponent(ctx context.Context, arg CreateSelfCompone
 		&i.UpdatedAt,
 		&i.Location,
 		&i.AssignedProject,
+		&i.AssignedProjectID,
 	)
 	return i, err
 }
@@ -423,7 +436,8 @@ SELECT
     updated_at,
     location,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = components.asset_id AND (q.component_id IS NULL OR q.component_id = components.component_id) AND q.released_at IS NULL) AS quarantined,
-    assigned_project
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id
 FROM components
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2
@@ -457,6 +471,7 @@ type GetAllComponentsPaginatedRow struct {
 	Location               string     `json:"location"`
 	Quarantined            bool       `json:"quarantined"`
 	AssignedProject        string     `json:"assigned_project"`
+	AssignedProjectID      *uuid.UUID `json:"assigned_project_id"`
 }
 
 func (q *Queries) GetAllComponentsPaginated(ctx context.Context, arg GetAllComponentsPaginatedParams) ([]GetAllComponentsPaginatedRow, error) {
@@ -491,6 +506,7 @@ func (q *Queries) GetAllComponentsPaginated(ctx context.Context, arg GetAllCompo
 			&i.Location,
 			&i.Quarantined,
 			&i.AssignedProject,
+			&i.AssignedProjectID,
 		); err != nil {
 			return nil, err
 		}
@@ -525,7 +541,8 @@ SELECT
     updated_at,
     location,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = components.asset_id AND (q.component_id IS NULL OR q.component_id = components.component_id) AND q.released_at IS NULL) AS quarantined,
-    assigned_project
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id
 FROM components
 WHERE components.component_id = $1
 LIMIT 1
@@ -554,6 +571,7 @@ type GetComponentByIDRow struct {
 	Location               string     `json:"location"`
 	Quarantined            bool       `json:"quarantined"`
 	AssignedProject        string     `json:"assigned_project"`
+	AssignedProjectID      *uuid.UUID `json:"assigned_project_id"`
 }
 
 func (q *Queries) GetComponentByID(ctx context.Context, componentID uuid.UUID) (GetComponentByIDRow, error) {
@@ -582,6 +600,7 @@ func (q *Queries) GetComponentByID(ctx context.Context, componentID uuid.UUID) (
 		&i.Location,
 		&i.Quarantined,
 		&i.AssignedProject,
+		&i.AssignedProjectID,
 	)
 	return i, err
 }
@@ -609,7 +628,8 @@ SELECT
     c.updated_at,
     c.location,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = c.asset_id AND (q.component_id IS NULL OR q.component_id = c.component_id) AND q.released_at IS NULL) AS quarantined,
-    c.assigned_project
+    project_assignment_label(c.assigned_project_id, c.assigned_project)::text AS assigned_project,
+    c.assigned_project_id
 FROM components c
 LEFT JOIN catalog_scope_categories scoped ON $1::boolean AND scoped.scope_category_id = c.scope_category_id
 LEFT JOIN catalog_scope_main_categories scoped_main ON scoped_main.scope_id = scoped.scope_id AND scoped_main.main_category_id = scoped.main_category_id
@@ -660,6 +680,7 @@ type GetComponentsByAssetIDPaginatedRow struct {
 	Location               string     `json:"location"`
 	Quarantined            bool       `json:"quarantined"`
 	AssignedProject        string     `json:"assigned_project"`
+	AssignedProjectID      *uuid.UUID `json:"assigned_project_id"`
 }
 
 func (q *Queries) GetComponentsByAssetIDPaginated(ctx context.Context, arg GetComponentsByAssetIDPaginatedParams) ([]GetComponentsByAssetIDPaginatedRow, error) {
@@ -702,6 +723,7 @@ func (q *Queries) GetComponentsByAssetIDPaginated(ctx context.Context, arg GetCo
 			&i.Location,
 			&i.Quarantined,
 			&i.AssignedProject,
+			&i.AssignedProjectID,
 		); err != nil {
 			return nil, err
 		}
@@ -731,7 +753,7 @@ WHERE a.asset_id = $2
       FROM projects p
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
-      WHERE LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      WHERE p.project_id = a.assigned_project_id
         AND upa.user_id = $4
         AND upa.status = 'ACTIVE'
         AND p.status = 'ACTIVE'
@@ -798,32 +820,34 @@ SET category_id = $1,
     description = $6,
     location = $7,
     assigned_project = $8,
-    equipment_type = $9,
-    structure = $10,
-    model = $11,
-    class = $12,
-    class_code = $13,
-    safety_critical = $14,
+    assigned_project_id = $9::uuid,
+    equipment_type = $10,
+    structure = $11,
+    model = $12,
+    class = $13,
+    class_code = $14,
+    safety_critical = $15,
     updated_at = NOW()
-WHERE component_id = $15
+WHERE component_id = $16
 `
 
 type UpdateComponentParams struct {
-	CategoryID      *uuid.UUID `json:"category_id"`
-	ScopeCategoryID *uuid.UUID `json:"scope_category_id"`
-	Name            string     `json:"name"`
-	SerialNumber    string     `json:"serial_number"`
-	Manufacturer    string     `json:"manufacturer"`
-	Description     string     `json:"description"`
-	Location        string     `json:"location"`
-	AssignedProject string     `json:"assigned_project"`
-	EquipmentType   string     `json:"equipment_type"`
-	Structure       string     `json:"structure"`
-	Model           string     `json:"model"`
-	Class           string     `json:"class"`
-	ClassCode       string     `json:"class_code"`
-	SafetyCritical  string     `json:"safety_critical"`
-	ComponentID     uuid.UUID  `json:"component_id"`
+	CategoryID        *uuid.UUID `json:"category_id"`
+	ScopeCategoryID   *uuid.UUID `json:"scope_category_id"`
+	Name              string     `json:"name"`
+	SerialNumber      string     `json:"serial_number"`
+	Manufacturer      string     `json:"manufacturer"`
+	Description       string     `json:"description"`
+	Location          string     `json:"location"`
+	AssignedProject   string     `json:"assigned_project"`
+	AssignedProjectID *uuid.UUID `json:"assigned_project_id"`
+	EquipmentType     string     `json:"equipment_type"`
+	Structure         string     `json:"structure"`
+	Model             string     `json:"model"`
+	Class             string     `json:"class"`
+	ClassCode         string     `json:"class_code"`
+	SafetyCritical    string     `json:"safety_critical"`
+	ComponentID       uuid.UUID  `json:"component_id"`
 }
 
 func (q *Queries) UpdateComponent(ctx context.Context, arg UpdateComponentParams) (int64, error) {
@@ -836,6 +860,7 @@ func (q *Queries) UpdateComponent(ctx context.Context, arg UpdateComponentParams
 		arg.Description,
 		arg.Location,
 		arg.AssignedProject,
+		arg.AssignedProjectID,
 		arg.EquipmentType,
 		arg.Structure,
 		arg.Model,

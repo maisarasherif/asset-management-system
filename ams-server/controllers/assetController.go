@@ -21,7 +21,6 @@ import (
 )
 
 var validate = validator.New()
-var errAssignedProjectNotFound = errors.New("assigned project not found")
 
 func GetAssets(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -222,22 +221,22 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				return
 			}
 
-			assignedProject, err := resolveAssetAssignedProject(ctx, queries, input.AssignedProject)
-			if err != nil {
-				respondToAssignedProjectError(c, err)
+			assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, nil)
+			if !ok {
 				return
 			}
 
 			asset, err := queries.CreateAssetFromTemplate(ctx, db.CreateAssetFromTemplateParams{
-				Name:            input.Name,
-				Photo:           input.Photo,
-				Datasheet:       input.Datasheet,
-				Description:     input.Description,
-				Status:          input.Status,
-				Location:        input.Location,
-				AssignedProject: assignedProject,
-				TemplateID:      templateID,
-				EquipmentTypeID: showcaseType,
+				Name:              input.Name,
+				Photo:             input.Photo,
+				Datasheet:         input.Datasheet,
+				Description:       input.Description,
+				Status:            input.Status,
+				Location:          input.Location,
+				AssignedProject:   assignment.label,
+				AssignedProjectID: assignment.id,
+				TemplateID:        templateID,
+				EquipmentTypeID:   showcaseType,
 			})
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to add asset"})
@@ -280,9 +279,8 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			defer tx.Rollback(ctx)
 
 			queries := db.New(tx)
-			assignedProject, err := resolveAssetAssignedProject(ctx, queries, input.AssignedProject)
-			if err != nil {
-				respondToAssignedProjectError(c, err)
+			assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, nil)
+			if !ok {
 				return
 			}
 
@@ -328,14 +326,15 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				testIDs = append(testIDs, testID)
 			}
 			asset, err := queries.CreateAsset(ctx, db.CreateAssetParams{
-				Name:            input.Name,
-				Photo:           input.Photo,
-				Datasheet:       input.Datasheet,
-				Description:     input.Description,
-				Status:          input.Status,
-				AssetKind:       assetKind,
-				Location:        input.Location,
-				AssignedProject: assignedProject,
+				Name:              input.Name,
+				Photo:             input.Photo,
+				Datasheet:         input.Datasheet,
+				Description:       input.Description,
+				Status:            input.Status,
+				AssetKind:         assetKind,
+				Location:          input.Location,
+				AssignedProject:   assignment.label,
+				AssignedProjectID: assignment.id,
 			})
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to add asset"})
@@ -357,7 +356,8 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				Name:                   input.Name,
 				Description:            input.Description,
 				Location:               input.Location,
-				AssignedProject:        assignedProject,
+				AssignedProject:        assignment.label,
+				AssignedProjectID:      assignment.id,
 			})
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to add equipment certificate bridge"})
@@ -404,22 +404,22 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		defer tx.Rollback(ctx)
 		queries := db.New(tx)
-		assignedProject, err := resolveAssetAssignedProject(ctx, queries, input.AssignedProject)
-		if err != nil {
-			respondToAssignedProjectError(c, err)
+		assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, nil)
+		if !ok {
 			return
 		}
 
 		asset, err := queries.CreateAsset(ctx, db.CreateAssetParams{
-			Name:            input.Name,
-			Photo:           input.Photo,
-			Datasheet:       input.Datasheet,
-			Description:     input.Description,
-			Status:          input.Status,
-			AssetKind:       assetKind,
-			EquipmentTypeID: showcaseType,
-			Location:        input.Location,
-			AssignedProject: assignedProject,
+			Name:              input.Name,
+			Photo:             input.Photo,
+			Datasheet:         input.Datasheet,
+			Description:       input.Description,
+			Status:            input.Status,
+			AssetKind:         assetKind,
+			EquipmentTypeID:   showcaseType,
+			Location:          input.Location,
+			AssignedProject:   assignment.label,
+			AssignedProjectID: assignment.id,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to add asset"})
@@ -474,9 +474,8 @@ func UpdateAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		assignedProject, err := resolveAssetAssignedProject(ctx, queries, input.AssignedProject)
-		if err != nil {
-			respondToAssignedProjectError(c, err)
+		assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, &projectAssignment{existing.AssignedProjectID, existing.AssignedProject})
+		if !ok {
 			return
 		}
 
@@ -487,7 +486,8 @@ func UpdateAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			Description:         input.Description,
 			Status:              input.Status,
 			Location:            input.Location,
-			AssignedProject:     assignedProject,
+			AssignedProject:     assignment.label,
+			AssignedProjectID:   assignment.id,
 			EquipmentTypeID:     showcaseType,
 			UpdateEquipmentType: input.EquipmentTypeID != nil,
 
@@ -609,7 +609,6 @@ func PatchAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 		description := existing.Description
 		status := existing.Status
 		location := existing.Location
-		assignedProject := existing.AssignedProject
 
 		if input.Name != nil {
 			name = *input.Name
@@ -629,13 +628,9 @@ func PatchAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 		if input.Location != nil {
 			location = *input.Location
 		}
-		if input.AssignedProject != nil {
-			resolvedAssignedProject, err := resolveAssetAssignedProject(ctx, queries, *input.AssignedProject)
-			if err != nil {
-				respondToAssignedProjectError(c, err)
-				return
-			}
-			assignedProject = resolvedAssignedProject
+		assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, &projectAssignment{existing.AssignedProjectID, existing.AssignedProject})
+		if !ok {
+			return
 		}
 
 		_, err = queries.UpdateAsset(ctx, db.UpdateAssetParams{
@@ -647,7 +642,8 @@ func PatchAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			Description:         description,
 			Status:              status,
 			Location:            location,
-			AssignedProject:     assignedProject,
+			AssignedProject:     assignment.label,
+			AssignedProjectID:   assignment.id,
 
 			AssetID: assetID,
 		})
@@ -697,32 +693,6 @@ func UpdateAssetWorkingHours(service maintenance.Service) gin.HandlerFunc {
 		asset, err := db.New(service.Pool).GetAssetByID(ctx, assetID)
 		maintenanceResponse(c, http.StatusOK, gin.H{"asset": asset, "work_orders": orders}, err)
 	}
-}
-
-func resolveAssetAssignedProject(ctx context.Context, queries *db.Queries, assignedProject string) (string, error) {
-	trimmedAssignedProject := strings.TrimSpace(assignedProject)
-	if trimmedAssignedProject == "" {
-		return "", nil
-	}
-
-	project, err := queries.GetProjectByName(ctx, trimmedAssignedProject)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", errAssignedProjectNotFound
-		}
-		return "", err
-	}
-
-	return project.ProjectName, nil
-}
-
-func respondToAssignedProjectError(c *gin.Context, err error) {
-	if errors.Is(err, errAssignedProjectNotFound) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "assigned project must reference an existing project"})
-		return
-	}
-
-	c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate assigned project"})
 }
 
 func assetInputKind(input dto.AssetInput) string {

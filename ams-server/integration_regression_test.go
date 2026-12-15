@@ -216,19 +216,19 @@ func TestCreateAssetCanBeStoredInWarehouseWithoutProject(t *testing.T) {
 
 func TestCreateAssetRejectsUnknownAssignedProject(t *testing.T) {
 	h := setupIntegrationTest(t)
-	missingProjectName := "Project Missing From Table " + uuid.NewString()
+	missingProjectID := uuid.NewString()
 
 	body := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/asset", map[string]any{
-		"name":             "Unknown Project Asset",
-		"photo":            "",
-		"datasheet":        "",
-		"description":      "Invalid project assignment",
-		"status":           "ACTIVE",
-		"location":         "Warehouse A",
-		"assigned_project": missingProjectName,
+		"name":                "Unknown Project Asset",
+		"photo":               "",
+		"datasheet":           "",
+		"description":         "Invalid project assignment",
+		"status":              "ACTIVE",
+		"location":            "Warehouse A",
+		"assigned_project_id": missingProjectID,
 	}, http.StatusBadRequest))
 
-	assertField(t, body, "error", "assigned project must reference an existing project")
+	assertField(t, body, "error", "assigned project not found")
 }
 
 func TestSingleAssetEquipmentCreationRegression(t *testing.T) {
@@ -400,15 +400,16 @@ func TestUpdateAsset(t *testing.T) {
 	})
 
 	assetID := stringField(t, created, "asset_id")
-	ensureIntegrationProject(t, h, "Project Two")
+	projectTwoID := ensureIntegrationProject(t, h, "Project Two")
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/asset/"+assetID, map[string]any{
-		"name":             "Updated Asset",
-		"photo":            "",
-		"datasheet":        "",
-		"description":      "After update",
-		"status":           "INACTIVE",
-		"location":         "New Yard",
-		"assigned_project": "Project Two",
+		"name":                         "Updated Asset",
+		"photo":                        "",
+		"datasheet":                    "",
+		"description":                  "After update",
+		"status":                       "INACTIVE",
+		"location":                     "New Yard",
+		"assigned_project_id":          projectTwoID,
+		"expected_assigned_project_id": created["assigned_project_id"],
 	}, http.StatusOK)
 
 	fetched := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/asset/"+assetID, nil, http.StatusOK))
@@ -418,17 +419,18 @@ func TestUpdateAsset(t *testing.T) {
 	assertField(t, fetched, "location", "New Yard")
 	assertField(t, fetched, "assigned_project", "Project Two")
 
-	missingProjectName := "Unknown Edit Project " + uuid.NewString()
+	missingProjectID := uuid.NewString()
 	body := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/asset/"+assetID, map[string]any{
-		"name":             "Updated Asset",
-		"photo":            "",
-		"datasheet":        "",
-		"description":      "After update",
-		"status":           "INACTIVE",
-		"location":         "New Yard",
-		"assigned_project": missingProjectName,
+		"name":                         "Updated Asset",
+		"photo":                        "",
+		"datasheet":                    "",
+		"description":                  "After update",
+		"status":                       "INACTIVE",
+		"location":                     "New Yard",
+		"assigned_project_id":          missingProjectID,
+		"expected_assigned_project_id": projectTwoID,
 	}, http.StatusBadRequest))
-	assertField(t, body, "error", "assigned project must reference an existing project")
+	assertField(t, body, "error", "assigned project not found")
 }
 
 func TestPatchAsset(t *testing.T) {
@@ -445,8 +447,9 @@ func TestPatchAsset(t *testing.T) {
 
 	assetID := stringField(t, created, "asset_id")
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPatch, "/v1/asset/"+assetID, map[string]any{
-		"status":           "INACTIVE",
-		"assigned_project": "",
+		"status":                       "INACTIVE",
+		"assigned_project_id":          "",
+		"expected_assigned_project_id": created["assigned_project_id"],
 	}, http.StatusOK)
 
 	fetched := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/asset/"+assetID, nil, http.StatusOK))
@@ -676,7 +679,7 @@ func TestAssetCertificateSearchAndAggregate(t *testing.T) {
 		t.Fatal(err)
 	}
 	projectID := stringField(t, project, "project_id")
-	if _, err := h.pool.Exec(context.Background(), "UPDATE assets SET assigned_project = $1 WHERE asset_id = $2", "Certificate Search Access", assetID); err != nil {
+	if _, err := h.pool.Exec(context.Background(), "UPDATE assets SET assigned_project_id = $1, assigned_project = $2 WHERE asset_id = $3", projectID, "Certificate Search Access", assetID); err != nil {
 		t.Fatal(err)
 	}
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/user/"+account.UserID.String()+"/project-access",
@@ -2101,7 +2104,8 @@ func createConfiguredTemplate(t *testing.T, h *integrationHarness, categoryID, t
 func createAsset(t *testing.T, h *integrationHarness, payload map[string]any) map[string]any {
 	t.Helper()
 	if assignedProject, ok := payload["assigned_project"].(string); ok {
-		ensureIntegrationProject(t, h, assignedProject)
+		payload["assigned_project_id"] = ensureIntegrationProject(t, h, assignedProject)
+		delete(payload, "assigned_project")
 	}
 	body := unwrapEmbeddedObject(decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/asset", payload, http.StatusCreated)), "asset")
 	stringField(t, body, "display_id")
@@ -2109,28 +2113,30 @@ func createAsset(t *testing.T, h *integrationHarness, payload map[string]any) ma
 	return body
 }
 
-func ensureIntegrationProject(t *testing.T, h *integrationHarness, projectName string) {
+func ensureIntegrationProject(t *testing.T, h *integrationHarness, projectName string) string {
 	t.Helper()
 
 	trimmedProjectName := strings.TrimSpace(projectName)
 	if trimmedProjectName == "" {
-		return
+		return ""
 	}
 
 	queries := db.New(h.pool)
-	if _, err := queries.GetProjectByName(context.Background(), trimmedProjectName); err == nil {
-		return
+	if project, err := queries.GetProjectByName(context.Background(), trimmedProjectName); err == nil {
+		return project.ProjectID.String()
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("failed to validate integration project %q: %v", trimmedProjectName, err)
 	}
 
-	if _, err := queries.CreateProject(context.Background(), db.CreateProjectParams{
+	project, err := queries.CreateProject(context.Background(), db.CreateProjectParams{
 		ProjectName: trimmedProjectName,
 		Description: "Integration project fixture",
 		Status:      "ACTIVE",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("failed to create integration project %q: %v", trimmedProjectName, err)
 	}
+	return project.ProjectID.String()
 }
 
 func createComponent(t *testing.T, h *integrationHarness, payload map[string]any) map[string]any {
@@ -2338,7 +2344,7 @@ func componentPayload(assetID, categoryID, name string) map[string]any {
 		"manufacturer":     "Integration Manufacturer",
 		"description":      name + " description",
 		"location":         "Deck A",
-		"assigned_project": "Project One",
+		"assigned_project": "",
 		"equipment_type":   "Equipment",
 		"structure":        "Fixed",
 		"model":            "Model-1",

@@ -1398,7 +1398,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Templated Asset {{runSuffix}}\",\n  \"photo\": \"\",\n  \"datasheet\": \"\",\n  \"description\": \"Asset created from configured template\",\n  \"status\": \"ACTIVE\",\n  \"location\": \"Yard B\",\n  \"assigned_project\": \"Project Atlas {{runSuffix}}\",\n  \"template_id\": \"{{configured_template_id}}\"\n}"
+              "raw": "{\n  \"name\": \"Templated Asset {{runSuffix}}\",\n  \"photo\": \"\",\n  \"datasheet\": \"\",\n  \"description\": \"Asset created from configured template\",\n  \"status\": \"ACTIVE\",\n  \"location\": \"Yard B\",\n  \"assigned_project_id\": \"{{project_atlas_id}}\",\n  \"template_id\": \"{{configured_template_id}}\"\n}"
             },
             "url": "{{baseUrl}}/asset"
           },
@@ -1526,7 +1526,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Unknown Project Asset {{runSuffix}}\",\n  \"photo\": \"\",\n  \"datasheet\": \"\",\n  \"description\": \"Should fail because project is not in projects table\",\n  \"status\": \"ACTIVE\",\n  \"location\": \"Warehouse A\",\n  \"assigned_project\": \"Missing Project {{runSuffix}}\"\n}"
+              "raw": "{\n  \"name\": \"Unknown Project Asset {{runSuffix}}\",\n  \"photo\": \"\",\n  \"datasheet\": \"\",\n  \"description\": \"Should fail because project is not in projects table\",\n  \"status\": \"ACTIVE\",\n  \"location\": \"Warehouse A\",\n  \"assigned_project_id\": \"00000000-0000-4000-8000-000000000001\"\n}"
             },
             "url": "{{baseUrl}}/asset"
           },
@@ -1538,7 +1538,7 @@
                 "exec": [
                   "pm.response.to.have.status(400);",
                   "const body = pm.response.json();",
-                  "pm.expect(body.error).to.eql('assigned project must reference an existing project');"
+                  "pm.expect(body.error).to.eql('assigned project not found');"
                 ]
               }
             }
@@ -1556,7 +1556,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Manual Asset {{runSuffix}}\",\n  \"photo\": \"\",\n  \"datasheet\": \"\",\n  \"description\": \"Manual asset for CRUD\",\n  \"status\": \"ACTIVE\",\n  \"location\": \"Warehouse A\",\n  \"assigned_project\": \"Project Manual {{runSuffix}}\"\n}"
+              "raw": "{\n  \"name\": \"Manual Asset {{runSuffix}}\",\n  \"photo\": \"\",\n  \"datasheet\": \"\",\n  \"description\": \"Manual asset for CRUD\",\n  \"status\": \"ACTIVE\",\n  \"location\": \"Warehouse A\",\n  \"assigned_project_id\": \"{{project_manual_id}}\"\n}"
             },
             "url": "{{baseUrl}}/asset"
           },
@@ -1623,7 +1623,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Manual Asset Updated {{runSuffix}}\",\n  \"photo\": \"\",\n  \"datasheet\": \"\",\n  \"description\": \"Updated manual asset\",\n  \"status\": \"INACTIVE\",\n  \"location\": \"Warehouse B\",\n  \"assigned_project\": \"Project Manual 2 {{runSuffix}}\"\n}"
+              "raw": "{\n  \"name\": \"Manual Asset Updated {{runSuffix}}\",\n  \"photo\": \"\",\n  \"datasheet\": \"\",\n  \"description\": \"Updated manual asset\",\n  \"status\": \"INACTIVE\",\n  \"location\": \"Warehouse B\",\n  \"assigned_project_id\": \"{{project_manual_2_id}}\",\n  \"expected_assigned_project_id\": \"{{project_manual_id}}\"\n}"
             },
             "url": "{{baseUrl}}/asset/{{asset_id}}"
           },
@@ -1671,7 +1671,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"assigned_project\": \"\"\n}"
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"assigned_project_id\": \"\",\n  \"expected_assigned_project_id\": \"{{project_manual_2_id}}\"\n}"
             },
             "url": "{{baseUrl}}/asset/{{asset_id}}"
           },
@@ -1720,7 +1720,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"asset_id\": \"{{asset_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"scope_category_id\": \"{{scope_category_id}}\",\n  \"name\": \"Component {{runSuffix}}\",\n  \"serial_number\": \"CMP-{{runSuffix}}\",\n  \"manufacturer\": \"Newman\",\n  \"description\": \"Component for smoke test\",\n  \"location\": \"Deck A\",\n  \"assigned_project\": \"Project Manual {{runSuffix}}\",\n  \"equipment_type\": \"Equipment\",\n  \"structure\": \"Fixed\",\n  \"model\": \"CMP-1\",\n  \"class\": \"A\",\n  \"class_code\": \"CMP-A\",\n  \"safety_critical\": \"YES\"\n}"
+              "raw": "{\n  \"asset_id\": \"{{asset_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"scope_category_id\": \"{{scope_category_id}}\",\n  \"name\": \"Component {{runSuffix}}\",\n  \"serial_number\": \"CMP-{{runSuffix}}\",\n  \"manufacturer\": \"Newman\",\n  \"description\": \"Component for smoke test\",\n  \"location\": \"Deck A\",\n  \"assigned_project_id\": \"{{project_manual_id}}\",\n  \"equipment_type\": \"Equipment\",\n  \"structure\": \"Fixed\",\n  \"model\": \"CMP-1\",\n  \"class\": \"A\",\n  \"class_code\": \"CMP-A\",\n  \"safety_critical\": \"YES\"\n}"
             },
             "url": "{{baseUrl}}/component"
           },
@@ -1804,7 +1804,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"asset_id\": \"{{asset_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"scope_category_id\": \"{{scope_category_id}}\",\n  \"name\": \"Component Updated {{runSuffix}}\",\n  \"serial_number\": \"CMP-UPD-{{runSuffix}}\",\n  \"manufacturer\": \"Newman\",\n  \"description\": \"Updated component\",\n  \"location\": \"Deck B\",\n  \"assigned_project\": \"Project Manual 2 {{runSuffix}}\",\n  \"equipment_type\": \"Equipment\",\n  \"structure\": \"Fixed\",\n  \"model\": \"CMP-2\",\n  \"class\": \"B\",\n  \"class_code\": \"CMP-B\",\n  \"safety_critical\": \"NO\"\n}"
+              "raw": "{\n  \"asset_id\": \"{{asset_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"scope_category_id\": \"{{scope_category_id}}\",\n  \"name\": \"Component Updated {{runSuffix}}\",\n  \"serial_number\": \"CMP-UPD-{{runSuffix}}\",\n  \"manufacturer\": \"Newman\",\n  \"description\": \"Updated component\",\n  \"location\": \"Deck B\",\n  \"assigned_project_id\": \"{{project_manual_2_id}}\",\n  \"expected_assigned_project_id\": \"{{project_manual_id}}\",\n  \"equipment_type\": \"Equipment\",\n  \"structure\": \"Fixed\",\n  \"model\": \"CMP-2\",\n  \"class\": \"B\",\n  \"class_code\": \"CMP-B\",\n  \"safety_critical\": \"NO\"\n}"
             },
             "url": "{{baseUrl}}/component/{{component_id}}"
           },

@@ -1732,3 +1732,62 @@ The supplied ordinary PDF `C:/Users/maisa/Downloads/examination-preview10.07.202
 The reported functional timings contain 50 successful samples; controlled faults are excluded. Browser preview p50/p95/max: 205/350/350ms; generated issuance: 863/943/943ms; external renewal: 544/654/654ms; retry: 675/846/846ms. Newman preview: 185/278/278ms; generated issuance: 786/849/849ms; external renewal: 580/911/911ms; retry: 232/762/762ms. The largest supplied successful sample is 943ms. Small functional-run groups are not a load benchmark or SLA.
 
 Both visual corrections now pass their agreed isolated regression and PDF review gates. No additional test/code/runner change or rerun is required solely to record these results. Dedicated Go/Newman/Playwright coverage and shared Go/system API/whole-app baselines remain unchanged in this evidence-only update. The runner already discovers/selects the tests and retains reports/scoped cleanup. Codex only inspected PDFs and recorded evidence; no live suites, Git commit/push, VPS synchronization or production deployment were performed. The fix can now be published with the existing `ams deploy` command; production verification of this correction is not yet claimed. No new migrations or external deployment-tool update is required. Suggested evidence commit: `docs(certificates): record verified date spacing fixes`.
+
+
+## Project identity across renames and name reuse
+
+Migration 000068 adds project IDs to assets, components and template defaults. The client portal authorizes by the parent asset's project ID for lists, counts, detail, certificate summaries and files. For current write clients, send an explicit `assigned_project_id` to change assignment and `expected_assigned_project_id` with the ID the editor opened. An empty ID string clears an assignment. Omit both fields for an ordinary edit. Legacy name-only requests may preserve an existing assignment or create unassigned equipment. A name-only assignment change returns a reopen-form conflict.
+
+### Focused isolated verification
+
+From the repository root in Bash on the isolated test host:
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestProjectIdentity|TestCreateAsset|TestUpdateAsset|TestPatchAsset|TestMaintenanceRoutinePlansAndQuarantine|TestMaintenanceComponentAvailability|TestSingleAssetEquipmentCreationRegression' \
+NEWMAN_COLLECTIONS='tests/regression/api/client-asset-certificates.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/client-asset-certificates.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration tests](../../ams-server/project_identity_integration_test.go) cover upgrade from the previous schema, rename and reuse across grants and certificate file lookup, stale writes, explicit clearing, template defaults and whole-equipment synchronization.
+- [Newman client portal collection](./api/client-asset-certificates.postman_collection.json) sets up both project-backed and warehouse equipment and verifies the original and replacement grants.
+- [Playwright client portal spec](./e2e/client-asset-certificates.spec.ts) exercises a real staff editor across a rename and a stale reassignment, plus existing client access and suspension.
+- The maintained runner already discovers the Go file and includes the Newman collection and browser spec in its applicable profiles. The shared Go, system API smoke and whole-app browser fixtures use IDs for intentional assignments.
+
+### Local verification on 15 December 2026
+
+- Go passed 13 focused tests, including the three project identity tests and related maintenance and asset checks. The seven selected Newman collections completed with zero failures. The focused client portal collection passed 43 assertions. See runs `run.LvfnRm` and `run.Qs63mm` under `.vps-test-run`.
+- Both live client portal browser cases passed in `run.q88YgR`. The supplemental template mock initially expected the project field to be absent. After updating it to select a project and check the submitted ID, both supplemental mock cases passed separately against the built frontend.
+- The frontend build and lint on changed files passed. Repository-wide lint still reports an existing `react-hooks/set-state-in-effect` error in `AppDatePicker.tsx`. The isolated runs dropped their test databases and cleaned their test storage.
+
+For the broader release check, run the full Go and Newman collections and the maintained certificate browser profile from the repository root:
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_PROFILE=certificates-final bash tests/regression/run-vps-isolated-tests.sh
+```
+
+### Production rollout checks
+
+1. Before migrating, pause assignment writes and project rename or name reuse on old servers. Keep old clients available for ordinary edits once the updated backend is serving.
+2. Rehearse the migration on a copy. Review unmatched labels and equipment whose record predates the matching project. Also review any known renames or reused labels against their original records. A current name match cannot establish historical ownership on its own. Resolve verified assignments through the ID picker and leave disputed rows without client access.
+3. Switch every client reader to the ID-based backend before resuming renames and name reuse. Compare access for established, archived and unassigned fixtures. Rehearse fallback on an ID-aware build or pause affected client reads. A fallback to name-based authorization would be unsafe after rename or reuse.
+
+Use this read-only query on the migrated staging copy to list nonblank assignments that require review. The old label remains available for comparing against the original assignment.
+
+```sql
+WITH unresolved(record_kind, record_id, assigned_project) AS (
+    SELECT 'asset', asset_id, assigned_project FROM assets WHERE assigned_project_id IS NULL
+    UNION ALL
+    SELECT 'component', component_id, assigned_project FROM components
+    WHERE assigned_project_id IS NULL AND component_kind <> 'SELF'
+    UNION ALL
+    SELECT 'template component', template_component_id, assigned_project FROM template_components
+    WHERE assigned_project_id IS NULL
+)
+SELECT record_kind, record_id, assigned_project
+FROM unresolved
+WHERE assigned_project ~ '[^[:space:]]'
+ORDER BY record_kind, assigned_project, record_id;
+```

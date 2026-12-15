@@ -43,7 +43,7 @@ func TestMaintenanceRoutinePlansAndQuarantine(t *testing.T) {
 	assertField(t, request("GET", apiAsset, nil, 200), "quarantined", false)
 	maintenanceJSON(t, h, staff, "POST", maintenanceAPI+"/plans", planBody, 403)
 	maintenanceJSON(t, h, client, "GET", maintenanceAPI+"/work-orders", nil, 403)
-	ensureIntegrationProject(t, h, "Maintenance Project")
+	projectID := ensureIntegrationProject(t, h, "Maintenance Project")
 	fault := maintenanceJSON(t, h, staff, "POST", maintenanceAPI+"/work-orders", map[string]any{
 		"asset_id": id, "title": "Air leak", "description": "Leak at supply hose", "quarantine": true,
 	}, 201)
@@ -75,8 +75,8 @@ func TestMaintenanceRoutinePlansAndQuarantine(t *testing.T) {
 	assertField(t, objectField(t, jobs, "meta"), "total", 4)
 	findByStringField(t, dataArray(t, jobs), "source_id", routineID)
 	request("POST", maintenanceAPI+"/scan", nil, 200)
-	request("PATCH", apiAsset, map[string]any{"assigned_project": "Maintenance Project"}, 409)
-	request("PUT", apiAsset, map[string]any{"name": "Compressor", "status": "ACTIVE", "assigned_project": "Maintenance Project"}, 409)
+	request("PATCH", apiAsset, map[string]any{"assigned_project_id": projectID, "expected_assigned_project_id": ""}, 409)
+	request("PUT", apiAsset, map[string]any{"name": "Compressor", "status": "ACTIVE", "assigned_project_id": projectID, "expected_assigned_project_id": ""}, 409)
 	request("PATCH", apiAsset, map[string]any{"status": "MAINTENANCE"}, 400)
 
 	holds := dataArray(t, request("GET", maintenanceAPI+"/quarantine?asset_id="+id, nil, 200))
@@ -98,7 +98,7 @@ func TestMaintenanceRoutinePlansAndQuarantine(t *testing.T) {
 	assertField(t, findByStringField(t, plans, "plan_id", datePlan["plan_id"].(string)), "next_due_date", "2000-01-31")
 	request("POST", release, map[string]any{"notes": "Checked"}, 200)
 	assertField(t, request("GET", apiAsset, nil, 200), "quarantined", false)
-	request("PATCH", apiAsset, map[string]any{"assigned_project": "Maintenance Project"}, 200)
+	request("PATCH", apiAsset, map[string]any{"assigned_project_id": projectID, "expected_assigned_project_id": ""}, 200)
 	request("DELETE", apiAsset, nil, 409)
 	performJSONRequest(t, h.router, h.adminToken, "GET", apiAsset+"/routine-maintenance", nil, 404)
 }
@@ -114,14 +114,15 @@ func TestMaintenanceComponentAvailability(t *testing.T) {
 	component := request("GET", childPath, nil, 200)
 	assetID := stringField(t, component, "asset_id")
 	assetPath := "/v1/asset/" + assetID
-	ensureIntegrationProject(t, h, "New Deployment")
+	previousProjectID := stringField(t, request("GET", assetPath, nil, 200), "assigned_project_id")
+	projectID := ensureIntegrationProject(t, h, "New Deployment")
 	childHold := request("POST", maintenanceAPI+"/quarantine", map[string]any{"asset_id": assetID, "component_id": childID, "reason": "Leak"}, 201)
 	assertField(t, request("GET", assetPath, nil, 200), "quarantined", false)
 	assertField(t, request("GET", childPath, nil, 200), "quarantined", true)
-	request("PATCH", childPath, map[string]any{"assigned_project": "New Deployment"}, 409)
-	request("PATCH", assetPath, map[string]any{"assigned_project": "New Deployment"}, 200)
+	request("PATCH", childPath, map[string]any{"assigned_project_id": projectID, "expected_assigned_project_id": ""}, 409)
+	request("PATCH", assetPath, map[string]any{"assigned_project_id": projectID, "expected_assigned_project_id": previousProjectID}, 200)
 	parentHold := request("POST", maintenanceAPI+"/quarantine", map[string]any{"asset_id": assetID, "reason": "Workshop inspection"}, 201)
-	request("PATCH", assetPath, map[string]any{"assigned_project": ""}, 200)
+	request("PATCH", assetPath, map[string]any{"assigned_project_id": "", "expected_assigned_project_id": projectID}, 200)
 	assertField(t, request("GET", assetPath, nil, 200), "quarantined", true)
 	request("POST", maintenanceAPI+"/quarantine/"+stringField(t, parentHold, "quarantine_id")+"/release", map[string]any{"notes": "Inspection complete"}, 200)
 	assertField(t, request("GET", assetPath, nil, 200), "quarantined", false)

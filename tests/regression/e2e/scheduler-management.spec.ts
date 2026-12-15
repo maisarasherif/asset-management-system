@@ -203,7 +203,7 @@ test.describe("scheduler management flow", () => {
         description: "Created by Playwright for scheduler management.",
         status: "ACTIVE",
         location: "Scheduler Yard",
-        assigned_project: project.project_name,
+        assigned_project_id: project.project_id,
         maintenance_interval_hours: 0,
       });
       assetId = asset.asset_id;
@@ -217,7 +217,7 @@ test.describe("scheduler management flow", () => {
         manufacturer: "Playwright Manufacturer",
         description: "Created by Playwright for scheduler management.",
         location: "Scheduler Yard",
-        assigned_project: project.project_name,
+        assigned_project_id: project.project_id,
         equipment_type: "Scheduler Equipment",
         structure: "Portable",
         model: "PW-SCHED",

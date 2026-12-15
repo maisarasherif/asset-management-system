@@ -21,7 +21,8 @@ SELECT
     updated_at,
     location,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = components.asset_id AND (q.component_id IS NULL OR q.component_id = components.component_id) AND q.released_at IS NULL) AS quarantined,
-    assigned_project
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id
 FROM components
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2;
@@ -52,7 +53,8 @@ SELECT
     c.updated_at,
     c.location,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = c.asset_id AND (q.component_id IS NULL OR q.component_id = c.component_id) AND q.released_at IS NULL) AS quarantined,
-    c.assigned_project
+    project_assignment_label(c.assigned_project_id, c.assigned_project)::text AS assigned_project,
+    c.assigned_project_id
 FROM components c
 LEFT JOIN catalog_scope_categories scoped ON sqlc.arg(sort_by_catalog)::boolean AND scoped.scope_category_id = c.scope_category_id
 LEFT JOIN catalog_scope_main_categories scoped_main ON scoped_main.scope_id = scoped.scope_id AND scoped_main.main_category_id = scoped.main_category_id
@@ -100,7 +102,8 @@ SELECT
     updated_at,
     location,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = components.asset_id AND (q.component_id IS NULL OR q.component_id = components.component_id) AND q.released_at IS NULL) AS quarantined,
-    assigned_project
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id
 FROM components
 WHERE components.component_id = $1
 LIMIT 1;
@@ -119,7 +122,7 @@ WHERE scope_category_id = $1;
 INSERT INTO components (
     display_id,
     asset_id, category_id, scope_category_id, name, serial_number, manufacturer,
-    description, location, assigned_project, equipment_type, structure, model,
+    description, location, assigned_project, assigned_project_id, equipment_type, structure, model,
     class, class_code, safety_critical, created_at, updated_at
 )
 VALUES (
@@ -133,6 +136,7 @@ VALUES (
     sqlc.arg(description),
     sqlc.arg(location),
     sqlc.arg(assigned_project),
+    sqlc.narg(assigned_project_id)::uuid,
     sqlc.arg(equipment_type),
     sqlc.arg(structure),
     sqlc.arg(model),
@@ -163,7 +167,8 @@ RETURNING
     created_at,
     updated_at,
     location,
-    assigned_project;
+    assigned_project,
+    assigned_project_id;
 
 -- name: CreateSelfComponent :one
 INSERT INTO components (
@@ -179,6 +184,7 @@ INSERT INTO components (
     description,
     location,
     assigned_project,
+    assigned_project_id,
     equipment_type,
     structure,
     model,
@@ -201,6 +207,7 @@ VALUES (
     sqlc.arg(description),
     sqlc.arg(location),
     sqlc.arg(assigned_project),
+    sqlc.narg(assigned_project_id)::uuid,
     '',
     '',
     '',
@@ -231,7 +238,8 @@ RETURNING
     created_at,
     updated_at,
     location,
-    assigned_project;
+    assigned_project,
+    assigned_project_id;
 
 -- name: UpdateComponent :execrows
 UPDATE components
@@ -243,6 +251,7 @@ SET category_id = sqlc.arg(category_id),
     description = sqlc.arg(description),
     location = sqlc.arg(location),
     assigned_project = sqlc.arg(assigned_project),
+    assigned_project_id = sqlc.narg(assigned_project_id)::uuid,
     equipment_type = sqlc.arg(equipment_type),
     structure = sqlc.arg(structure),
     model = sqlc.arg(model),
@@ -273,7 +282,7 @@ WHERE a.asset_id = sqlc.arg(asset_id)
       FROM projects p
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
-      WHERE LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      WHERE p.project_id = a.assigned_project_id
         AND upa.user_id = sqlc.arg(client_user_id)
         AND upa.status = 'ACTIVE'
         AND p.status = 'ACTIVE'
@@ -302,7 +311,7 @@ WHERE a.asset_id = sqlc.arg(asset_id)
       FROM projects p
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
-      WHERE LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      WHERE p.project_id = a.assigned_project_id
         AND upa.user_id = sqlc.arg(client_user_id)
         AND upa.status = 'ACTIVE'
         AND p.status = 'ACTIVE'

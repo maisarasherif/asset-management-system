@@ -15,8 +15,8 @@ import (
 
 const countAssets = `-- name: CountAssets :one
 SELECT COUNT(*) FROM asset_register assets
-WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, assigned_project)), lower($1::text)) > 0
-  AND ($2::text = '' OR lower(assigned_project) = lower($2))
+WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, project_assignment_label(assigned_project_id, assigned_project))), lower($1::text)) > 0
+  AND ($2::text = '' OR lower(project_assignment_label(assigned_project_id, assigned_project)) = lower($2))
   AND ($3::text = '' OR register_scope = $3)
   AND ($4::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
       SELECT 1 FROM asset_equipment_classifications ac
@@ -58,6 +58,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     created_at,
     updated_at
 )
@@ -72,6 +73,7 @@ VALUES (
     $9,
     $6,
     $7,
+    $10::uuid,
     NOW(),
     NOW()
 )
@@ -87,6 +89,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -96,35 +99,37 @@ status,
 `
 
 type CreateAssetParams struct {
-	Name            string     `json:"name"`
-	Photo           string     `json:"photo"`
-	Datasheet       string     `json:"datasheet"`
-	Description     string     `json:"description"`
-	Status          string     `json:"status"`
-	Location        string     `json:"location"`
-	AssignedProject string     `json:"assigned_project"`
-	AssetKind       string     `json:"asset_kind"`
-	EquipmentTypeID *uuid.UUID `json:"equipment_type_id"`
+	Name              string     `json:"name"`
+	Photo             string     `json:"photo"`
+	Datasheet         string     `json:"datasheet"`
+	Description       string     `json:"description"`
+	Status            string     `json:"status"`
+	Location          string     `json:"location"`
+	AssignedProject   string     `json:"assigned_project"`
+	AssetKind         string     `json:"asset_kind"`
+	EquipmentTypeID   *uuid.UUID `json:"equipment_type_id"`
+	AssignedProjectID *uuid.UUID `json:"assigned_project_id"`
 }
 
 type CreateAssetRow struct {
-	AssetID          uuid.UUID  `json:"asset_id"`
-	DisplayID        string     `json:"display_id"`
-	Name             string     `json:"name"`
-	Photo            string     `json:"photo"`
-	Datasheet        string     `json:"datasheet"`
-	Description      string     `json:"description"`
-	Status           string     `json:"status"`
-	AssetKind        string     `json:"asset_kind"`
-	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
-	Location         string     `json:"location"`
-	AssignedProject  string     `json:"assigned_project"`
-	WorkingHours     int64      `json:"working_hours"`
-	WorkingHoursNote string     `json:"working_hours_note"`
-	Quarantined      bool       `json:"quarantined"`
-	TemplateID       *uuid.UUID `json:"template_id"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	AssetID           uuid.UUID  `json:"asset_id"`
+	DisplayID         string     `json:"display_id"`
+	Name              string     `json:"name"`
+	Photo             string     `json:"photo"`
+	Datasheet         string     `json:"datasheet"`
+	Description       string     `json:"description"`
+	Status            string     `json:"status"`
+	AssetKind         string     `json:"asset_kind"`
+	EquipmentTypeID   *uuid.UUID `json:"equipment_type_id"`
+	Location          string     `json:"location"`
+	AssignedProject   string     `json:"assigned_project"`
+	AssignedProjectID *uuid.UUID `json:"assigned_project_id"`
+	WorkingHours      int64      `json:"working_hours"`
+	WorkingHoursNote  string     `json:"working_hours_note"`
+	Quarantined       bool       `json:"quarantined"`
+	TemplateID        *uuid.UUID `json:"template_id"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (CreateAssetRow, error) {
@@ -138,6 +143,7 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Creat
 		arg.AssignedProject,
 		arg.AssetKind,
 		arg.EquipmentTypeID,
+		arg.AssignedProjectID,
 	)
 	var i CreateAssetRow
 	err := row.Scan(
@@ -152,6 +158,7 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Creat
 		&i.EquipmentTypeID,
 		&i.Location,
 		&i.AssignedProject,
+		&i.AssignedProjectID,
 		&i.WorkingHours,
 		&i.WorkingHoursNote,
 		&i.Quarantined,
@@ -174,6 +181,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     template_id,
     created_at,
     updated_at
@@ -189,7 +197,8 @@ VALUES (
     $8,
     $6,
     $7,
-    $9,
+    $9::uuid,
+    $10,
     NOW(),
     NOW()
 )
@@ -205,6 +214,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -214,35 +224,37 @@ status,
 `
 
 type CreateAssetFromTemplateParams struct {
-	Name            string     `json:"name"`
-	Photo           string     `json:"photo"`
-	Datasheet       string     `json:"datasheet"`
-	Description     string     `json:"description"`
-	Status          string     `json:"status"`
-	Location        string     `json:"location"`
-	AssignedProject string     `json:"assigned_project"`
-	EquipmentTypeID *uuid.UUID `json:"equipment_type_id"`
-	TemplateID      *uuid.UUID `json:"template_id"`
+	Name              string     `json:"name"`
+	Photo             string     `json:"photo"`
+	Datasheet         string     `json:"datasheet"`
+	Description       string     `json:"description"`
+	Status            string     `json:"status"`
+	Location          string     `json:"location"`
+	AssignedProject   string     `json:"assigned_project"`
+	EquipmentTypeID   *uuid.UUID `json:"equipment_type_id"`
+	AssignedProjectID *uuid.UUID `json:"assigned_project_id"`
+	TemplateID        *uuid.UUID `json:"template_id"`
 }
 
 type CreateAssetFromTemplateRow struct {
-	AssetID          uuid.UUID  `json:"asset_id"`
-	DisplayID        string     `json:"display_id"`
-	Name             string     `json:"name"`
-	Photo            string     `json:"photo"`
-	Datasheet        string     `json:"datasheet"`
-	Description      string     `json:"description"`
-	Status           string     `json:"status"`
-	AssetKind        string     `json:"asset_kind"`
-	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
-	Location         string     `json:"location"`
-	AssignedProject  string     `json:"assigned_project"`
-	WorkingHours     int64      `json:"working_hours"`
-	WorkingHoursNote string     `json:"working_hours_note"`
-	Quarantined      bool       `json:"quarantined"`
-	TemplateID       *uuid.UUID `json:"template_id"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	AssetID           uuid.UUID  `json:"asset_id"`
+	DisplayID         string     `json:"display_id"`
+	Name              string     `json:"name"`
+	Photo             string     `json:"photo"`
+	Datasheet         string     `json:"datasheet"`
+	Description       string     `json:"description"`
+	Status            string     `json:"status"`
+	AssetKind         string     `json:"asset_kind"`
+	EquipmentTypeID   *uuid.UUID `json:"equipment_type_id"`
+	Location          string     `json:"location"`
+	AssignedProject   string     `json:"assigned_project"`
+	AssignedProjectID *uuid.UUID `json:"assigned_project_id"`
+	WorkingHours      int64      `json:"working_hours"`
+	WorkingHoursNote  string     `json:"working_hours_note"`
+	Quarantined       bool       `json:"quarantined"`
+	TemplateID        *uuid.UUID `json:"template_id"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 func (q *Queries) CreateAssetFromTemplate(ctx context.Context, arg CreateAssetFromTemplateParams) (CreateAssetFromTemplateRow, error) {
@@ -255,6 +267,7 @@ func (q *Queries) CreateAssetFromTemplate(ctx context.Context, arg CreateAssetFr
 		arg.Location,
 		arg.AssignedProject,
 		arg.EquipmentTypeID,
+		arg.AssignedProjectID,
 		arg.TemplateID,
 	)
 	var i CreateAssetFromTemplateRow
@@ -270,6 +283,7 @@ func (q *Queries) CreateAssetFromTemplate(ctx context.Context, arg CreateAssetFr
 		&i.EquipmentTypeID,
 		&i.Location,
 		&i.AssignedProject,
+		&i.AssignedProjectID,
 		&i.WorkingHours,
 		&i.WorkingHoursNote,
 		&i.Quarantined,
@@ -305,7 +319,8 @@ status,
     asset_kind,
     equipment_type_id,
     location,
-    assigned_project,
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -313,8 +328,8 @@ status,
     created_at,
     updated_at
 FROM asset_register assets
-WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, assigned_project)), lower($3::text)) > 0
-  AND ($4::text = '' OR lower(assigned_project) = lower($4))
+WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, project_assignment_label(assigned_project_id, assigned_project))), lower($3::text)) > 0
+  AND ($4::text = '' OR lower(project_assignment_label(assigned_project_id, assigned_project)) = lower($4))
   AND ($5::text = '' OR register_scope = $5)
   AND ($6::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
       SELECT 1 FROM asset_equipment_classifications ac
@@ -353,6 +368,7 @@ type GetAllAssetsPaginatedRow struct {
 	EquipmentTypeID      *uuid.UUID  `json:"equipment_type_id"`
 	Location             string      `json:"location"`
 	AssignedProject      string      `json:"assigned_project"`
+	AssignedProjectID    *uuid.UUID  `json:"assigned_project_id"`
 	WorkingHours         int64       `json:"working_hours"`
 	WorkingHoursNote     string      `json:"working_hours_note"`
 	Quarantined          bool        `json:"quarantined"`
@@ -396,6 +412,7 @@ func (q *Queries) GetAllAssetsPaginated(ctx context.Context, arg GetAllAssetsPag
 			&i.EquipmentTypeID,
 			&i.Location,
 			&i.AssignedProject,
+			&i.AssignedProjectID,
 			&i.WorkingHours,
 			&i.WorkingHoursNote,
 			&i.Quarantined,
@@ -426,7 +443,8 @@ status,
     asset_kind,
     equipment_type_id,
     location,
-    assigned_project,
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -456,6 +474,7 @@ type GetAssetByIDRow struct {
 	EquipmentTypeID      *uuid.UUID  `json:"equipment_type_id"`
 	Location             string      `json:"location"`
 	AssignedProject      string      `json:"assigned_project"`
+	AssignedProjectID    *uuid.UUID  `json:"assigned_project_id"`
 	WorkingHours         int64       `json:"working_hours"`
 	WorkingHoursNote     string      `json:"working_hours_note"`
 	Quarantined          bool        `json:"quarantined"`
@@ -485,6 +504,7 @@ func (q *Queries) GetAssetByID(ctx context.Context, assetID uuid.UUID) (GetAsset
 		&i.EquipmentTypeID,
 		&i.Location,
 		&i.AssignedProject,
+		&i.AssignedProjectID,
 		&i.WorkingHours,
 		&i.WorkingHoursNote,
 		&i.Quarantined,
@@ -511,7 +531,8 @@ WITH updated_system AS (
 ), updated AS (
     UPDATE components c
     SET name = a.name, description = a.description, location = a.location,
-        assigned_project = a.assigned_project,
+        assigned_project = project_assignment_label(a.assigned_project_id, a.assigned_project),
+        assigned_project_id = a.assigned_project_id,
         serial_number = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.serial_number
                              ELSE COALESCE($1::text, c.serial_number) END,
         manufacturer = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.manufacturer
@@ -524,9 +545,9 @@ WITH updated_system AS (
     RETURNING c.asset_id
 )
 INSERT INTO components (display_id, asset_id, component_kind, name, description, location,
-                        assigned_project, serial_number, manufacturer, model, safety_critical)
+                        assigned_project, assigned_project_id, serial_number, manufacturer, model, safety_critical)
 SELECT allocate_display_id('components.display_id', 'components'::regclass), a.asset_id,
-       'SELF', a.name, a.description, a.location, a.assigned_project,
+       'SELF', a.name, a.description, a.location, project_assignment_label(a.assigned_project_id, a.assigned_project), a.assigned_project_id,
        COALESCE($1::text, ''), COALESCE($2::text, ''),
        COALESCE($3::text, ''), 'NO'
 FROM assets a JOIN showcase_equipment_assets sa USING (asset_id)
@@ -560,9 +581,10 @@ SET name = $1, photo = $2, datasheet = $3,
     status = $5,
     location = $6,
     assigned_project = $7,
-    equipment_type_id = CASE WHEN $8::boolean THEN $9 ELSE assets.equipment_type_id END,
+    assigned_project_id = $8::uuid,
+    equipment_type_id = CASE WHEN $9::boolean THEN $10 ELSE assets.equipment_type_id END,
     updated_at = NOW()
-WHERE assets.asset_id = $10
+WHERE assets.asset_id = $11
 RETURNING
     asset_id,
     display_id,
@@ -575,6 +597,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -591,29 +614,31 @@ type UpdateAssetParams struct {
 	Status              string     `json:"status"`
 	Location            string     `json:"location"`
 	AssignedProject     string     `json:"assigned_project"`
+	AssignedProjectID   *uuid.UUID `json:"assigned_project_id"`
 	UpdateEquipmentType bool       `json:"update_equipment_type"`
 	EquipmentTypeID     *uuid.UUID `json:"equipment_type_id"`
 	AssetID             uuid.UUID  `json:"asset_id"`
 }
 
 type UpdateAssetRow struct {
-	AssetID          uuid.UUID  `json:"asset_id"`
-	DisplayID        string     `json:"display_id"`
-	Name             string     `json:"name"`
-	Photo            string     `json:"photo"`
-	Datasheet        string     `json:"datasheet"`
-	Description      string     `json:"description"`
-	Status           string     `json:"status"`
-	AssetKind        string     `json:"asset_kind"`
-	EquipmentTypeID  *uuid.UUID `json:"equipment_type_id"`
-	Location         string     `json:"location"`
-	AssignedProject  string     `json:"assigned_project"`
-	WorkingHours     int64      `json:"working_hours"`
-	WorkingHoursNote string     `json:"working_hours_note"`
-	Quarantined      bool       `json:"quarantined"`
-	TemplateID       *uuid.UUID `json:"template_id"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	AssetID           uuid.UUID  `json:"asset_id"`
+	DisplayID         string     `json:"display_id"`
+	Name              string     `json:"name"`
+	Photo             string     `json:"photo"`
+	Datasheet         string     `json:"datasheet"`
+	Description       string     `json:"description"`
+	Status            string     `json:"status"`
+	AssetKind         string     `json:"asset_kind"`
+	EquipmentTypeID   *uuid.UUID `json:"equipment_type_id"`
+	Location          string     `json:"location"`
+	AssignedProject   string     `json:"assigned_project"`
+	AssignedProjectID *uuid.UUID `json:"assigned_project_id"`
+	WorkingHours      int64      `json:"working_hours"`
+	WorkingHoursNote  string     `json:"working_hours_note"`
+	Quarantined       bool       `json:"quarantined"`
+	TemplateID        *uuid.UUID `json:"template_id"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (UpdateAssetRow, error) {
@@ -625,6 +650,7 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Updat
 		arg.Status,
 		arg.Location,
 		arg.AssignedProject,
+		arg.AssignedProjectID,
 		arg.UpdateEquipmentType,
 		arg.EquipmentTypeID,
 		arg.AssetID,
@@ -642,6 +668,7 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Updat
 		&i.EquipmentTypeID,
 		&i.Location,
 		&i.AssignedProject,
+		&i.AssignedProjectID,
 		&i.WorkingHours,
 		&i.WorkingHoursNote,
 		&i.Quarantined,

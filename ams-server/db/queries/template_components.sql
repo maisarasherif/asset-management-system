@@ -2,7 +2,7 @@
 INSERT INTO template_components (
     display_id,
     template_id, category_id, scope_category_id, position, name, description,
-    serial_number, manufacturer, location, assigned_project, equipment_type,
+    serial_number, manufacturer, location, assigned_project, assigned_project_id, equipment_type,
     structure, model, class, class_code, safety_critical, created_at
 )
 VALUES (
@@ -17,6 +17,7 @@ VALUES (
     sqlc.arg(manufacturer),
     sqlc.arg(location),
     sqlc.arg(assigned_project),
+    sqlc.narg(assigned_project_id)::uuid,
     sqlc.arg(equipment_type),
     sqlc.arg(structure),
     sqlc.arg(model),
@@ -44,7 +45,8 @@ RETURNING
     safety_critical,
     created_at,
     location,
-    assigned_project;
+    assigned_project,
+    assigned_project_id;
 
 -- name: GetTemplateComponentsByTemplateID :many
 SELECT
@@ -66,7 +68,8 @@ SELECT
     tc.safety_critical,
     tc.created_at,
     tc.location,
-    tc.assigned_project
+    project_assignment_label(tc.assigned_project_id, tc.assigned_project)::text AS assigned_project,
+    tc.assigned_project_id
 FROM template_components tc
 JOIN catalog_scope_categories csc ON csc.scope_category_id = tc.scope_category_id
 JOIN catalog_scope_main_categories csmc
@@ -99,7 +102,8 @@ SELECT
     safety_critical,
     created_at,
     location,
-    assigned_project
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id
 FROM template_components
 WHERE template_component_id = $1
 LIMIT 1;
@@ -114,6 +118,7 @@ SET category_id = sqlc.arg(category_id),
     manufacturer = sqlc.arg(manufacturer),
     location = sqlc.arg(location),
     assigned_project = sqlc.arg(assigned_project),
+    assigned_project_id = sqlc.narg(assigned_project_id)::uuid,
     equipment_type = sqlc.arg(equipment_type),
     structure = sqlc.arg(structure),
     model = sqlc.arg(model),

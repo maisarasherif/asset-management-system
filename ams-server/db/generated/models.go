@@ -32,6 +32,7 @@ type Asset struct {
 	SystemManufacturer string     `json:"system_manufacturer"`
 	SystemModel        string     `json:"system_model"`
 	SystemClass        string     `json:"system_class"`
+	AssignedProjectID  *uuid.UUID `json:"assigned_project_id"`
 }
 
 type AssetEquipmentClassification struct {
@@ -60,6 +61,7 @@ type AssetRegister struct {
 	SystemManufacturer   string      `json:"system_manufacturer"`
 	SystemModel          string      `json:"system_model"`
 	SystemClass          string      `json:"system_class"`
+	AssignedProjectID    *uuid.UUID  `json:"assigned_project_id"`
 	SerialNumbers        interface{} `json:"serial_numbers"`
 	Manufacturer         interface{} `json:"manufacturer"`
 	Model                interface{} `json:"model"`
@@ -319,6 +321,7 @@ type Component struct {
 	ComponentKind          string     `json:"component_kind"`
 	SingleAssetEquipmentID *uuid.UUID `json:"single_asset_equipment_id"`
 	ScopeCategoryID        *uuid.UUID `json:"scope_category_id"`
+	AssignedProjectID      *uuid.UUID `json:"assigned_project_id"`
 }
 
 type DisplayIDAllocator struct {
@@ -645,25 +648,26 @@ type SingleAssetEquipment struct {
 }
 
 type TemplateComponent struct {
-	Name                string    `json:"name"`
-	Description         string    `json:"description"`
-	SerialNumber        string    `json:"serial_number"`
-	Manufacturer        string    `json:"manufacturer"`
-	EquipmentType       string    `json:"equipment_type"`
-	Structure           string    `json:"structure"`
-	Model               string    `json:"model"`
-	Class               string    `json:"class"`
-	ClassCode           string    `json:"class_code"`
-	SafetyCritical      string    `json:"safety_critical"`
-	CreatedAt           time.Time `json:"created_at"`
-	Location            string    `json:"location"`
-	AssignedProject     string    `json:"assigned_project"`
-	Position            int32     `json:"position"`
-	TemplateComponentID uuid.UUID `json:"template_component_id"`
-	DisplayID           string    `json:"display_id"`
-	TemplateID          uuid.UUID `json:"template_id"`
-	CategoryID          uuid.UUID `json:"category_id"`
-	ScopeCategoryID     uuid.UUID `json:"scope_category_id"`
+	Name                string     `json:"name"`
+	Description         string     `json:"description"`
+	SerialNumber        string     `json:"serial_number"`
+	Manufacturer        string     `json:"manufacturer"`
+	EquipmentType       string     `json:"equipment_type"`
+	Structure           string     `json:"structure"`
+	Model               string     `json:"model"`
+	Class               string     `json:"class"`
+	ClassCode           string     `json:"class_code"`
+	SafetyCritical      string     `json:"safety_critical"`
+	CreatedAt           time.Time  `json:"created_at"`
+	Location            string     `json:"location"`
+	AssignedProject     string     `json:"assigned_project"`
+	Position            int32      `json:"position"`
+	TemplateComponentID uuid.UUID  `json:"template_component_id"`
+	DisplayID           string     `json:"display_id"`
+	TemplateID          uuid.UUID  `json:"template_id"`
+	CategoryID          uuid.UUID  `json:"category_id"`
+	ScopeCategoryID     uuid.UUID  `json:"scope_category_id"`
+	AssignedProjectID   *uuid.UUID `json:"assigned_project_id"`
 }
 
 type TemplateComponentTest struct {

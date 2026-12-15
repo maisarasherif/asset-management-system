@@ -197,7 +197,7 @@
         "url": "{{baseUrl}}/asset",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Maintenance Worksite {{$guid}}\",\n  \"status\": \"ACTIVE\",\n  \"assigned_project\": \"{{projectName}}\"\n}"
+          "raw": "{\n  \"name\": \"Maintenance Worksite {{$guid}}\",\n  \"status\": \"ACTIVE\",\n  \"assigned_project_id\": \"{{project}}\"\n}"
         }
       },
       "event": [

@@ -33,7 +33,7 @@ import { listQuarantine } from "../../lib/api/maintenance";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset, CertificateWithContext } from "../../types/ams";
-import { formatDate, humanizeEnum } from "../../utils/format";
+import { formatDate, humanizeEnum, formatProjectAssignment } from "../../utils/format";
 import { certificateStatusType } from "../../utils/status";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { DashboardOverview } from "./DashboardOverview";
@@ -100,7 +100,7 @@ function CurrentAsset({ asset }: { asset: Asset }) {
           {(asset.location || asset.assigned_project) && (
             <ul className="dashboard-asset__location">
               {asset.location && <li>{asset.location}</li>}
-              {asset.assigned_project && <li>{asset.assigned_project}</li>}
+              {asset.assigned_project && <li>{formatProjectAssignment(asset)}</li>}
             </ul>
           )}
           {asset.description && <Box color="text-body-secondary">{asset.description}</Box>}

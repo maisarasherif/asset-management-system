@@ -13,7 +13,7 @@ import { listPlans } from "../../lib/api/maintenance";
 import type { Asset, CertificateWithContext } from "../../types/ams";
 import type { RoutinePlan } from "../../types/maintenance";
 import { certificateStatusType } from "../../utils/status";
-import { formatDate, humanizeEnum } from "../../utils/format";
+import { formatDate, humanizeEnum, formatProjectAssignment } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 
 type Editor =
@@ -87,7 +87,7 @@ export function EquipmentShowcaseDetails({ asset, onEdit }: { asset: Asset; onEd
         <div><Box variant="awsui-key-label">Manufacturer</Box>{asset.manufacturer || "Not set"}</div>
         <div><Box variant="awsui-key-label">Model</Box>{asset.model || "Not set"}</div>
         <div><Box variant="awsui-key-label">Location</Box>{asset.location || "Not set"}</div>
-        <div><Box variant="awsui-key-label">Assigned project</Box>{asset.assigned_project || "Unassigned"}</div>
+        <div><Box variant="awsui-key-label">Assigned project</Box>{formatProjectAssignment(asset) || "Unassigned"}</div>
         <div><Box variant="awsui-key-label">Operating hours</Box>{asset.working_hours.toLocaleString()} h</div>
       </ColumnLayout>
 

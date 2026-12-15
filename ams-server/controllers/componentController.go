@@ -146,7 +146,13 @@ func AddComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin component creation"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
 
 		assetID, err := utils.ParseUUID(input.AssetID, "asset_id")
 		if err != nil {
@@ -154,7 +160,7 @@ func AddComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		asset, err := queries.GetAssetByID(ctx, assetID)
+		asset, err := queries.LockMaintenanceAsset(ctx, assetID)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
 			return
@@ -169,22 +175,27 @@ func AddComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			writeScopeCategoryReferenceError(c, err)
 			return
 		}
+		assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, nil)
+		if !ok {
+			return
+		}
 		component, err := queries.CreateComponent(ctx, db.CreateComponentParams{
-			AssetID:         assetID,
-			CategoryID:      &categoryID,
-			ScopeCategoryID: &scopeCategoryID,
-			Name:            input.Name,
-			SerialNumber:    input.SerialNumber,
-			Manufacturer:    input.Manufacturer,
-			Description:     input.Description,
-			Location:        input.Location,
-			AssignedProject: input.AssignedProject,
-			EquipmentType:   input.EquipmentType,
-			Structure:       input.Structure,
-			Model:           input.Model,
-			Class:           input.Class,
-			ClassCode:       input.ClassCode,
-			SafetyCritical:  input.SafetyCritical,
+			AssetID:           assetID,
+			CategoryID:        &categoryID,
+			ScopeCategoryID:   &scopeCategoryID,
+			Name:              input.Name,
+			SerialNumber:      input.SerialNumber,
+			Manufacturer:      input.Manufacturer,
+			Description:       input.Description,
+			Location:          input.Location,
+			AssignedProject:   assignment.label,
+			AssignedProjectID: assignment.id,
+			EquipmentType:     input.EquipmentType,
+			Structure:         input.Structure,
+			Model:             input.Model,
+			Class:             input.Class,
+			ClassCode:         input.ClassCode,
+			SafetyCritical:    input.SafetyCritical,
 		})
 		if err != nil {
 			if !maintenanceRelatedConflict(c, err, false) {
@@ -193,6 +204,10 @@ func AddComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit component creation"})
+			return
+		}
 		c.JSON(http.StatusCreated, component)
 	}
 }
@@ -217,10 +232,20 @@ func UpdateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
-		existing, err := queries.GetComponentByID(ctx, componentID)
+		tx, err := pool.Begin(ctx)
 		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "component not found"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin component update"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
+		existing, err := lockComponentForEdit(ctx, queries, componentID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "component not found"})
+			} else {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load component for update"})
+			}
 			return
 		}
 		if existing.ComponentKind == "SELF" {
@@ -234,22 +259,27 @@ func UpdateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, &projectAssignment{existing.AssignedProjectID, existing.AssignedProject})
+		if !ok {
+			return
+		}
 		rows, err := queries.UpdateComponent(ctx, db.UpdateComponentParams{
-			CategoryID:      &categoryID,
-			ScopeCategoryID: &scopeCategoryID,
-			Name:            input.Name,
-			SerialNumber:    input.SerialNumber,
-			Manufacturer:    input.Manufacturer,
-			Description:     input.Description,
-			Location:        input.Location,
-			AssignedProject: input.AssignedProject,
-			EquipmentType:   input.EquipmentType,
-			Structure:       input.Structure,
-			Model:           input.Model,
-			Class:           input.Class,
-			ClassCode:       input.ClassCode,
-			SafetyCritical:  input.SafetyCritical,
-			ComponentID:     componentID,
+			CategoryID:        &categoryID,
+			ScopeCategoryID:   &scopeCategoryID,
+			Name:              input.Name,
+			SerialNumber:      input.SerialNumber,
+			Manufacturer:      input.Manufacturer,
+			Description:       input.Description,
+			Location:          input.Location,
+			AssignedProject:   assignment.label,
+			AssignedProjectID: assignment.id,
+			EquipmentType:     input.EquipmentType,
+			Structure:         input.Structure,
+			Model:             input.Model,
+			Class:             input.Class,
+			ClassCode:         input.ClassCode,
+			SafetyCritical:    input.SafetyCritical,
+			ComponentID:       componentID,
 		})
 		if err != nil {
 			if !maintenanceRelatedConflict(c, err, false) {
@@ -262,6 +292,10 @@ func UpdateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit component update"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"message": "component updated successfully"})
 	}
 }
@@ -333,11 +367,21 @@ func PatchComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
-
-		existing, err := queries.GetComponentByID(ctx, componentID)
+		tx, err := pool.Begin(ctx)
 		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "component not found"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin component update"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
+
+		existing, err := lockComponentForEdit(ctx, queries, componentID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "component not found"})
+			} else {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load component for update"})
+			}
 			return
 		}
 		if existing.ComponentKind == "SELF" {
@@ -360,7 +404,6 @@ func PatchComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		manufacturer := existing.Manufacturer
 		description := existing.Description
 		location := existing.Location
-		assignedProject := existing.AssignedProject
 		equipmentType := existing.EquipmentType
 		structure := existing.Structure
 		model := existing.Model
@@ -400,9 +443,6 @@ func PatchComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		if input.Location != nil {
 			location = *input.Location
 		}
-		if input.AssignedProject != nil {
-			assignedProject = *input.AssignedProject
-		}
 		if input.EquipmentType != nil {
 			equipmentType = *input.EquipmentType
 		}
@@ -422,22 +462,27 @@ func PatchComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			safetyCritical = *input.SafetyCritical
 		}
 
+		assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, &projectAssignment{existing.AssignedProjectID, existing.AssignedProject})
+		if !ok {
+			return
+		}
 		rows, err := queries.UpdateComponent(ctx, db.UpdateComponentParams{
-			CategoryID:      &categoryID,
-			ScopeCategoryID: &scopeCategoryID,
-			Name:            name,
-			SerialNumber:    serialNumber,
-			Manufacturer:    manufacturer,
-			Description:     description,
-			Location:        location,
-			AssignedProject: assignedProject,
-			EquipmentType:   equipmentType,
-			Structure:       structure,
-			Model:           model,
-			Class:           class,
-			ClassCode:       classCode,
-			SafetyCritical:  safetyCritical,
-			ComponentID:     componentID,
+			CategoryID:        &categoryID,
+			ScopeCategoryID:   &scopeCategoryID,
+			Name:              name,
+			SerialNumber:      serialNumber,
+			Manufacturer:      manufacturer,
+			Description:       description,
+			Location:          location,
+			AssignedProject:   assignment.label,
+			AssignedProjectID: assignment.id,
+			EquipmentType:     equipmentType,
+			Structure:         structure,
+			Model:             model,
+			Class:             class,
+			ClassCode:         classCode,
+			SafetyCritical:    safetyCritical,
+			ComponentID:       componentID,
 		})
 		if err != nil {
 			if !maintenanceRelatedConflict(c, err, false) {
@@ -450,8 +495,23 @@ func PatchComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit component update"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"message": "component updated successfully"})
 	}
+}
+
+func lockComponentForEdit(ctx context.Context, queries *db.Queries, id uuid.UUID) (db.GetComponentByIDRow, error) {
+	target, err := queries.GetMaintenanceComponent(ctx, id)
+	if err != nil {
+		return db.GetComponentByIDRow{}, err
+	}
+	if _, err := queries.LockMaintenanceAsset(ctx, target.AssetID); err != nil {
+		return db.GetComponentByIDRow{}, err
+	}
+	return queries.GetComponentByID(ctx, id)
 }
 
 func SearchAssetComponentCategories(pool *pgxpool.Pool, client bool) gin.HandlerFunc {

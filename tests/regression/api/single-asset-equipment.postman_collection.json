@@ -481,7 +481,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"{{assetName}}\",\n  \"status\": \"ACTIVE\",\n  \"asset_kind\": \"SINGLE_EQUIPMENT\",\n  \"location\": \"Newman Yard\",\n  \"assigned_project\": \"{{singleProjectName}}\",\n  \"description\": \"Created by Newman to verify project-assigned single-asset equipment.\",\n  \"single_equipment\": {\n    \"equipment_type_id\": \"{{equipment_type_id}}\",\n    \"test_type_ids\": [\"{{visual_test_id}}\", \"{{load_test_id}}\", \"{{visual_test_id}}\"]\n  }\n}"
+          "raw": "{\n  \"name\": \"{{assetName}}\",\n  \"status\": \"ACTIVE\",\n  \"asset_kind\": \"SINGLE_EQUIPMENT\",\n  \"location\": \"Newman Yard\",\n  \"assigned_project_id\": \"{{single_project_id}}\",\n  \"description\": \"Created by Newman to verify project-assigned single-asset equipment.\",\n  \"single_equipment\": {\n    \"equipment_type_id\": \"{{equipment_type_id}}\",\n    \"test_type_ids\": [\"{{visual_test_id}}\", \"{{load_test_id}}\", \"{{visual_test_id}}\"]\n  }\n}"
         },
         "url": "{{baseUrl}}/asset"
       },

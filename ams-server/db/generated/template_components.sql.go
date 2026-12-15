@@ -55,7 +55,7 @@ const createTemplateComponent = `-- name: CreateTemplateComponent :one
 INSERT INTO template_components (
     display_id,
     template_id, category_id, scope_category_id, position, name, description,
-    serial_number, manufacturer, location, assigned_project, equipment_type,
+    serial_number, manufacturer, location, assigned_project, assigned_project_id, equipment_type,
     structure, model, class, class_code, safety_critical, created_at
 )
 VALUES (
@@ -70,12 +70,13 @@ VALUES (
     $7,
     $8,
     $9,
-    $10,
+    $10::uuid,
     $11,
     $12,
     $13,
     $14,
     $15,
+    $16,
     NOW()
 )
 RETURNING
@@ -97,47 +98,50 @@ RETURNING
     safety_critical,
     created_at,
     location,
-    assigned_project
+    assigned_project,
+    assigned_project_id
 `
 
 type CreateTemplateComponentParams struct {
-	TemplateID      uuid.UUID `json:"template_id"`
-	CategoryID      uuid.UUID `json:"category_id"`
-	ScopeCategoryID uuid.UUID `json:"scope_category_id"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description"`
-	SerialNumber    string    `json:"serial_number"`
-	Manufacturer    string    `json:"manufacturer"`
-	Location        string    `json:"location"`
-	AssignedProject string    `json:"assigned_project"`
-	EquipmentType   string    `json:"equipment_type"`
-	Structure       string    `json:"structure"`
-	Model           string    `json:"model"`
-	Class           string    `json:"class"`
-	ClassCode       string    `json:"class_code"`
-	SafetyCritical  string    `json:"safety_critical"`
+	TemplateID        uuid.UUID  `json:"template_id"`
+	CategoryID        uuid.UUID  `json:"category_id"`
+	ScopeCategoryID   uuid.UUID  `json:"scope_category_id"`
+	Name              string     `json:"name"`
+	Description       string     `json:"description"`
+	SerialNumber      string     `json:"serial_number"`
+	Manufacturer      string     `json:"manufacturer"`
+	Location          string     `json:"location"`
+	AssignedProject   string     `json:"assigned_project"`
+	AssignedProjectID *uuid.UUID `json:"assigned_project_id"`
+	EquipmentType     string     `json:"equipment_type"`
+	Structure         string     `json:"structure"`
+	Model             string     `json:"model"`
+	Class             string     `json:"class"`
+	ClassCode         string     `json:"class_code"`
+	SafetyCritical    string     `json:"safety_critical"`
 }
 
 type CreateTemplateComponentRow struct {
-	TemplateComponentID uuid.UUID `json:"template_component_id"`
-	DisplayID           string    `json:"display_id"`
-	TemplateID          uuid.UUID `json:"template_id"`
-	CategoryID          uuid.UUID `json:"category_id"`
-	ScopeCategoryID     uuid.UUID `json:"scope_category_id"`
-	Position            int32     `json:"position"`
-	Name                string    `json:"name"`
-	Description         string    `json:"description"`
-	SerialNumber        string    `json:"serial_number"`
-	Manufacturer        string    `json:"manufacturer"`
-	EquipmentType       string    `json:"equipment_type"`
-	Structure           string    `json:"structure"`
-	Model               string    `json:"model"`
-	Class               string    `json:"class"`
-	ClassCode           string    `json:"class_code"`
-	SafetyCritical      string    `json:"safety_critical"`
-	CreatedAt           time.Time `json:"created_at"`
-	Location            string    `json:"location"`
-	AssignedProject     string    `json:"assigned_project"`
+	TemplateComponentID uuid.UUID  `json:"template_component_id"`
+	DisplayID           string     `json:"display_id"`
+	TemplateID          uuid.UUID  `json:"template_id"`
+	CategoryID          uuid.UUID  `json:"category_id"`
+	ScopeCategoryID     uuid.UUID  `json:"scope_category_id"`
+	Position            int32      `json:"position"`
+	Name                string     `json:"name"`
+	Description         string     `json:"description"`
+	SerialNumber        string     `json:"serial_number"`
+	Manufacturer        string     `json:"manufacturer"`
+	EquipmentType       string     `json:"equipment_type"`
+	Structure           string     `json:"structure"`
+	Model               string     `json:"model"`
+	Class               string     `json:"class"`
+	ClassCode           string     `json:"class_code"`
+	SafetyCritical      string     `json:"safety_critical"`
+	CreatedAt           time.Time  `json:"created_at"`
+	Location            string     `json:"location"`
+	AssignedProject     string     `json:"assigned_project"`
+	AssignedProjectID   *uuid.UUID `json:"assigned_project_id"`
 }
 
 func (q *Queries) CreateTemplateComponent(ctx context.Context, arg CreateTemplateComponentParams) (CreateTemplateComponentRow, error) {
@@ -151,6 +155,7 @@ func (q *Queries) CreateTemplateComponent(ctx context.Context, arg CreateTemplat
 		arg.Manufacturer,
 		arg.Location,
 		arg.AssignedProject,
+		arg.AssignedProjectID,
 		arg.EquipmentType,
 		arg.Structure,
 		arg.Model,
@@ -179,6 +184,7 @@ func (q *Queries) CreateTemplateComponent(ctx context.Context, arg CreateTemplat
 		&i.CreatedAt,
 		&i.Location,
 		&i.AssignedProject,
+		&i.AssignedProjectID,
 	)
 	return i, err
 }
@@ -228,32 +234,34 @@ SELECT
     safety_critical,
     created_at,
     location,
-    assigned_project
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id
 FROM template_components
 WHERE template_component_id = $1
 LIMIT 1
 `
 
 type GetTemplateComponentByIDRow struct {
-	TemplateComponentID uuid.UUID `json:"template_component_id"`
-	DisplayID           string    `json:"display_id"`
-	TemplateID          uuid.UUID `json:"template_id"`
-	CategoryID          uuid.UUID `json:"category_id"`
-	ScopeCategoryID     uuid.UUID `json:"scope_category_id"`
-	Position            int32     `json:"position"`
-	Name                string    `json:"name"`
-	Description         string    `json:"description"`
-	SerialNumber        string    `json:"serial_number"`
-	Manufacturer        string    `json:"manufacturer"`
-	EquipmentType       string    `json:"equipment_type"`
-	Structure           string    `json:"structure"`
-	Model               string    `json:"model"`
-	Class               string    `json:"class"`
-	ClassCode           string    `json:"class_code"`
-	SafetyCritical      string    `json:"safety_critical"`
-	CreatedAt           time.Time `json:"created_at"`
-	Location            string    `json:"location"`
-	AssignedProject     string    `json:"assigned_project"`
+	TemplateComponentID uuid.UUID  `json:"template_component_id"`
+	DisplayID           string     `json:"display_id"`
+	TemplateID          uuid.UUID  `json:"template_id"`
+	CategoryID          uuid.UUID  `json:"category_id"`
+	ScopeCategoryID     uuid.UUID  `json:"scope_category_id"`
+	Position            int32      `json:"position"`
+	Name                string     `json:"name"`
+	Description         string     `json:"description"`
+	SerialNumber        string     `json:"serial_number"`
+	Manufacturer        string     `json:"manufacturer"`
+	EquipmentType       string     `json:"equipment_type"`
+	Structure           string     `json:"structure"`
+	Model               string     `json:"model"`
+	Class               string     `json:"class"`
+	ClassCode           string     `json:"class_code"`
+	SafetyCritical      string     `json:"safety_critical"`
+	CreatedAt           time.Time  `json:"created_at"`
+	Location            string     `json:"location"`
+	AssignedProject     string     `json:"assigned_project"`
+	AssignedProjectID   *uuid.UUID `json:"assigned_project_id"`
 }
 
 func (q *Queries) GetTemplateComponentByID(ctx context.Context, templateComponentID uuid.UUID) (GetTemplateComponentByIDRow, error) {
@@ -279,6 +287,7 @@ func (q *Queries) GetTemplateComponentByID(ctx context.Context, templateComponen
 		&i.CreatedAt,
 		&i.Location,
 		&i.AssignedProject,
+		&i.AssignedProjectID,
 	)
 	return i, err
 }
@@ -303,7 +312,8 @@ SELECT
     tc.safety_critical,
     tc.created_at,
     tc.location,
-    tc.assigned_project
+    project_assignment_label(tc.assigned_project_id, tc.assigned_project)::text AS assigned_project,
+    tc.assigned_project_id
 FROM template_components tc
 JOIN catalog_scope_categories csc ON csc.scope_category_id = tc.scope_category_id
 JOIN catalog_scope_main_categories csmc
@@ -318,25 +328,26 @@ ORDER BY
 `
 
 type GetTemplateComponentsByTemplateIDRow struct {
-	TemplateComponentID uuid.UUID `json:"template_component_id"`
-	DisplayID           string    `json:"display_id"`
-	TemplateID          uuid.UUID `json:"template_id"`
-	CategoryID          uuid.UUID `json:"category_id"`
-	ScopeCategoryID     uuid.UUID `json:"scope_category_id"`
-	Position            int32     `json:"position"`
-	Name                string    `json:"name"`
-	Description         string    `json:"description"`
-	SerialNumber        string    `json:"serial_number"`
-	Manufacturer        string    `json:"manufacturer"`
-	EquipmentType       string    `json:"equipment_type"`
-	Structure           string    `json:"structure"`
-	Model               string    `json:"model"`
-	Class               string    `json:"class"`
-	ClassCode           string    `json:"class_code"`
-	SafetyCritical      string    `json:"safety_critical"`
-	CreatedAt           time.Time `json:"created_at"`
-	Location            string    `json:"location"`
-	AssignedProject     string    `json:"assigned_project"`
+	TemplateComponentID uuid.UUID  `json:"template_component_id"`
+	DisplayID           string     `json:"display_id"`
+	TemplateID          uuid.UUID  `json:"template_id"`
+	CategoryID          uuid.UUID  `json:"category_id"`
+	ScopeCategoryID     uuid.UUID  `json:"scope_category_id"`
+	Position            int32      `json:"position"`
+	Name                string     `json:"name"`
+	Description         string     `json:"description"`
+	SerialNumber        string     `json:"serial_number"`
+	Manufacturer        string     `json:"manufacturer"`
+	EquipmentType       string     `json:"equipment_type"`
+	Structure           string     `json:"structure"`
+	Model               string     `json:"model"`
+	Class               string     `json:"class"`
+	ClassCode           string     `json:"class_code"`
+	SafetyCritical      string     `json:"safety_critical"`
+	CreatedAt           time.Time  `json:"created_at"`
+	Location            string     `json:"location"`
+	AssignedProject     string     `json:"assigned_project"`
+	AssignedProjectID   *uuid.UUID `json:"assigned_project_id"`
 }
 
 func (q *Queries) GetTemplateComponentsByTemplateID(ctx context.Context, templateID uuid.UUID) ([]GetTemplateComponentsByTemplateIDRow, error) {
@@ -368,6 +379,7 @@ func (q *Queries) GetTemplateComponentsByTemplateID(ctx context.Context, templat
 			&i.CreatedAt,
 			&i.Location,
 			&i.AssignedProject,
+			&i.AssignedProjectID,
 		); err != nil {
 			return nil, err
 		}
@@ -389,31 +401,33 @@ SET category_id = $1,
     manufacturer = $6,
     location = $7,
     assigned_project = $8,
-    equipment_type = $9,
-    structure = $10,
-    model = $11,
-    class = $12,
-    class_code = $13,
-    safety_critical = $14
-WHERE template_component_id = $15
+    assigned_project_id = $9::uuid,
+    equipment_type = $10,
+    structure = $11,
+    model = $12,
+    class = $13,
+    class_code = $14,
+    safety_critical = $15
+WHERE template_component_id = $16
 `
 
 type UpdateTemplateComponentParams struct {
-	CategoryID          uuid.UUID `json:"category_id"`
-	ScopeCategoryID     uuid.UUID `json:"scope_category_id"`
-	Name                string    `json:"name"`
-	Description         string    `json:"description"`
-	SerialNumber        string    `json:"serial_number"`
-	Manufacturer        string    `json:"manufacturer"`
-	Location            string    `json:"location"`
-	AssignedProject     string    `json:"assigned_project"`
-	EquipmentType       string    `json:"equipment_type"`
-	Structure           string    `json:"structure"`
-	Model               string    `json:"model"`
-	Class               string    `json:"class"`
-	ClassCode           string    `json:"class_code"`
-	SafetyCritical      string    `json:"safety_critical"`
-	TemplateComponentID uuid.UUID `json:"template_component_id"`
+	CategoryID          uuid.UUID  `json:"category_id"`
+	ScopeCategoryID     uuid.UUID  `json:"scope_category_id"`
+	Name                string     `json:"name"`
+	Description         string     `json:"description"`
+	SerialNumber        string     `json:"serial_number"`
+	Manufacturer        string     `json:"manufacturer"`
+	Location            string     `json:"location"`
+	AssignedProject     string     `json:"assigned_project"`
+	AssignedProjectID   *uuid.UUID `json:"assigned_project_id"`
+	EquipmentType       string     `json:"equipment_type"`
+	Structure           string     `json:"structure"`
+	Model               string     `json:"model"`
+	Class               string     `json:"class"`
+	ClassCode           string     `json:"class_code"`
+	SafetyCritical      string     `json:"safety_critical"`
+	TemplateComponentID uuid.UUID  `json:"template_component_id"`
 }
 
 func (q *Queries) UpdateTemplateComponent(ctx context.Context, arg UpdateTemplateComponentParams) (int64, error) {
@@ -426,6 +440,7 @@ func (q *Queries) UpdateTemplateComponent(ctx context.Context, arg UpdateTemplat
 		arg.Manufacturer,
 		arg.Location,
 		arg.AssignedProject,
+		arg.AssignedProjectID,
 		arg.EquipmentType,
 		arg.Structure,
 		arg.Model,

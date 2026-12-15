@@ -622,7 +622,7 @@ WITH scoped_asset AS (
           FROM projects p
           JOIN user_project_access upa ON upa.project_id = p.project_id
           JOIN users u ON u.user_id = upa.user_id
-          WHERE LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+          WHERE p.project_id = a.assigned_project_id
             AND upa.user_id = $2
             AND upa.status = 'ACTIVE'
             AND p.status = 'ACTIVE'

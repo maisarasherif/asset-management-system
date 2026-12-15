@@ -32,7 +32,7 @@ import type {
   SingleAssetEquipment,
   TestType,
 } from "../../types/ams";
-import { humanizeEnum } from "../../utils/format";
+import { humanizeEnum, formatProjectAssignment } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { AssetComponentNavigator } from "./AssetComponentNavigator";
 import { AssetWorkspaceCertificates } from "./AssetWorkspaceCertificates";
@@ -338,7 +338,7 @@ function AssetContextStrip({ asset }: { asset: Asset }) {
         </div>
         <div className="asset-context-strip__item">
           <Box variant="awsui-key-label">Assigned project</Box>
-          <Box>{asset.assigned_project || "Not set"}</Box>
+          <Box>{formatProjectAssignment(asset) || "Not set"}</Box>
         </div>
         {asset.register_scope === "DIVING_SYSTEMS" && [
           ["System serial number", asset.serial_numbers],
@@ -461,7 +461,7 @@ function SingleEquipmentDetail({
       <WorkspaceField label="Equipment reference" value={equipment?.display_id} />
       <WorkspaceField label="Certificate reference" value={selectedComponent?.display_id} />
       <WorkspaceField label="Location" value={selectedComponent?.location || asset.location} />
-      <WorkspaceField label="Project" value={selectedComponent?.assigned_project || asset.assigned_project} />
+      <WorkspaceField label="Project" value={(selectedComponent && formatProjectAssignment(selectedComponent)) || formatProjectAssignment(asset)} />
     </dl>
   );
 }
@@ -473,7 +473,7 @@ function ComponentRecordDetail({ component }: { component: ComponentRecord }) {
       <WorkspaceField label="Model" value={component.model} />
       <WorkspaceField label="Safety critical" value={humanizeEnum(component.safety_critical)} />
       <WorkspaceField label="Location" value={component.location} />
-      <WorkspaceField label="Project" value={component.assigned_project} />
+      <WorkspaceField label="Project" value={formatProjectAssignment(component)} />
     </dl>
   );
 }

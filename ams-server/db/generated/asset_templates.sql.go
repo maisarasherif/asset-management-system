@@ -30,7 +30,7 @@ SELECT COUNT(*)
 FROM asset_templates
 WHERE strpos(lower(concat_ws(' ', display_id, template_name, description)), lower($1::text)) > 0
   AND ($2::text = '' OR EXISTS (
-    SELECT 1 FROM assets a WHERE a.template_id = asset_templates.template_id AND lower(a.assigned_project) = lower($2)
+    SELECT 1 FROM assets a WHERE a.template_id = asset_templates.template_id AND lower(project_assignment_label(a.assigned_project_id, a.assigned_project)) = lower($2)
   ))
 `
 
@@ -182,6 +182,17 @@ func (q *Queries) GetAssetTemplateByID(ctx context.Context, templateID uuid.UUID
 	return i, err
 }
 
+const lockAssetTemplate = `-- name: LockAssetTemplate :one
+SELECT template_id FROM asset_templates WHERE template_id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockAssetTemplate(ctx context.Context, templateID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockAssetTemplate, templateID)
+	var template_id uuid.UUID
+	err := row.Scan(&template_id)
+	return template_id, err
+}
+
 const searchAssetTemplates = `-- name: SearchAssetTemplates :many
 SELECT
     template_id,
@@ -193,7 +204,7 @@ SELECT
 FROM asset_templates
 WHERE strpos(lower(concat_ws(' ', display_id, template_name, description)), lower($1::text)) > 0
   AND ($2::text = '' OR EXISTS (
-    SELECT 1 FROM assets a WHERE a.template_id = asset_templates.template_id AND lower(a.assigned_project) = lower($2)
+    SELECT 1 FROM assets a WHERE a.template_id = asset_templates.template_id AND lower(project_assignment_label(a.assigned_project_id, a.assigned_project)) = lower($2)
   ))
 ORDER BY created_at DESC, template_id
 LIMIT $4 OFFSET $3

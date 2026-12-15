@@ -333,6 +333,7 @@ export interface Asset {
   equipment_type_id?: string | null;
   location: string;
   assigned_project: string;
+  assigned_project_id?: string | null;
   working_hours: number;
   working_hours_note: string;
   template_id: string | null;
@@ -361,6 +362,7 @@ export interface ComponentRecord {
   safety_critical: SafetyCritical;
   location: string;
   assigned_project: string;
+  assigned_project_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -598,6 +600,7 @@ export interface TemplateComponent {
   safety_critical: SafetyCritical;
   location: string;
   assigned_project: string;
+  assigned_project_id?: string | null;
   created_at: string;
 }
 
@@ -684,7 +687,9 @@ export interface AssetInput {
   asset_kind: AssetKind;
   equipment_type_id?: string;
   location: string;
-  assigned_project: string;
+  assigned_project?: string;
+  assigned_project_id?: string;
+  expected_assigned_project_id?: string;
   template_id: string | null;
   single_equipment?: {
     equipment_type_id: string;
@@ -711,7 +716,9 @@ export interface ComponentInput {
   manufacturer: string;
   description: string;
   location: string;
-  assigned_project: string;
+  assigned_project?: string;
+  assigned_project_id?: string;
+  expected_assigned_project_id?: string;
   equipment_type: string;
   structure: string;
   model: string;
@@ -855,7 +862,9 @@ export interface TemplateComponentInput {
   serial_number: string;
   manufacturer: string;
   location: string;
-  assigned_project: string;
+  assigned_project?: string;
+  assigned_project_id?: string;
+  expected_assigned_project_id?: string;
   equipment_type: string;
   structure: string;
   model: string;

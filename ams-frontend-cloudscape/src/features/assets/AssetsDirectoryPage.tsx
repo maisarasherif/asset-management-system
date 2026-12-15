@@ -18,7 +18,7 @@ import { deleteAsset, listAssets } from "../../lib/api/ams";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset } from "../../types/ams";
-import { formatDate } from "../../utils/format";
+import { formatDate, formatProjectAssignment } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { AssetFormPage } from "./AssetFormPage";
 
@@ -133,7 +133,7 @@ export function AssetsDirectoryPage() {
                     <div className="asset-directory-card__meta">
                       <div className="asset-directory-card__meta-item">
                         <Box variant="awsui-key-label">Assigned project</Box>
-                        <Box>{asset.assigned_project || "No project - warehouse"}</Box>
+                        <Box>{formatProjectAssignment(asset) || "No project - warehouse"}</Box>
                       </div>
                       <div className="asset-directory-card__meta-item">
                         <Box variant="awsui-key-label">Location</Box>

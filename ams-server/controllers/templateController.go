@@ -246,7 +246,7 @@ func ConfigureTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		queries := db.New(tx)
 
-		_, err = queries.GetAssetTemplateByID(ctx, templateID)
+		_, err = queries.LockAssetTemplate(ctx, templateID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
@@ -328,11 +328,16 @@ func ConfigureTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 					return
 				}
 
-				if _, exists := existingComponentMap[templateComponentID]; !exists {
+				existing, exists := existingComponentMap[templateComponentID]
+				if !exists {
 					c.JSON(http.StatusNotFound, gin.H{"error": "template component not found"})
 					return
 				}
 
+				assignment, ok := readProjectAssignment(c, ctx, queries, componentInput.ProjectAssignmentInput, &projectAssignment{existing.AssignedProjectID, existing.AssignedProject})
+				if !ok {
+					return
+				}
 				rows, err := queries.UpdateTemplateComponent(ctx, db.UpdateTemplateComponentParams{
 					TemplateComponentID: templateComponentID,
 					CategoryID:          categoryID,
@@ -342,7 +347,8 @@ func ConfigureTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 					SerialNumber:        componentInput.SerialNumber,
 					Manufacturer:        componentInput.Manufacturer,
 					Location:            componentInput.Location,
-					AssignedProject:     componentInput.AssignedProject,
+					AssignedProject:     assignment.label,
+					AssignedProjectID:   assignment.id,
 					EquipmentType:       componentInput.EquipmentType,
 					Structure:           componentInput.Structure,
 					Model:               componentInput.Model,
@@ -370,22 +376,27 @@ func ConfigureTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 					return
 				}
 			} else {
+				assignment, ok := readProjectAssignment(c, ctx, queries, componentInput.ProjectAssignmentInput, nil)
+				if !ok {
+					return
+				}
 				component, err := queries.CreateTemplateComponent(ctx, db.CreateTemplateComponentParams{
-					TemplateID:      templateID,
-					CategoryID:      categoryID,
-					ScopeCategoryID: scopeCategoryID,
-					Name:            componentInput.Name,
-					Description:     componentInput.Description,
-					SerialNumber:    componentInput.SerialNumber,
-					Manufacturer:    componentInput.Manufacturer,
-					Location:        componentInput.Location,
-					AssignedProject: componentInput.AssignedProject,
-					EquipmentType:   componentInput.EquipmentType,
-					Structure:       componentInput.Structure,
-					Model:           componentInput.Model,
-					Class:           componentInput.Class,
-					ClassCode:       componentInput.ClassCode,
-					SafetyCritical:  componentInput.SafetyCritical,
+					TemplateID:        templateID,
+					CategoryID:        categoryID,
+					ScopeCategoryID:   scopeCategoryID,
+					Name:              componentInput.Name,
+					Description:       componentInput.Description,
+					SerialNumber:      componentInput.SerialNumber,
+					Manufacturer:      componentInput.Manufacturer,
+					Location:          componentInput.Location,
+					AssignedProject:   assignment.label,
+					AssignedProjectID: assignment.id,
+					EquipmentType:     componentInput.EquipmentType,
+					Structure:         componentInput.Structure,
+					Model:             componentInput.Model,
+					Class:             componentInput.Class,
+					ClassCode:         componentInput.ClassCode,
+					SafetyCritical:    componentInput.SafetyCritical,
 				})
 				if err != nil {
 					logTemplateConfigurationError(err, requestIDForLog(c), templateID.String(), "create_template_component", nil)
@@ -611,9 +622,15 @@ func AddTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin template component creation"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
 
-		_, err := queries.GetAssetTemplateByID(ctx, templateID)
+		_, err = queries.LockAssetTemplate(ctx, templateID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
@@ -629,28 +646,37 @@ func AddTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, nil)
+		if !ok {
+			return
+		}
 		component, err := queries.CreateTemplateComponent(ctx, db.CreateTemplateComponentParams{
-			TemplateID:      templateID,
-			CategoryID:      categoryID,
-			ScopeCategoryID: scopeCategoryID,
-			Name:            input.Name,
-			Description:     input.Description,
-			SerialNumber:    input.SerialNumber,
-			Manufacturer:    input.Manufacturer,
-			Location:        input.Location,
-			AssignedProject: input.AssignedProject,
-			EquipmentType:   input.EquipmentType,
-			Structure:       input.Structure,
-			Model:           input.Model,
-			Class:           input.Class,
-			ClassCode:       input.ClassCode,
-			SafetyCritical:  input.SafetyCritical,
+			TemplateID:        templateID,
+			CategoryID:        categoryID,
+			ScopeCategoryID:   scopeCategoryID,
+			Name:              input.Name,
+			Description:       input.Description,
+			SerialNumber:      input.SerialNumber,
+			Manufacturer:      input.Manufacturer,
+			Location:          input.Location,
+			AssignedProject:   assignment.label,
+			AssignedProjectID: assignment.id,
+			EquipmentType:     input.EquipmentType,
+			Structure:         input.Structure,
+			Model:             input.Model,
+			Class:             input.Class,
+			ClassCode:         input.ClassCode,
+			SafetyCritical:    input.SafetyCritical,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create template component"})
 			return
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit template component creation"})
+			return
+		}
 		c.JSON(http.StatusCreated, component)
 	}
 }
@@ -776,6 +802,7 @@ func GetTemplateConfiguration(pool *pgxpool.Pool) gin.HandlerFunc {
 				CreatedAt:           component.CreatedAt,
 				Location:            component.Location,
 				AssignedProject:     component.AssignedProject,
+				AssignedProjectID:   component.AssignedProjectID,
 				Tests:               templateComponentTestsOrEmpty(componentTests),
 			})
 		}
@@ -811,9 +838,15 @@ func UpdateTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin template component update"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
 
-		_, err := queries.GetTemplateComponentByID(ctx, templateComponentID)
+		existing, err := queries.GetTemplateComponentByID(ctx, templateComponentID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "template component not found"})
@@ -823,12 +856,30 @@ func UpdateTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if _, err := queries.LockAssetTemplate(ctx, existing.TemplateID); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to lock template for update"})
+			return
+		}
+		existing, err = queries.GetTemplateComponentByID(ctx, templateComponentID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "template component not found"})
+			} else {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch template component"})
+			}
+			return
+		}
+
 		categoryID, scopeCategoryID, err := resolveScopeCategoryReference(ctx, queries, input.ScopeCategoryID, input.CategoryID)
 		if err != nil {
 			writeScopeCategoryReferenceError(c, err)
 			return
 		}
 
+		assignment, ok := readProjectAssignment(c, ctx, queries, input.ProjectAssignmentInput, &projectAssignment{existing.AssignedProjectID, existing.AssignedProject})
+		if !ok {
+			return
+		}
 		rows, err := queries.UpdateTemplateComponent(ctx, db.UpdateTemplateComponentParams{
 			CategoryID:          categoryID,
 			ScopeCategoryID:     scopeCategoryID,
@@ -837,7 +888,8 @@ func UpdateTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			SerialNumber:        input.SerialNumber,
 			Manufacturer:        input.Manufacturer,
 			Location:            input.Location,
-			AssignedProject:     input.AssignedProject,
+			AssignedProject:     assignment.label,
+			AssignedProjectID:   assignment.id,
 			EquipmentType:       input.EquipmentType,
 			Structure:           input.Structure,
 			Model:               input.Model,
@@ -855,6 +907,10 @@ func UpdateTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit template component update"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"message": "template component updated successfully"})
 	}
 }

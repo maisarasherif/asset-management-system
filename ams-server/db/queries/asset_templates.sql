@@ -56,7 +56,7 @@ SELECT
 FROM asset_templates
 WHERE strpos(lower(concat_ws(' ', display_id, template_name, description)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_project)::text = '' OR EXISTS (
-    SELECT 1 FROM assets a WHERE a.template_id = asset_templates.template_id AND lower(a.assigned_project) = lower(sqlc.arg(filter_project))
+    SELECT 1 FROM assets a WHERE a.template_id = asset_templates.template_id AND lower(project_assignment_label(a.assigned_project_id, a.assigned_project)) = lower(sqlc.arg(filter_project))
   ))
 ORDER BY created_at DESC, template_id
 LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
@@ -66,5 +66,8 @@ SELECT COUNT(*)
 FROM asset_templates
 WHERE strpos(lower(concat_ws(' ', display_id, template_name, description)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_project)::text = '' OR EXISTS (
-    SELECT 1 FROM assets a WHERE a.template_id = asset_templates.template_id AND lower(a.assigned_project) = lower(sqlc.arg(filter_project))
+    SELECT 1 FROM assets a WHERE a.template_id = asset_templates.template_id AND lower(project_assignment_label(a.assigned_project_id, a.assigned_project)) = lower(sqlc.arg(filter_project))
   ));
+
+-- name: LockAssetTemplate :one
+SELECT template_id FROM asset_templates WHERE template_id = $1 FOR UPDATE;

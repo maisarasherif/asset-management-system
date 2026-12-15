@@ -15,15 +15,15 @@ import (
 const countClientAssets = `-- name: CountClientAssets :one
 SELECT COUNT(DISTINCT a.asset_id)
 FROM assets a
-JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+JOIN projects p ON p.project_id = a.assigned_project_id
 JOIN user_project_access upa ON upa.project_id = p.project_id
 JOIN users u ON u.user_id = upa.user_id
 WHERE upa.user_id = $1
   AND upa.status = 'ACTIVE'
   AND p.status = 'ACTIVE'
   AND u.status = 'ACTIVE'
-  AND strpos(lower(concat_ws(' ', a.display_id, a.name, a.description, a.location, a.assigned_project)), lower($2::text)) > 0
-  AND ($3::text = '' OR lower(a.assigned_project) = lower($3))
+  AND strpos(lower(concat_ws(' ', a.display_id, a.name, a.description, a.location, p.project_name)), lower($2::text)) > 0
+  AND ($3::text = '' OR lower(p.project_name) = lower($3))
   AND ($4::text = '' OR CASE WHEN $4 = 'QUARANTINED' THEN EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) ELSE lower(a.status) = lower($4) AND NOT EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) END)
 `
 
@@ -55,7 +55,7 @@ WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
       FROM assets a
-      JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
       WHERE a.asset_id = c.asset_id
@@ -89,7 +89,7 @@ WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
       FROM assets a
-      JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
       WHERE a.asset_id = c.asset_id
@@ -146,7 +146,7 @@ WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
       FROM assets a
-      JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
       WHERE a.asset_id = c.asset_id
@@ -192,7 +192,7 @@ SELECT
     a.status,
     a.asset_kind,
     a.location,
-    a.assigned_project,
+    p.project_name AS assigned_project,
     a.working_hours,
     a.working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -200,7 +200,7 @@ SELECT
     a.created_at,
     a.updated_at
 FROM assets a
-JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+JOIN projects p ON p.project_id = a.assigned_project_id
 JOIN user_project_access upa ON upa.project_id = p.project_id
 JOIN users u ON u.user_id = upa.user_id
 WHERE a.asset_id = $1
@@ -270,7 +270,7 @@ SELECT DISTINCT
     a.status,
     a.asset_kind,
     a.location,
-    a.assigned_project,
+    p.project_name AS assigned_project,
     a.working_hours,
     a.working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -278,15 +278,15 @@ SELECT DISTINCT
     a.created_at,
     a.updated_at
 FROM assets a
-JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+JOIN projects p ON p.project_id = a.assigned_project_id
 JOIN user_project_access upa ON upa.project_id = p.project_id
 JOIN users u ON u.user_id = upa.user_id
 WHERE upa.user_id = $1
   AND upa.status = 'ACTIVE'
   AND p.status = 'ACTIVE'
   AND u.status = 'ACTIVE'
-  AND strpos(lower(concat_ws(' ', a.display_id, a.name, a.description, a.location, a.assigned_project)), lower($2::text)) > 0
-  AND ($3::text = '' OR lower(a.assigned_project) = lower($3))
+  AND strpos(lower(concat_ws(' ', a.display_id, a.name, a.description, a.location, p.project_name)), lower($2::text)) > 0
+  AND ($3::text = '' OR lower(p.project_name) = lower($3))
   AND ($4::text = '' OR CASE WHEN $4 = 'QUARANTINED' THEN EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) ELSE lower(a.status) = lower($4) AND NOT EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) END)
 ORDER BY a.created_at DESC, a.asset_id
 LIMIT $6 OFFSET $5
@@ -369,7 +369,7 @@ SELECT cert.certificate_file
 FROM certificates cert
 JOIN components c ON c.component_id = cert.component_id
 JOIN assets a ON a.asset_id = c.asset_id
-JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+JOIN projects p ON p.project_id = a.assigned_project_id
 JOIN user_project_access upa ON upa.project_id = p.project_id
 JOIN users u ON u.user_id = upa.user_id
 WHERE cert.certificate_id = $1
@@ -420,7 +420,7 @@ WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
       FROM assets a
-      JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
       WHERE a.asset_id = c.asset_id
@@ -521,7 +521,7 @@ SELECT
     c.updated_at,
     c.location,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = c.asset_id AND (q.component_id IS NULL OR q.component_id = c.component_id) AND q.released_at IS NULL) AS quarantined,
-    c.assigned_project
+    project_assignment_label(c.assigned_project_id, c.assigned_project)::text AS assigned_project
 FROM components c
 LEFT JOIN categories cat ON cat.category_id = c.category_id
 LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
@@ -529,7 +529,7 @@ WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
       FROM assets a
-      JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
       WHERE a.asset_id = c.asset_id
@@ -625,7 +625,7 @@ WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
       FROM assets a
-      JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
       WHERE a.asset_id = c.asset_id
@@ -705,7 +705,7 @@ WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
       FROM assets a
-      JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
       WHERE a.asset_id = c.asset_id
@@ -836,7 +836,7 @@ SELECT
     c.updated_at,
     c.location,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = c.asset_id AND (q.component_id IS NULL OR q.component_id = c.component_id) AND q.released_at IS NULL) AS quarantined,
-    c.assigned_project
+    project_assignment_label(c.assigned_project_id, c.assigned_project)::text AS assigned_project
 FROM components c
 LEFT JOIN categories cat ON cat.category_id = c.category_id
 LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
@@ -844,7 +844,7 @@ WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
       FROM assets a
-      JOIN projects p ON LOWER(TRIM(p.project_name)) = LOWER(TRIM(a.assigned_project))
+      JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
       JOIN users u ON u.user_id = upa.user_id
       WHERE a.asset_id = c.asset_id

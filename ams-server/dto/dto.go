@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // ==================== Pagination DTOs ====================
@@ -338,19 +340,25 @@ type CatalogScopeCategoryInput struct {
 
 // ==================== Asset DTOs ====================
 
+type ProjectAssignmentInput struct {
+	AssignedProject           *string `json:"assigned_project"`
+	AssignedProjectID         *string `json:"assigned_project_id"`
+	ExpectedAssignedProjectID *string `json:"expected_assigned_project_id"`
+}
+
 type AssetInput struct {
-	SerialNumbers   *string                          `json:"serial_numbers"`
-	SystemClass     *string                          `json:"system_class"`
-	Manufacturer    *string                          `json:"manufacturer"`
-	Model           *string                          `json:"model"`
-	Name            string                           `json:"name" validate:"required,min=2,max=200"`
-	Photo           string                           `json:"photo" validate:"omitempty,url"`
-	Datasheet       string                           `json:"datasheet" validate:"omitempty,url"`
-	Description     string                           `json:"description"`
-	Status          string                           `json:"status" validate:"required,oneof=ACTIVE INACTIVE"`
-	AssetKind       string                           `json:"asset_kind" validate:"omitempty,oneof=COMPONENTIZED SINGLE_EQUIPMENT"`
-	Location        string                           `json:"location"`
-	AssignedProject string                           `json:"assigned_project"`
+	SerialNumbers *string `json:"serial_numbers"`
+	SystemClass   *string `json:"system_class"`
+	Manufacturer  *string `json:"manufacturer"`
+	Model         *string `json:"model"`
+	Name          string  `json:"name" validate:"required,min=2,max=200"`
+	Photo         string  `json:"photo" validate:"omitempty,url"`
+	Datasheet     string  `json:"datasheet" validate:"omitempty,url"`
+	Description   string  `json:"description"`
+	Status        string  `json:"status" validate:"required,oneof=ACTIVE INACTIVE"`
+	AssetKind     string  `json:"asset_kind" validate:"omitempty,oneof=COMPONENTIZED SINGLE_EQUIPMENT"`
+	Location      string  `json:"location"`
+	ProjectAssignmentInput
 	TemplateID      *string                          `json:"template_id" validate:"omitempty,uuid"`
 	EquipmentTypeID *string                          `json:"equipment_type_id"`
 	SingleEquipment *SingleAssetEquipmentCreateInput `json:"single_equipment" validate:"omitempty"`
@@ -364,7 +372,7 @@ type PatchAssetInput struct {
 	Description     *string `json:"description"`
 	Status          *string `json:"status" validate:"omitempty,oneof=ACTIVE INACTIVE"`
 	Location        *string `json:"location"`
-	AssignedProject *string `json:"assigned_project"`
+	ProjectAssignmentInput
 }
 
 type SingleAssetEquipmentCreateInput struct {
@@ -388,13 +396,13 @@ type ComponentInput struct {
 	Manufacturer    string `json:"manufacturer"`
 	Description     string `json:"description"`
 	Location        string `json:"location"`
-	AssignedProject string `json:"assigned_project"`
-	EquipmentType   string `json:"equipment_type"`
-	Structure       string `json:"structure"`
-	Model           string `json:"model"`
-	Class           string `json:"class"`
-	ClassCode       string `json:"class_code"`
-	SafetyCritical  string `json:"safety_critical" validate:"required,oneof=YES NO"`
+	ProjectAssignmentInput
+	EquipmentType  string `json:"equipment_type"`
+	Structure      string `json:"structure"`
+	Model          string `json:"model"`
+	Class          string `json:"class"`
+	ClassCode      string `json:"class_code"`
+	SafetyCritical string `json:"safety_critical" validate:"required,oneof=YES NO"`
 }
 
 type PatchComponentInput struct {
@@ -405,13 +413,13 @@ type PatchComponentInput struct {
 	Manufacturer    *string `json:"manufacturer"`
 	Description     *string `json:"description"`
 	Location        *string `json:"location"`
-	AssignedProject *string `json:"assigned_project"`
-	EquipmentType   *string `json:"equipment_type"`
-	Structure       *string `json:"structure"`
-	Model           *string `json:"model"`
-	Class           *string `json:"class"`
-	ClassCode       *string `json:"class_code"`
-	SafetyCritical  *string `json:"safety_critical" validate:"omitempty,oneof=YES NO"`
+	ProjectAssignmentInput
+	EquipmentType  *string `json:"equipment_type"`
+	Structure      *string `json:"structure"`
+	Model          *string `json:"model"`
+	Class          *string `json:"class"`
+	ClassCode      *string `json:"class_code"`
+	SafetyCritical *string `json:"safety_critical" validate:"omitempty,oneof=YES NO"`
 }
 
 // ==================== Certificate DTOs ====================
@@ -519,13 +527,13 @@ type TemplateComponentInput struct {
 	SerialNumber    string `json:"serial_number"`
 	Manufacturer    string `json:"manufacturer"`
 	Location        string `json:"location"`
-	AssignedProject string `json:"assigned_project"`
-	EquipmentType   string `json:"equipment_type"`
-	Structure       string `json:"structure"`
-	Model           string `json:"model"`
-	Class           string `json:"class"`
-	ClassCode       string `json:"class_code"`
-	SafetyCritical  string `json:"safety_critical" validate:"required,oneof=YES NO"`
+	ProjectAssignmentInput
+	EquipmentType  string `json:"equipment_type"`
+	Structure      string `json:"structure"`
+	Model          string `json:"model"`
+	Class          string `json:"class"`
+	ClassCode      string `json:"class_code"`
+	SafetyCritical string `json:"safety_critical" validate:"required,oneof=YES NO"`
 }
 
 type TemplateComponentTestInput struct {
@@ -539,23 +547,23 @@ type ConfigureTemplateComponentTestItem struct {
 }
 
 type ConfigureTemplateComponentItem struct {
-	TemplateComponentID string                               `json:"template_component_id"`
-	CategoryID          string                               `json:"category_id" validate:"required,uuid"`
-	ScopeCategoryID     string                               `json:"scope_category_id" validate:"omitempty,uuid"`
-	Name                string                               `json:"name" validate:"required,min=2,max=200"`
-	Description         string                               `json:"description"`
-	SerialNumber        string                               `json:"serial_number"`
-	Manufacturer        string                               `json:"manufacturer"`
-	Location            string                               `json:"location"`
-	AssignedProject     string                               `json:"assigned_project"`
-	EquipmentType       string                               `json:"equipment_type"`
-	Structure           string                               `json:"structure"`
-	Model               string                               `json:"model"`
-	Class               string                               `json:"class"`
-	ClassCode           string                               `json:"class_code"`
-	SafetyCritical      string                               `json:"safety_critical" validate:"required,oneof=YES NO"`
-	TestIDs             []string                             `json:"test_ids" validate:"omitempty,dive,required,uuid"`
-	Tests               []ConfigureTemplateComponentTestItem `json:"tests" validate:"omitempty,dive"`
+	TemplateComponentID string `json:"template_component_id"`
+	CategoryID          string `json:"category_id" validate:"required,uuid"`
+	ScopeCategoryID     string `json:"scope_category_id" validate:"omitempty,uuid"`
+	Name                string `json:"name" validate:"required,min=2,max=200"`
+	Description         string `json:"description"`
+	SerialNumber        string `json:"serial_number"`
+	Manufacturer        string `json:"manufacturer"`
+	Location            string `json:"location"`
+	ProjectAssignmentInput
+	EquipmentType  string                               `json:"equipment_type"`
+	Structure      string                               `json:"structure"`
+	Model          string                               `json:"model"`
+	Class          string                               `json:"class"`
+	ClassCode      string                               `json:"class_code"`
+	SafetyCritical string                               `json:"safety_critical" validate:"required,oneof=YES NO"`
+	TestIDs        []string                             `json:"test_ids" validate:"omitempty,dive,required,uuid"`
+	Tests          []ConfigureTemplateComponentTestItem `json:"tests" validate:"omitempty,dive"`
 }
 
 type ConfigureTemplateInput struct {
@@ -597,5 +605,6 @@ type TemplateConfigurationComponentResponse struct {
 	CreatedAt           time.Time                             `json:"created_at"`
 	Location            string                                `json:"location"`
 	AssignedProject     string                                `json:"assigned_project"`
+	AssignedProjectID   *uuid.UUID                            `json:"assigned_project_id"`
 	Tests               []TemplateComponentTestDetailResponse `json:"tests"`
 }

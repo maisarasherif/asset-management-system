@@ -11,7 +11,8 @@ status,
     asset_kind,
     equipment_type_id,
     location,
-    assigned_project,
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -19,8 +20,8 @@ status,
     created_at,
     updated_at
 FROM asset_register assets
-WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, assigned_project)), lower(sqlc.arg(search_text)::text)) > 0
-  AND (sqlc.arg(filter_project)::text = '' OR lower(assigned_project) = lower(sqlc.arg(filter_project)))
+WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, project_assignment_label(assigned_project_id, assigned_project))), lower(sqlc.arg(search_text)::text)) > 0
+  AND (sqlc.arg(filter_project)::text = '' OR lower(project_assignment_label(assigned_project_id, assigned_project)) = lower(sqlc.arg(filter_project)))
   AND (sqlc.arg(filter_scope)::text = '' OR register_scope = sqlc.arg(filter_scope))
   AND (sqlc.arg(filter_type)::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
       SELECT 1 FROM asset_equipment_classifications ac
@@ -32,8 +33,8 @@ LIMIT $1 OFFSET $2;
 
 -- name: CountAssets :one
 SELECT COUNT(*) FROM asset_register assets
-WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, assigned_project)), lower(sqlc.arg(search_text)::text)) > 0
-  AND (sqlc.arg(filter_project)::text = '' OR lower(assigned_project) = lower(sqlc.arg(filter_project)))
+WHERE strpos(lower(concat_ws(' ', display_id, name, serial_numbers, description, location, project_assignment_label(assigned_project_id, assigned_project))), lower(sqlc.arg(search_text)::text)) > 0
+  AND (sqlc.arg(filter_project)::text = '' OR lower(project_assignment_label(assigned_project_id, assigned_project)) = lower(sqlc.arg(filter_project)))
   AND (sqlc.arg(filter_scope)::text = '' OR register_scope = sqlc.arg(filter_scope))
   AND (sqlc.arg(filter_type)::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
       SELECT 1 FROM asset_equipment_classifications ac
@@ -54,7 +55,8 @@ status,
     asset_kind,
     equipment_type_id,
     location,
-    assigned_project,
+    project_assignment_label(assigned_project_id, assigned_project)::text AS assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -77,6 +79,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     created_at,
     updated_at
 )
@@ -91,6 +94,7 @@ VALUES (
     sqlc.narg(equipment_type_id),
     $6,
     $7,
+    sqlc.narg(assigned_project_id)::uuid,
     NOW(),
     NOW()
 )
@@ -106,6 +110,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -125,6 +130,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     template_id,
     created_at,
     updated_at
@@ -140,6 +146,7 @@ VALUES (
     sqlc.narg(equipment_type_id),
     $6,
     $7,
+    sqlc.narg(assigned_project_id)::uuid,
     sqlc.arg(template_id),
     NOW(),
     NOW()
@@ -156,6 +163,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -170,6 +178,7 @@ SET name = $1, photo = $2, datasheet = $3,
     status = $5,
     location = $6,
     assigned_project = $7,
+    assigned_project_id = sqlc.narg(assigned_project_id)::uuid,
     equipment_type_id = CASE WHEN sqlc.arg(update_equipment_type)::boolean THEN sqlc.narg(equipment_type_id) ELSE assets.equipment_type_id END,
     updated_at = NOW()
 WHERE assets.asset_id = sqlc.arg(asset_id)
@@ -185,6 +194,7 @@ status,
     equipment_type_id,
     location,
     assigned_project,
+    assigned_project_id,
     working_hours,
     working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = assets.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
@@ -211,7 +221,8 @@ WITH updated_system AS (
 ), updated AS (
     UPDATE components c
     SET name = a.name, description = a.description, location = a.location,
-        assigned_project = a.assigned_project,
+        assigned_project = project_assignment_label(a.assigned_project_id, a.assigned_project),
+        assigned_project_id = a.assigned_project_id,
         serial_number = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.serial_number
                              ELSE COALESCE(sqlc.narg(serial_numbers)::text, c.serial_number) END,
         manufacturer = CASE WHEN EXISTS (SELECT 1 FROM updated_system) THEN c.manufacturer
@@ -224,9 +235,9 @@ WITH updated_system AS (
     RETURNING c.asset_id
 )
 INSERT INTO components (display_id, asset_id, component_kind, name, description, location,
-                        assigned_project, serial_number, manufacturer, model, safety_critical)
+                        assigned_project, assigned_project_id, serial_number, manufacturer, model, safety_critical)
 SELECT allocate_display_id('components.display_id', 'components'::regclass), a.asset_id,
-       'SELF', a.name, a.description, a.location, a.assigned_project,
+       'SELF', a.name, a.description, a.location, project_assignment_label(a.assigned_project_id, a.assigned_project), a.assigned_project_id,
        COALESCE(sqlc.narg(serial_numbers)::text, ''), COALESCE(sqlc.narg(manufacturer)::text, ''),
        COALESCE(sqlc.narg(model)::text, ''), 'NO'
 FROM assets a JOIN showcase_equipment_assets sa USING (asset_id)

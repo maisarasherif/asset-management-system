@@ -140,6 +140,72 @@ test.describe("client asset certificates browser flow", () => {
     "Set PLAYWRIGHT_RUN_CLIENT_PORTAL_TRIGGER=1 in a test environment to verify the client portal flow."
   );
 
+  test("staff can save ordinary edits after a project rename and must reopen before retrying a stale reassignment", async ({ page, request }) => {
+    const token = await adminToken(request);
+    const suffix = Date.now();
+    const staffPassword = "ProjectIdentity123!";
+    const staff = await postJson<CreatedUser>(request, token, "/user", {
+      first_name: "Project", last_name: "Editor", email: "project-editor-" + suffix + "@example.test",
+      password: staffPassword, role: "ADMIN", status: "ACTIVE",
+    });
+    const projectName = "Project identity " + suffix;
+    const project = await postJson<CreatedProject>(request, token, "/project", { project_name: projectName, status: "ACTIVE" });
+    const asset = await postJson<CreatedAsset>(request, token, "/asset", {
+      name: "Project identity equipment " + suffix, status: "ACTIVE", assigned_project_id: project.project_id,
+    });
+    const assetPath = "/asset/" + asset.asset_id;
+    const editorPath = "/assets/" + asset.asset_id + "/edit";
+    try {
+      await page.goto("/login");
+      await page.getByLabel("Email").fill(staff.email);
+      await page.getByLabel("Password").fill(staffPassword);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page).toHaveURL(/\/dashboard/);
+      await page.goto(editorPath);
+      await expect(page.getByRole("button", { name: "Assigned project" })).toContainText(projectName);
+
+      const renamed = projectName + " Renamed";
+      await putJson(request, token, "/project/" + project.project_id, { project_name: renamed, status: "ACTIVE" });
+      const replacement = await postJson<CreatedProject>(request, token, "/project", { project_name: projectName, status: "ACTIVE" });
+      await page.getByLabel("Location", { exact: true }).fill("Project identity workshop");
+      await page.getByRole("button", { name: /^Save (changes|asset)$/ }).click();
+      await expect(page).toHaveURL(new RegExp("/assets/" + asset.asset_id + "$"));
+      const preserved = await getJson<{ assigned_project: string; assigned_project_id: string; location: string }>(request, token, assetPath);
+      expect(preserved).toMatchObject({ assigned_project: renamed, assigned_project_id: project.project_id, location: "Project identity workshop" });
+
+      await page.goto(editorPath);
+      const picker = page.getByRole("button", { name: "Assigned project" });
+      await expect(picker).toContainText(renamed);
+      await picker.click();
+      await page.getByRole("option", { name: "No project - warehouse" }).click();
+      const move = await request.patch(API_BASE_URL + assetPath, {
+        headers: { Authorization: "Bearer " + token },
+        data: { assigned_project_id: replacement.project_id, expected_assigned_project_id: project.project_id },
+      });
+      expect(move.status()).toBe(200);
+      const rejectedSave = page.waitForResponse((response) =>
+        response.request().method() === "PUT" && new URL(response.url()).pathname.endsWith(assetPath)
+      );
+      await page.getByRole("button", { name: /^Save (changes|asset)$/ }).click();
+      expect((await rejectedSave).status()).toBe(409);
+      await expect(page.getByText("Reopen the form and reselect the project before saving.", { exact: true }).first()).toBeVisible();
+      const after = await getJson<{ assigned_project_id: string }>(request, token, assetPath);
+      expect(after.assigned_project_id).toBe(replacement.project_id);
+
+      await page.reload();
+      await expect(picker).toContainText(projectName);
+      await picker.click();
+      await page.getByRole("option", { name: "No project - warehouse" }).click();
+      await page.getByRole("button", { name: /^Save (changes|asset)$/ }).click();
+      await expect(page).toHaveURL(new RegExp("/assets/" + asset.asset_id + "$"));
+      const cleared = await getJson<{ assigned_project_id: string | null }>(request, token, assetPath);
+      expect(cleared.assigned_project_id).toBeNull();
+    } finally {
+      await deleteIfPresent(request, token, assetPath);
+      await deleteIfPresent(request, token, "/user/" + staff.user_id);
+    }
+  });
+
   test("client can view project asset components and certificates, then loses access when suspended", async ({
     page,
   }) => {
@@ -258,7 +324,7 @@ test.describe("client asset certificates browser flow", () => {
         description: "Created by Playwright for client asset portal verification.",
         status: "ACTIVE",
         location: "Client Portal Yard",
-        assigned_project: projectName,
+        assigned_project_id: project.project_id,
         maintenance_interval_hours: 0,
       });
 
@@ -271,7 +337,7 @@ test.describe("client asset certificates browser flow", () => {
         manufacturer: "Playwright Manufacturer",
         description: "Created by Playwright for client certificate selection.",
         location: "Client Portal Yard",
-        assigned_project: projectName,
+        assigned_project_id: project.project_id,
         equipment_type: "Portal Equipment",
         structure: "Portable",
         model: "PW-1",

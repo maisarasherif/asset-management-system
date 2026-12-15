@@ -1,3 +1,5 @@
+import { ProjectAssignmentField } from "../../components/shared/ProjectAssignmentField";
+import { useOpenedProjectAssignment } from "../../components/shared/useOpenedProjectAssignment";
 import { PagedSelect } from "../../components/shared/PagedSelect";
 import {
   Alert,
@@ -65,10 +67,14 @@ function findCategoryScopeId(
 export function ComponentFormPage({ inline }: {
   inline?: { assetId: string; componentId?: string; close: () => void };
 }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const params = useParams();
   const { assetId, componentId } = inline ?? params;
+  return <ComponentEditor key={componentId ?? assetId} assetId={assetId} componentId={componentId} onClose={inline?.close} />;
+}
+
+function ComponentEditor({ assetId, componentId, onClose }: { assetId?: string; componentId?: string; onClose?: () => void }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { error, success } = useFlashbar();
   const isEditing = Boolean(componentId);
   const [errorMessage, setErrorMessage] = useState("");
@@ -102,6 +108,7 @@ export function ComponentFormPage({ inline }: {
     queryFn: () => getComponent(componentId!),
     enabled: Boolean(componentId),
   });
+  const openedProject = useOpenedProjectAssignment(componentId, componentQuery.data);
 
   const defaultScopeId = catalogScopesQuery.data?.[0]?.scope_id ?? "";
   const componentScopeId = findCategoryScopeId(
@@ -126,7 +133,8 @@ export function ComponentFormPage({ inline }: {
       manufacturer: componentQuery.data.manufacturer || "",
       description: componentQuery.data.description || "",
       location: componentQuery.data.location || "",
-      assigned_project: componentQuery.data.assigned_project || "",
+      assigned_project: openedProject?.name ?? "",
+      assigned_project_id: openedProject?.id ?? "",
       equipment_type: componentQuery.data.equipment_type || "",
       structure: componentQuery.data.structure || "",
       model: componentQuery.data.model || "",
@@ -198,7 +206,7 @@ export function ComponentFormPage({ inline }: {
           queryClient.invalidateQueries({ queryKey: ["asset-certificate-summary", assetId] }),
         ]);
         success("Component created", `${createdComponent.name} is ready for certificates.`);
-        if (inline) return inline.close();
+        if (onClose) return onClose();
         navigate(`/assets/${assetId}?component=${createdComponent.component_id}`, {
           replace: true,
         });
@@ -213,7 +221,7 @@ export function ComponentFormPage({ inline }: {
           queryClient.invalidateQueries({ queryKey: ["component", componentId] }),
         ]);
         success("Component updated", "The component details have been saved.");
-        if (inline) return inline.close();
+        if (onClose) return onClose();
         navigate(`/assets/${assetId}?component=${componentId}`, { replace: true });
       }
     },
@@ -288,7 +296,9 @@ export function ComponentFormPage({ inline }: {
       serial_number: form.serial_number.trim(),
       manufacturer: form.manufacturer.trim(),
       location: form.location.trim(),
-      assigned_project: form.assigned_project.trim(),
+      assigned_project: undefined,
+      assigned_project_id: formDraft.assigned_project_id,
+      expected_assigned_project_id: isEditing ? formDraft.expected_assigned_project_id : undefined,
       equipment_type: form.equipment_type.trim(),
       structure: form.structure.trim(),
       model: form.model.trim(),
@@ -313,8 +323,14 @@ export function ComponentFormPage({ inline }: {
     errorMessage,
     form,
     isEditing,
-    onCancel: inline?.close ?? (() => navigate(`/assets/${assetId}`)),
+    onCancel: onClose ?? (() => navigate(`/assets/${assetId}`)),
     onFormChange: updateForm,
+    onProjectChange: (id, name) => setForm((current) => ({
+      ...current,
+      assigned_project_id: id,
+      assigned_project: name,
+      expected_assigned_project_id: current.expected_assigned_project_id ?? baseForm.assigned_project_id ?? "",
+    })),
     onScopeChange: updateScope,
     onSubmit: handleSubmit,
     savePending: saveMutation.isPending,
@@ -333,6 +349,7 @@ interface ComponentFormPageViewProps {
   isEditing: boolean;
   onCancel: () => void;
   onFormChange: (patch: Partial<ComponentInput>) => void;
+  onProjectChange: (projectId: string, projectName: string) => void;
   onScopeChange: (scopeId: string) => void;
   onSubmit: () => void;
   savePending: boolean;
@@ -349,6 +366,7 @@ function renderComponentFormPage({
   isEditing,
   onCancel,
   onFormChange,
+  onProjectChange,
   onScopeChange,
   onSubmit,
   savePending,
@@ -474,12 +492,9 @@ function renderComponentFormPage({
                 </FormField>
               </ColumnLayout>
 
-              <FormField label="Assigned project" description={quarantined ? "Red-tagged equipment can be removed from a project. Release it before assigning it to a new project." : undefined}>
-                <Input
-                  value={form.assigned_project}
-                  onChange={({ detail }) => onFormChange({ assigned_project: detail.value })}
-                />
-              </FormField>
+              <ProjectAssignmentField projectId={form.assigned_project_id} projectName={form.assigned_project}
+                description={quarantined ? "Red-tagged equipment can be removed from a project. Release it before assigning it to a new project." : undefined}
+                onChange={onProjectChange} />
 
               <FormField label="Description">
                 <Textarea

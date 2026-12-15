@@ -70,3 +70,7 @@ export function toDateInputValue(value?: string | null): string {
 export function toIsoDate(value: string): string {
   return new Date(`${value}T00:00:00.000Z`).toISOString();
 }
+export function formatProjectAssignment(record: { assigned_project: string; assigned_project_id?: string | null }): string {
+  const { assigned_project, assigned_project_id } = record;
+  return assigned_project && assigned_project_id === null ? assigned_project + " (unresolved)" : assigned_project;
+}

@@ -176,6 +176,7 @@
             "exec": [
               "pm.test(\"Create project\", () => {",
               "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set(\"showcase_project_id\", pm.response.json().project_id);",
               "});"
             ]
           }
@@ -195,7 +196,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Showcase vessel {{suffix}}\",\n  \"status\": \"ACTIVE\",\n  \"equipment_type_id\": \"{{typeId}}\",\n  \"assigned_project\": \"Showcase project {{suffix}}\",\n  \"photo\": \"https://example.invalid/showcase-vessel.jpg\"\n}"
+          "raw": "{\n  \"name\": \"Showcase vessel {{suffix}}\",\n  \"status\": \"ACTIVE\",\n  \"equipment_type_id\": \"{{typeId}}\",\n  \"assigned_project_id\": \"{{showcase_project_id}}\",\n  \"photo\": \"https://example.invalid/showcase-vessel.jpg\"\n}"
         }
       },
       "event": [

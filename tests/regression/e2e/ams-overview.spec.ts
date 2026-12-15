@@ -34,7 +34,7 @@ test.describe("AMS Overview", () => {
       path: resolve(__dirname, "../fixtures/signature-sample.png"),
       contentType: "image/png",
     }));
-    const project = await requestMaintenance<{ project_name: string }>(request, token, "/project", {
+    const project = await requestMaintenance<{ project_id: string; project_name: string }>(request, token, "/project", {
       method: "POST", status: 201, data: { project_name: `Overview project ${suffix}`, status: "ACTIVE" },
     });
     const equipmentType = await requestMaintenance<{ equipment_type_id: string }>(request, token, "/equipment-type", {
@@ -48,7 +48,7 @@ test.describe("AMS Overview", () => {
       method: "POST", status: 201,
       data: {
         name: `Overview compressor and standby offshore diving system ${suffix}`, status: "ACTIVE", asset_kind: "SINGLE_EQUIPMENT",
-        assigned_project: project.project_name, location: "Overview workshop", datasheet: datasheetUrl, photo: photoUrl,
+        assigned_project_id: project.project_id, location: "Overview workshop", datasheet: datasheetUrl, photo: photoUrl,
         description: "Compressor on standby for workshop commissioning",
         single_equipment: { equipment_type_id: equipmentType.equipment_type_id, test_type_ids: [testType.test_id] },
       },

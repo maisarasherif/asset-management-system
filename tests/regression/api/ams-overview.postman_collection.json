@@ -81,7 +81,8 @@
             "exec": [
               "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
               "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
-              "pm.collectionVariables.set(\"project\", pm.response.json().project_name);"
+              "pm.collectionVariables.set(\"project\", pm.response.json().project_name);",
+              "pm.collectionVariables.set(\"overview_project_id\", pm.response.json().project_id);"
             ]
           }
         }
@@ -104,7 +105,7 @@
         "url": "{{baseUrl}}/asset",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Overview test asset {{$guid}}\",\n  \"status\": \"ACTIVE\",\n  \"assigned_project\": \"{{project}}\",\n  \"photo\": \"https://example.com/overview-asset.png\"\n}"
+          "raw": "{\n  \"name\": \"Overview test asset {{$guid}}\",\n  \"status\": \"ACTIVE\",\n  \"assigned_project_id\": \"{{overview_project_id}}\",\n  \"photo\": \"https://example.com/overview-asset.png\"\n}"
         }
       },
       "event": [

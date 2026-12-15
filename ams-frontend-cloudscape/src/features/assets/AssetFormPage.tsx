@@ -1,3 +1,5 @@
+import { ProjectAssignmentField } from "../../components/shared/ProjectAssignmentField";
+import { useOpenedProjectAssignment } from "../../components/shared/useOpenedProjectAssignment";
 import { PagedMultiselect, PagedSelect } from "../../components/shared/PagedSelect";
 import {
   Alert,
@@ -24,7 +26,6 @@ import {
   getAsset,
   getTemplate,
   listAllEquipmentTypes,
-  searchProjects,
   searchTestTypes,
   searchTemplates,
   updateAsset,
@@ -33,9 +34,9 @@ import { Select } from "../../components/shared/OptimizedSelect";
 import { PageError, PageLoading } from "../../components/shared/PageStates";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
-import type { AssetInput, AssetStatus, AssetTemplate, Project, TestType } from "../../types/ams";
+import type { AssetInput, AssetStatus, AssetTemplate, TestType } from "../../types/ams";
 import { parseSerials } from "./equipmentSerialNumbers";
-import { formatRenewalDuration, humanizeEnum } from "../../utils/format";
+import { formatRenewalDuration } from "../../utils/format";
 
 type AssetFormViewProps = {
   quarantined: boolean;
@@ -51,7 +52,7 @@ type AssetFormViewProps = {
   onSubmit: () => void;
   pageTitle: string;
   savePending: boolean;
-  selectedAssignedProjectOption: SelectProps.Option | null;
+  onProjectChange: (projectId: string, projectName: string) => void;
   selectedAssetKindOption: SelectProps.Option | null;
   equipment?: EquipmentEditor;
   onCloseModal?: () => void;
@@ -94,9 +95,6 @@ const ASSET_KIND_OPTIONS: SelectProps.Option[] = [
   },
 ];
 
-const toProjectOption = (project: Project) => ({
-  label: project.project_name, value: project.project_name, description: humanizeEnum(project.status),
-});
 const toTemplateOption = (template: AssetTemplate) => ({
   label: template.template_name, value: template.template_id, description: template.description || template.display_id,
 });
@@ -118,10 +116,14 @@ type SystemEditor = {
 };
 
 export function AssetFormPage({ equipment, system }: { equipment?: EquipmentEditor; system?: SystemEditor }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const route = useParams();
   const assetId = equipment?.assetId ?? system?.assetId ?? route.assetId;
+  return <AssetEditor key={assetId ?? equipment?.typeId ?? "new"} assetId={assetId} equipment={equipment} system={system} />;
+}
+
+function AssetEditor({ assetId, equipment, system }: { assetId?: string; equipment?: EquipmentEditor; system?: SystemEditor }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const systems = useQuery({
     queryKey: ["equipment-types", "all"],
     queryFn: listAllEquipmentTypes,
@@ -139,6 +141,7 @@ export function AssetFormPage({ equipment, system }: { equipment?: EquipmentEdit
     queryFn: () => getAsset(assetId!),
     enabled: Boolean(assetId),
   });
+  const openedProject = useOpenedProjectAssignment(assetId, assetQuery.data);
 
   const [templateOption, setTemplateOption] = useState<SelectProps.Option | null>(null);
   const [testOptions, setTestOptions] = useState<MultiselectProps.Option[]>([]);
@@ -161,7 +164,8 @@ export function AssetFormPage({ equipment, system }: { equipment?: EquipmentEdit
       asset_kind: assetQuery.data.asset_kind,
       equipment_type_id: assetQuery.data.equipment_type_id ?? "",
       location: assetQuery.data.location || "",
-      assigned_project: assetQuery.data.assigned_project || "",
+      assigned_project: openedProject?.name ?? "",
+      assigned_project_id: openedProject?.id ?? "",
       template_id: assetQuery.data.template_id,
     }
     : equipment ? {
@@ -235,8 +239,6 @@ export function AssetFormPage({ equipment, system }: { equipment?: EquipmentEdit
     templateOption?.value === selectedTemplateId ? templateOption : null;
   const selectedStatusOption = STATUS_OPTIONS.find((option) => option.value === form.status) ?? null;
   const selectedAssetKindOption = ASSET_KIND_OPTIONS.find((option) => option.value === form.asset_kind) ?? null;
-  const selectedAssignedProjectOption = form.assigned_project
-    ? { label: form.assigned_project, value: form.assigned_project } : null;
   const selectedTestOptions = testOptions.filter((option) => form.single_equipment?.test_type_ids.includes(option.value ?? ""));
 
   if (isEditing && (assetQuery.isLoading || assetQuery.isError)) {
@@ -273,7 +275,9 @@ export function AssetFormPage({ equipment, system }: { equipment?: EquipmentEdit
       name: form.name.trim(),
       description: form.description.trim(),
       location: form.location.trim(),
-      assigned_project: form.assigned_project.trim(),
+      assigned_project: undefined,
+      assigned_project_id: formDraft.assigned_project_id,
+      expected_assigned_project_id: isEditing ? formDraft.expected_assigned_project_id : undefined,
       photo: form.photo.trim(),
       datasheet: form.datasheet.trim(),
     });
@@ -294,7 +298,12 @@ export function AssetFormPage({ equipment, system }: { equipment?: EquipmentEdit
       onSubmit={handleSubmit}
       pageTitle={pageTitle}
       savePending={saveMutation.isPending}
-      selectedAssignedProjectOption={selectedAssignedProjectOption}
+      onProjectChange={(id, name) => setForm((current) => ({
+        ...current,
+        assigned_project_id: id,
+        assigned_project: name,
+        expected_assigned_project_id: current.expected_assigned_project_id ?? baseForm.assigned_project_id ?? "",
+      }))}
       selectedAssetKindOption={selectedAssetKindOption}
       equipment={equipment}
       onCloseModal={system?.onClose ?? equipment?.onClose}
@@ -372,7 +381,6 @@ function AssetInformation(props: AssetFormViewProps) {
     form,
     isEditing,
     onFormChange,
-    selectedAssignedProjectOption,
     selectedAssetKindOption,
     selectedStatusOption,
   } = props;
@@ -456,12 +464,9 @@ function AssetInformation(props: AssetFormViewProps) {
                 />
               </div>
             </FormField>}
-            <FormField label="Assigned project" description={props.quarantined ? "Red-tagged equipment can be removed from a project. Release it before assigning it to a new project." : undefined}>
-              <PagedSelect label="Assigned project" queryKey={["projects", "asset-assignment"]}
-                allLabel="No project - warehouse" load={(page, search) => searchProjects({ page, search, limit: 20 })}
-                getOption={toProjectOption} selected={selectedAssignedProjectOption}
-                onSelect={(option) => onFormChange((current) => ({ ...current, assigned_project: option?.value ?? "" }))} />
-            </FormField>
+            <ProjectAssignmentField projectId={form.assigned_project_id} projectName={form.assigned_project}
+              description={props.quarantined ? "Red-tagged equipment can be removed from a project. Release it before assigning it to a new project." : undefined}
+              onChange={props.onProjectChange} />
           </ColumnLayout>
 
           <ColumnLayout columns={2}>

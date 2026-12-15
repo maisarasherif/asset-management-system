@@ -11,11 +11,11 @@ test.describe("Spare parts inventory", () => {
     const projectName = `Inventory Worksite ${suffix}`;
     const partName = `Oil Filter ${suffix}`;
     const partNumber = `FLT-${suffix}`;
-    await requestMaintenance(request, token, "/project", {
+    const project = await requestMaintenance<{ project_id: string }>(request, token, "/project", {
       method: "POST", status: 201, data: { project_name: projectName, status: "ACTIVE" },
     });
     const asset = await requestMaintenance<{ asset_id: string }>(request, token, "/asset", {
-      method: "POST", status: 201, data: { name: "Stock compressor " + suffix, status: "ACTIVE", assigned_project: projectName },
+      method: "POST", status: 201, data: { name: "Stock compressor " + suffix, status: "ACTIVE", assigned_project_id: project.project_id },
     });
     const order = await requestMaintenance<{ work_order_id: string }>(request, token, "/maintenance/work-orders", {
       method: "POST", status: 201, data: { asset_id: asset.asset_id, title: "Replace filter", description: "Filter is clogged" },

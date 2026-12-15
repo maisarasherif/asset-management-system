@@ -33,7 +33,7 @@ import {
 } from "../../lib/api/ams";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { AssetTemplate, TemplateConfigurationComponent } from "../../types/ams";
-import { formatDate, humanizeEnum } from "../../utils/format";
+import { formatDate, humanizeEnum, formatProjectAssignment } from "../../utils/format";
 
 type TemplateDetailsDraft = {
   template_name: string;
@@ -224,8 +224,8 @@ export function TemplateDetailPage() {
       width: "22%",
       minWidth: 180,
       cell: (item) => (
-        <TableCellText title={item.assigned_project || "Not set"}>
-          {item.assigned_project || "Not set"}
+        <TableCellText title={formatProjectAssignment(item) || "Not set"}>
+          {formatProjectAssignment(item) || "Not set"}
         </TableCellText>
       ),
     },

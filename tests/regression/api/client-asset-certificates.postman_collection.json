@@ -494,7 +494,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"{{assetName}}\",\n  \"photo\": \"{{assetPhoto}}\",\n  \"datasheet\": \"{{assetDatasheet}}\",\n  \"description\": \"Client portal regression asset\",\n  \"status\": \"ACTIVE\",\n  \"location\": \"Client Portal Yard\",\n  \"assigned_project\": \"{{projectName}}\",\n  \"maintenance_interval_hours\": 0\n}"
+          "raw": "{\n  \"name\": \"{{assetName}}\",\n  \"photo\": \"{{assetPhoto}}\",\n  \"datasheet\": \"{{assetDatasheet}}\",\n  \"description\": \"Client portal regression asset\",\n  \"status\": \"ACTIVE\",\n  \"location\": \"Client Portal Yard\",\n  \"assigned_project_id\": \"{{project_id}}\",\n  \"maintenance_interval_hours\": 0\n}"
         },
         "url": "{{baseUrl}}/asset"
       },
@@ -530,7 +530,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"asset_id\": \"{{asset_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"scope_category_id\": \"{{scope_category_id}}\",\n  \"name\": \"{{componentName}}\",\n  \"serial_number\": \"CP-REG-001\",\n  \"manufacturer\": \"Regression Manufacturer\",\n  \"description\": \"Client portal component\",\n  \"location\": \"Client Portal Yard\",\n  \"assigned_project\": \"{{projectName}}\",\n  \"equipment_type\": \"Portal Equipment\",\n  \"structure\": \"Portable\",\n  \"model\": \"CP-1\",\n  \"class\": \"A\",\n  \"class_code\": \"A1\",\n  \"safety_critical\": \"YES\"\n}"
+          "raw": "{\n  \"asset_id\": \"{{asset_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"scope_category_id\": \"{{scope_category_id}}\",\n  \"name\": \"{{componentName}}\",\n  \"serial_number\": \"CP-REG-001\",\n  \"manufacturer\": \"Regression Manufacturer\",\n  \"description\": \"Client portal component\",\n  \"location\": \"Client Portal Yard\",\n  \"assigned_project_id\": \"{{project_id}}\",\n  \"equipment_type\": \"Portal Equipment\",\n  \"structure\": \"Portable\",\n  \"model\": \"CP-1\",\n  \"class\": \"A\",\n  \"class_code\": \"A1\",\n  \"safety_critical\": \"YES\"\n}"
         },
         "url": "{{baseUrl}}/component"
       },
@@ -856,6 +856,437 @@
               "pm.test('client file URL is not generated when no file exists', function () {",
               "  pm.response.to.have.status(404);",
               "  pm.expect(pm.response.json().error).to.eql('certificate file not found');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create warehouse equipment without a project",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Warehouse {{runSuffix}}\",\n  \"status\": \"ACTIVE\"\n}"
+        },
+        "url": "{{baseUrl}}/asset"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create warehouse equipment without a project\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  const asset = pm.response.json();",
+              "  pm.expect(asset.assigned_project_id).to.equal(null);",
+              "  pm.collectionVariables.set('warehouse_asset_id', asset.asset_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rename original project",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"project_name\": \"{{projectName}} Renamed\",\n  \"status\": \"ACTIVE\"\n}"
+        },
+        "url": "{{baseUrl}}/project/{{project_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Rename original project\", () => {",
+              "  pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create another project using the previous name",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"project_name\": \"{{projectName}}\",\n  \"status\": \"ACTIVE\"\n}"
+        },
+        "url": "{{baseUrl}}/project"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create another project using the previous name\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  const project = pm.response.json();",
+              "  pm.expect(project.project_id).not.to.equal(pm.collectionVariables.get('project_id'));",
+              "  pm.collectionVariables.set('replacement_project_id', project.project_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Original client still sees equipment under the renamed project",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{client_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/client/asset/{{asset_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Original client still sees equipment under the renamed project\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const asset = pm.response.json().asset;",
+              "  pm.expect(asset.assigned_project).to.equal(pm.collectionVariables.get('projectName') + ' Renamed');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Original client cannot access no-project equipment",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{client_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/client/asset/{{warehouse_asset_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Original client cannot access no-project equipment\", () => {",
+              "  pm.response.to.have.status(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject legacy attempt to reassign using an old project name",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"assigned_project\": \"{{projectName}}\"\n}"
+        },
+        "url": "{{baseUrl}}/asset/{{asset_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reject legacy attempt to reassign using an old project name\", () => {",
+              "  pm.response.to.have.status(409);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Permit an ordinary legacy edit that preserves the current project",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"assigned_project\": \"{{projectName}} Renamed\",\n  \"location\": \"Project identity regression yard\"\n}"
+        },
+        "url": "{{baseUrl}}/asset/{{asset_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Permit an ordinary legacy edit that preserves the current project\", () => {",
+              "  pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create a client for the reused project name",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"first_name\": \"Replacement\",\n  \"last_name\": \"Project Client\",\n  \"email\": \"project-reuse-{{runSuffix}}@example.test\",\n  \"password\": \"{{clientPassword}}\",\n  \"role\": \"CLIENT\",\n  \"status\": \"ACTIVE\"\n}"
+        },
+        "url": "{{baseUrl}}/user"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create a client for the reused project name\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set('replacement_client_id', pm.response.json().user_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Grant access to the replacement project only",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"project_id\": \"{{replacement_project_id}}\",\n  \"status\": \"ACTIVE\"\n}"
+        },
+        "url": "{{baseUrl}}/user/{{replacement_client_id}}/project-access"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Grant access to the replacement project only\", () => {",
+              "  pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in as the client of the replacement project",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"project-reuse-{{runSuffix}}@example.test\",\n  \"password\": \"{{clientPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/login"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Sign in as the client of the replacement project\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.collectionVariables.set('replacement_client_token', pm.response.json().token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reused-name project has no inherited equipment",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{replacement_client_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/client/assets"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reused-name project has no inherited equipment\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().meta.total).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reused-name project cannot open original equipment",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{replacement_client_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/client/asset/{{asset_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reused-name project cannot open original equipment\", () => {",
+              "  pm.response.to.have.status(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reused-name project cannot access old certificate totals",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{replacement_client_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/client/asset/{{asset_id}}/certificate-summary"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reused-name project cannot access old certificate totals\", () => {",
+              "  pm.response.to.have.status(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reused-name project cannot download original certificate",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{replacement_client_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/client/certificate/{{certificate_id}}/file"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reused-name project cannot download original certificate\", () => {",
+              "  pm.response.to.have.status(404);",
               "});"
             ]
           }

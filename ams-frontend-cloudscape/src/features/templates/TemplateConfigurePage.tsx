@@ -1,3 +1,4 @@
+import { ProjectAssignmentField } from "../../components/shared/ProjectAssignmentField";
 import { PagedMultiselect, PagedSelect } from "../../components/shared/PagedSelect";
 import { useTemplateComponentFilters, type TemplateCategoryParent } from "./templateFilters";
 import {
@@ -57,6 +58,7 @@ type TemplateTestRequirementDraft = {
 };
 
 interface TemplateComponentFormState extends TemplateComponentInput {
+  projectChanged?: boolean;
   tests: TemplateTestRequirementDraft[];
 }
 
@@ -142,6 +144,8 @@ function toDraft(component: TemplateConfigurationComponent): TemplateComponentFo
     manufacturer: component.manufacturer || "",
     location: component.location || "",
     assigned_project: component.assigned_project || "",
+    assigned_project_id: component.assigned_project_id ?? "",
+    expected_assigned_project_id: component.assigned_project_id ?? "",
     equipment_type: component.equipment_type || "",
     structure: component.structure || "",
     model: component.model || "",
@@ -164,7 +168,8 @@ function buildPayload(draft: TemplateComponentFormState): TemplateComponentInput
     serial_number: draft.serial_number.trim(),
     manufacturer: draft.manufacturer.trim(),
     location: draft.location.trim(),
-    assigned_project: draft.assigned_project.trim(),
+    assigned_project_id: draft.projectChanged ? draft.assigned_project_id : undefined,
+    expected_assigned_project_id: draft.projectChanged ? draft.expected_assigned_project_id : undefined,
     equipment_type: draft.equipment_type.trim(),
     structure: draft.structure.trim(),
     model: draft.model.trim(),
@@ -1022,6 +1027,10 @@ function TemplateComponentCoreFields({
             }))} />
         </div>
       </FormField>
+      <ProjectAssignmentField projectId={draft.assigned_project_id} projectName={draft.assigned_project}
+        onChange={(id, name) => onDraftChange((currentDraft) => ({
+          ...currentDraft, assigned_project_id: id, assigned_project: name, projectChanged: true,
+        }))} />
       <FormField label="Description">
         <Textarea
           value={draft.description}

@@ -335,7 +335,7 @@ async function createRegressionFixture(
           serial_number: `PW-WHOLE-${suffix}`,
           manufacturer: "Playwright",
           location: "Whole App Yard",
-          assigned_project: projectName,
+          assigned_project_id: project.project_id,
           equipment_type: "Route Harness",
           structure: "Portable",
           model: "PW-1",
@@ -363,7 +363,7 @@ async function createRegressionFixture(
     status: "ACTIVE",
     asset_kind: "COMPONENTIZED",
     location: "Whole App Yard",
-    assigned_project: projectName,
+    assigned_project_id: project.project_id,
 
     template_id: template.template_id,
   });
