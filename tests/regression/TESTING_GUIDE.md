@@ -1760,6 +1760,7 @@ bash tests/regression/run-vps-isolated-tests.sh
 - Go passed 13 focused tests, including the three project identity tests and related maintenance and asset checks. The seven selected Newman collections completed with zero failures. The focused client portal collection passed 43 assertions. See runs `run.LvfnRm` and `run.Qs63mm` under `.vps-test-run`.
 - Both live client portal browser cases passed in `run.q88YgR`. The supplemental template mock initially expected the project field to be absent. After updating it to select a project and check the submitted ID, both supplemental mock cases passed separately against the built frontend.
 - The frontend build and lint on changed files passed. Repository-wide lint still reports an existing `react-hooks/set-state-in-effect` error in `AppDatePicker.tsx`. The isolated runs dropped their test databases and cleaned their test storage.
+- The full Go suite reproduced the reported 230 passes and one failure in `run.LrAf7Y`. `TestCreateComponent` was still submitting a project name and received HTTP 409. Its fixture now creates a project, submits its ID, and asserts the saved assignment. The full Go rerun in `run.OR4726` passed 231 tests with zero failures or skips.
 
 For the broader release check, run the full Go and Newman collections and the maintained certificate browser profile from the repository root:
 

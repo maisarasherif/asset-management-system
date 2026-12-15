@@ -528,27 +528,31 @@ func TestCreateComponent(t *testing.T) {
 	mainCategoryID := createMainCategory(t, h, "Mechanical")
 	categoryID := createCategory(t, h, mainCategoryID, "Hooks")
 	assetID := stringField(t, createAsset(t, h, baseAssetPayload("Asset For Component")), "asset_id")
+	const projectName = "Hook Project"
+	projectID := ensureIntegrationProject(t, h, projectName)
 
 	component := createComponent(t, h, map[string]any{
-		"asset_id":         assetID,
-		"category_id":      categoryID,
-		"name":             "Main Hook",
-		"serial_number":    "SN-100",
-		"manufacturer":     "Liebherr",
-		"description":      "Primary hook",
-		"location":         "Deck A",
-		"assigned_project": "Project One",
-		"equipment_type":   "Hook",
-		"structure":        "Fixed",
-		"model":            "MH-1",
-		"class":            "A",
-		"class_code":       "HK-1",
-		"safety_critical":  "YES",
+		"asset_id":            assetID,
+		"category_id":         categoryID,
+		"name":                "Main Hook",
+		"serial_number":       "SN-100",
+		"manufacturer":        "Liebherr",
+		"description":         "Primary hook",
+		"location":            "Deck A",
+		"assigned_project_id": projectID,
+		"equipment_type":      "Hook",
+		"structure":           "Fixed",
+		"model":               "MH-1",
+		"class":               "A",
+		"class_code":          "HK-1",
+		"safety_critical":     "YES",
 	})
 
 	assertField(t, component, "name", "Main Hook")
 	assertField(t, component, "asset_id", assetID)
 	assertField(t, component, "category_id", categoryID)
+	assertField(t, component, "assigned_project_id", projectID)
+	assertField(t, component, "assigned_project", projectName)
 }
 
 func TestCreateComponentWithNonExistentAsset(t *testing.T) {
