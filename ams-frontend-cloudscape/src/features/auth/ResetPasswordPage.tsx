@@ -8,27 +8,46 @@ import {
   Header,
   Input,
   SpaceBetween,
+  Spinner,
 } from "@cloudscape-design/components";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { RouterLink } from "../../components/shared/RouterLink";
-import { resetPassword } from "../../lib/api/ams";
+import { checkPasswordResetLink, resetPassword } from "../../lib/api/ams";
+import { ApiError } from "../../lib/api/client";
+
+function isInvalidResetLink(error: unknown) {
+  return error instanceof ApiError && error.body !== null && typeof error.body === "object" &&
+    "code" in error.body && error.body.code === "RESET_LINK_INVALID";
+}
 
 export function ResetPasswordPage() {
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") || "";
+  const token = searchParams.get("token")?.trim() ?? "";
+  return <ResetPasswordForm key={token} token={token} />;
+}
+
+function ResetPasswordForm({ token }: { token: string }) {
+  const navigate = useNavigate();
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const linkCheck = useQuery({
+    queryKey: ["password-reset-link", token],
+    queryFn: ({ signal }) => checkPasswordResetLink(token, signal),
+    enabled: Boolean(token),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
 
   const validationMessage = useMemo(() => {
-    if (!token) return "This reset link is missing a token.";
     if (newPassword && newPassword.length < 12) return "New password must be at least 12 characters.";
     if (confirmPassword && newPassword !== confirmPassword) return "Password confirmation does not match.";
     return "";
-  }, [confirmPassword, newPassword, token]);
+  }, [confirmPassword, newPassword]);
 
   const mutation = useMutation({
     mutationFn: resetPassword,
@@ -36,13 +55,21 @@ export function ResetPasswordPage() {
       navigate("/login", { replace: true });
     },
     onError: (error: Error) => {
-      setErrorMessage(error.message);
+      if (isInvalidResetLink(error)) {
+        setNewPassword("");
+        setConfirmPassword("");
+      } else {
+        setErrorMessage(error.message);
+      }
     },
   });
+  const unusable = !token || isInvalidResetLink(linkCheck.error) || isInvalidResetLink(mutation.error);
+  const canReset = !unusable && linkCheck.isSuccess;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage("");
+    if (!canReset || mutation.isPending) return;
     if (validationMessage || !newPassword || !confirmPassword) {
       setErrorMessage(validationMessage || "Enter and confirm your new password.");
       return;
@@ -54,49 +81,63 @@ export function ResetPasswordPage() {
     <main className="auth-flow-page">
       <Container
         header={
-          <Header description="Choose a new password for your AMS account." variant="h1">
-            Reset password
+          <Header description={canReset ? "Choose a new password for your AMS account." : undefined} variant="h1">
+            {unusable ? "Reset link unavailable" : "Reset password"}
           </Header>
         }
       >
-        <form onSubmit={handleSubmit}>
-          <Form
-            actions={
-              <Button
-                disabled={!token || !newPassword || !confirmPassword || Boolean(validationMessage)}
-                formAction="submit"
-                loading={mutation.isPending}
-                variant="primary"
-              >
-                Reset password
-              </Button>
-            }
-          >
-            <SpaceBetween direction="vertical" size="l">
-              {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
-              {validationMessage ? <Alert type="info">{validationMessage}</Alert> : null}
-              <FormField label="New password" stretch>
-                <Input
-                  autoComplete="new-password"
-                  type="password"
-                  value={newPassword}
-                  onChange={({ detail }) => setNewPassword(detail.value)}
-                />
-              </FormField>
-              <FormField label="Confirm new password" stretch>
-                <Input
-                  autoComplete="new-password"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={({ detail }) => setConfirmPassword(detail.value)}
-                />
-              </FormField>
-              <Box color="text-body-secondary">
-                <RouterLink to="/login">Back to login</RouterLink>
-              </Box>
-            </SpaceBetween>
-          </Form>
-        </form>
+        {unusable ? (
+          <Alert type="warning">This link is invalid or has expired.</Alert>
+        ) : linkCheck.isError ? (
+          <SpaceBetween size="m">
+            <Alert type="error">We could not check your reset link. Please try again.</Alert>
+            <Button onClick={() => void linkCheck.refetch()} loading={linkCheck.isFetching}>Try again</Button>
+            <RouterLink to="/login">Back to login</RouterLink>
+          </SpaceBetween>
+        ) : !canReset ? (
+          <SpaceBetween direction="horizontal" size="s" alignItems="center">
+            <Spinner /> <span role="status">Checking your reset link...</span>
+          </SpaceBetween>
+        ) : (
+          <form onSubmit={handleSubmit}>
+            <Form
+              actions={
+                <Button
+                  disabled={!newPassword || !confirmPassword || Boolean(validationMessage)}
+                  formAction="submit"
+                  loading={mutation.isPending}
+                  variant="primary"
+                >
+                  Reset password
+                </Button>
+              }
+            >
+              <SpaceBetween direction="vertical" size="l">
+                {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
+                {validationMessage ? <Alert type="info">{validationMessage}</Alert> : null}
+                <FormField label="New password" stretch>
+                  <Input
+                    autoComplete="new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={({ detail }) => setNewPassword(detail.value)}
+                  />
+                </FormField>
+                <FormField label="Confirm new password" stretch>
+                  <Input
+                    autoComplete="new-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={({ detail }) => setConfirmPassword(detail.value)}
+                  />
+                </FormField>
+                <Box color="text-body-secondary">
+                  <RouterLink to="/login">Back to login</RouterLink>
+                </Box>
+              </SpaceBetween>
+            </Form>
+          </form>
+        )}
       </Container>
     </main>
   );

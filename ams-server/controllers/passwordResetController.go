@@ -22,6 +22,7 @@ import (
 
 const forgotPasswordSuccessMessage = "If that address is in our system, you'll receive an email shortly."
 const resetTokenInvalidMessage = "This link is invalid or has expired."
+const resetTokenInvalidCode = "RESET_LINK_INVALID"
 const forgotPasswordWindowSeconds = 15 * 60
 const forgotPasswordLimit = 3
 const resetPasswordMinLength = 12
@@ -110,6 +111,44 @@ func ForgotPassword(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) gin.H
 	}
 }
 
+const activePasswordResetUser = `
+	SELECT prt.user_id FROM password_reset_tokens prt
+	JOIN users u ON u.user_id = prt.user_id
+	WHERE prt.token_hash = $1 AND prt.used_at IS NULL
+	  AND prt.expires_at > clock_timestamp() AND u.status = 'ACTIVE'
+`
+
+func reportInvalidResetLink(c *gin.Context) {
+	c.JSON(http.StatusBadRequest, gin.H{"error": resetTokenInvalidMessage, "code": resetTokenInvalidCode})
+}
+
+func CheckPasswordResetLink(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		var input struct {
+			Token string `json:"token"`
+		}
+		if err := c.ShouldBindJSON(&input); err != nil || strings.TrimSpace(input.Token) == "" {
+			reportInvalidResetLink(c)
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+		defer cancel()
+		var userID uuid.UUID
+		err := pool.QueryRow(ctx, activePasswordResetUser, utils.PasswordResetTokenHash(strings.TrimSpace(input.Token))).Scan(&userID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			reportInvalidResetLink(c)
+			return
+		}
+		if err != nil {
+			logger.Log.Error().Err(err).Msg("reset link check failed")
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Something went wrong. Please try again."})
+			return
+		}
+		c.Status(http.StatusNoContent)
+	}
+}
+
 func ResetPassword(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var input resetPasswordRequest
@@ -130,26 +169,20 @@ func ResetPassword(pool *pgxpool.Pool) gin.HandlerFunc {
 		defer tx.Rollback(ctx)
 
 		var user resetTokenUser
-		err = tx.QueryRow(ctx, `
-			SELECT user_id FROM password_reset_tokens
-			WHERE token_hash = $1 AND used_at IS NULL AND expires_at > clock_timestamp()
-		`, tokenHash).Scan(&user.UserID)
+		err = tx.QueryRow(ctx, activePasswordResetUser, tokenHash).Scan(&user.UserID)
 		if err == nil {
 			// Credential writers lock the account before touching its reset links.
 			err = tx.QueryRow(ctx, "SELECT email FROM users WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE", user.UserID).Scan(&user.Email)
 		}
 		if err == nil {
-			var valid bool
-			err = tx.QueryRow(ctx, `
-				SELECT EXISTS (SELECT 1 FROM password_reset_tokens
-					WHERE token_hash = $1 AND user_id = $2 AND used_at IS NULL AND expires_at > clock_timestamp())
-			`, tokenHash, user.UserID).Scan(&valid)
-			if err == nil && !valid {
+			var linkUserID uuid.UUID
+			err = tx.QueryRow(ctx, activePasswordResetUser, tokenHash).Scan(&linkUserID)
+			if err == nil && linkUserID != user.UserID {
 				err = pgx.ErrNoRows
 			}
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": resetTokenInvalidMessage})
+			reportInvalidResetLink(c)
 			return
 		}
 		if err != nil {

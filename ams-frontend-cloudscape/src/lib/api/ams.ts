@@ -150,6 +150,14 @@ export function forgotPassword(payload: ForgotPasswordInput) {
   );
 }
 
+export function checkPasswordResetLink(token: string, signal?: AbortSignal) {
+  return apiRequest<void>("/v1/reset-password/check", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+    signal,
+  }, { auth: false, responseMode: "void" });
+}
+
 export function resetPassword(payload: ResetPasswordInput) {
   return apiRequest<MessageResponse>(
     "/v1/reset-password",

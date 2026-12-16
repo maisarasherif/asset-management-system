@@ -1965,3 +1965,18 @@ bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 The runner already selects the dedicated [Go tests](../../ams-server/product_user_management_integration_test.go), [HR/Admin Newman collection](./api/hr-admin-product.postman_collection.json), and [HR/Admin Playwright spec](./e2e/hr-admin-product.spec.ts). The shared smoke suites continue to use the existing account workflow.
+
+## Check password reset links before showing the form
+
+Open a missing, expired, revoked, or used link. The page displays **Reset link unavailable** and **This link is invalid or has expired.** Check that the message is the only content beneath the heading. A valid link opens the password form without consuming the link. If the link is revoked while the form is open, submission shows the same unavailable state. A temporary validation failure offers a retry.
+
+Run from the Fedora repository root.
+
+```bash
+RUN_GO_REGRESSION=1 GO_TEST_RUN='TestPasswordRecovery' \
+NEWMAN_COLLECTIONS='tests/regression/api/password-recovery.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/forgot-password.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The [Go recovery tests](../../ams-server/password_recovery_integration_test.go), [Newman recovery collection](./api/password-recovery.postman_collection.json), and [Playwright recovery spec](./e2e/forgot-password.spec.ts) cover the public check and the reset workflow. The existing runner already selects these suites.

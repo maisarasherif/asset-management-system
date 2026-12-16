@@ -20,6 +20,19 @@ func seedRecoveryLink(t *testing.T, h *integrationHarness, id uuid.UUID) string 
 	return raw
 }
 
+func TestPasswordRecoveryUnavailableLinkCheck(t *testing.T) {
+	h := setupIntegrationTest(t)
+	user := createIntegrationUser(t, h.pool, "Reset", "Account", "expired-link@example.com", "Recovery-Password123!", "USER")
+	expired := seedRecoveryLink(t, h, user.UserID)
+	if _, err := h.pool.Exec(context.Background(), "UPDATE password_reset_tokens SET expires_at = now() - interval '1 minute' WHERE user_id = $1", user.UserID); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"", uuid.NewString(), expired} {
+		body := decodeObject(t, performJSONRequest(t, h.router, "", http.MethodPost, "/v1/reset-password/check", map[string]string{"token": token}, http.StatusBadRequest))
+		assertField(t, body, "code", "RESET_LINK_INVALID")
+	}
+}
+
 func TestPasswordRecoveryCredentialChanges(t *testing.T) {
 	for _, change := range []string{"email", "admin password", "own password"} {
 		t.Run(change, func(t *testing.T) {
@@ -28,6 +41,8 @@ func TestPasswordRecoveryCredentialChanges(t *testing.T) {
 			user := createIntegrationUser(t, h.pool, "Reset", "Account", email, password, "USER")
 			token := integrationTokenForUser(t, h.pool, user)
 			oldLink := seedRecoveryLink(t, h, user.UserID)
+			checkPath := "/v1/reset-password/check"
+			performJSONRequest(t, h.router, "", http.MethodPost, checkPath, map[string]string{"token": oldLink}, http.StatusNoContent)
 			target := "/v1/user/" + user.UserID.String()
 			switch change {
 			case "email":
@@ -42,11 +57,15 @@ func TestPasswordRecoveryCredentialChanges(t *testing.T) {
 				password = nextPassword
 			}
 			performJSONRequest(t, h.router, token, http.MethodGet, "/v1/session", nil, http.StatusUnauthorized)
+			invalid := decodeObject(t, performJSONRequest(t, h.router, "", http.MethodPost, checkPath, map[string]string{"token": oldLink}, http.StatusBadRequest))
+			assertField(t, invalid, "code", "RESET_LINK_INVALID")
 			reset := map[string]string{"token": oldLink, "new_password": "Recovery-Password123!"}
 			performJSONRequest(t, h.router, "", http.MethodPost, "/v1/reset-password", reset, http.StatusBadRequest)
 			performJSONRequest(t, h.router, "", http.MethodPost, "/v1/login", map[string]string{"email": email, "password": password}, http.StatusOK)
 			reset["token"] = seedRecoveryLink(t, h, user.UserID)
+			performJSONRequest(t, h.router, "", http.MethodPost, checkPath, map[string]string{"token": reset["token"]}, http.StatusNoContent)
 			performJSONRequest(t, h.router, "", http.MethodPost, "/v1/reset-password", reset, http.StatusOK)
+			performJSONRequest(t, h.router, "", http.MethodPost, checkPath, map[string]string{"token": reset["token"]}, http.StatusBadRequest)
 			performJSONRequest(t, h.router, "", http.MethodPost, "/v1/reset-password", reset, http.StatusBadRequest)
 			performJSONRequest(t, h.router, "", http.MethodPost, "/v1/login", map[string]string{"email": email, "password": reset["new_password"]}, http.StatusOK)
 		})

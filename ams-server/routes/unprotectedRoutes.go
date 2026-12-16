@@ -30,4 +30,6 @@ func SetupUnprotectedRoutesWithRiver(router *gin.Engine, pool *pgxpool.Pool, riv
 	forgotPasswordRateLimit := middleware.RateLimitMiddleware(10, time.Minute)
 	router.POST("/v1/forgot-password", forgotPasswordRateLimit, controller.ForgotPassword(pool, riverClient))
 	router.POST("/v1/reset-password", controller.ResetPassword(pool))
+	resetLinkRateLimit := middleware.RateLimitMiddleware(30, time.Minute)
+	router.POST("/v1/reset-password/check", resetLinkRateLimit, controller.CheckPasswordResetLink(pool))
 }
