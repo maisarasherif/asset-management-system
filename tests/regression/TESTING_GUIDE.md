@@ -1831,12 +1831,20 @@ Authenticated users who lack permission receive HTTP 403. Check that the session
 - Twelve browser cases passed in `run.4WmQXx`. The new suspension case found that a second navigation to sign-in could clear the displayed reason. The fix keeps the reason available until the next sign-in attempt.
 - The corrected scenario and three cookie-session cases passed in `run.yPmy4e`. The new case covers both whole-account suspension and loss of the sole product, including preservation of the reason after reloading sign-in.
 
+### Fedora release verification on 16 December 2026
+
+- The `maintenance-final` release check passed in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.O5tMBN`. Go passed all 236 tests with zero failures or skips. Newman passed. Playwright passed all 34 tests in 9 minutes.
+- The runner deleted 75 journaled storage objects, dropped `ams_e2e_20261216072808`, and exited with status 0.
+- `certificate-latency-summary.json` in the run directory contains timings for 50 successful certificate requests across Playwright and Newman. The slowest completed request was a Newman external renewal at 1,220 ms. Controlled faults were excluded.
+
+The isolated release check is complete. The live test deployment is recorded below.
+
 ### Cutover from migration 68
 
 Run the read-only report on a restored copy of the pre-cutover database. Set `P3_REHEARSAL_DATABASE_URL` to that copy. Keep the report private because it includes account emails.
 
 ```bash
-psql "$P3_REHEARSAL_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+psql "${P3_REHEARSAL_DATABASE_URL:?Set this to the PostgreSQL connection URL for the rehearsal copy}" -X -v ON_ERROR_STOP=1 <<'SQL'
 BEGIN READ ONLY;
 
 WITH assignments AS (
@@ -1877,3 +1885,23 @@ SQL
 - **Deploy the migration, API and browser together.** Pause account and Product Access writes during the cutover, recheck the production inventory, apply the reviewed corrections, and confirm the report has no blocking rows before migrating. Reopen the products after every instance serves the new checks. Verify both products with Super Admin and the reviewed accounts. If rollout has to pause, keep access restricted until the serving build enforces the reviewed assignments.
 
 For the browser check, open two separate browser sessions. Sign in as an HR/Admin administrator in one and as an ordinary HR/Admin user in the other. Suspend the ordinary account from **HR/Admin → Users**, then return to their tab. The next session check should return them to sign-in with **Your account is suspended.** Reactivate the account and confirm that a fresh sign-in is required. Check that a permission denial while the account remains active leaves the user signed in.
+
+If migration 69 rejects unassigned accounts during deployment, its transaction rolls back and the deploy script leaves the backend stopped. Keep the release backup. Check `schema_migrations` and confirm both the `ams_accounts` view and the `product_access_one_product_per_user` index are absent before repairing a version 69 dirty marker. For confirmed AMS test accounts that should stay inactive, insert a suspended AMS Product Access row using their existing account role and the `allocate_display_id` function. Leave Super Admin and existing assignments out of that correction. Once the blocking rows are resolved and the schema is confirmed to be at 68, use `migrate force 68` to repair the version marker, then retry the deployment so migration 69 runs again.
+
+### Live test deployment on 16 December 2026
+
+- The first deployment stopped at migration 69 because six ordinary accounts had no Product Access assignment. The operator confirmed the dirty marker and absence of the new view and index, then assigned those accounts suspended AMS access. Super Admin was excluded from the account update.
+- The retry applied migration 69 and passed backend health after the first connection attempt was refused during startup. A separate `migrate version` check returned clean version 69. The successful release backup is `/home/pms/ams-deploy/backups/release-20261216T080202Z.OQSbAU`.
+- Live browser verification is open. Sign in as Super Admin, open Asset Management, switch to HR/Admin, and open **Users**.
+
+### HR/Admin Users sidebar icon
+
+The **Users** link uses the people icon already used for Client access. The HR/Admin product Playwright case checks the icon on the sidebar link before opening Users. Run this focused check from the Fedora repository root.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts --grep=administrators.manage.their.own' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The change is limited to sidebar styling. The Go and Newman fixtures, shared smoke checks, and runner need no updates.

@@ -435,7 +435,12 @@ test.describe("HR/Admin product E2E", () => {
       await expect(admin.getByRole("button", { name: "Switch product" })).toHaveCount(0);
       await admin.goto("/administration");
       await expect(admin).toHaveURL(/\/hr-admin$/);
-      await admin.getByRole("link", { name: "Users", exact: true }).click();
+      const usersNavigation = admin.getByRole("navigation", { name: "Primary navigation" })
+        .getByRole("link", { name: "Users", exact: true });
+      await expect.poll(() =>
+        usersNavigation.evaluate((link) => getComputedStyle(link, "::before").maskImage),
+      ).toMatch(/^url\("data:image\/svg\+xml,/);
+      await usersNavigation.click();
       const adminRow = admin.getByRole("row").filter({ hasText: adminEmail });
       await expect(adminRow.getByRole("button", { name: "Edit" })).toHaveCount(0);
       await createAccount(admin, memberEmail, false);
