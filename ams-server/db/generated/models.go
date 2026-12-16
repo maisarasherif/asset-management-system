@@ -499,20 +499,31 @@ type MaintenancePlan struct {
 }
 
 type MaintenanceQuarantine struct {
-	QuarantineID uuid.UUID  `json:"quarantine_id"`
-	AssetID      uuid.UUID  `json:"asset_id"`
-	ComponentID  *uuid.UUID `json:"component_id"`
-	Reason       string     `json:"reason"`
-	TaggedBy     *uuid.UUID `json:"tagged_by"`
-	TaggedAt     time.Time  `json:"tagged_at"`
-	ReleasedBy   *uuid.UUID `json:"released_by"`
-	ReleasedAt   *time.Time `json:"released_at"`
-	ReleaseNotes string     `json:"release_notes"`
+	QuarantineID   uuid.UUID  `json:"quarantine_id"`
+	AssetID        uuid.UUID  `json:"asset_id"`
+	ComponentID    *uuid.UUID `json:"component_id"`
+	Reason         string     `json:"reason"`
+	TaggedBy       *uuid.UUID `json:"tagged_by"`
+	TaggedAt       time.Time  `json:"tagged_at"`
+	ReleasedBy     *uuid.UUID `json:"released_by"`
+	ReleasedAt     *time.Time `json:"released_at"`
+	ReleaseNotes   string     `json:"release_notes"`
+	ReportRevision int64      `json:"report_revision"`
 }
 
 type MaintenanceQuarantineOrder struct {
 	QuarantineID uuid.UUID `json:"quarantine_id"`
 	WorkOrderID  uuid.UUID `json:"work_order_id"`
+}
+
+type MaintenanceQuarantineReport struct {
+	QuarantineID   uuid.UUID  `json:"quarantine_id"`
+	ReportRevision int64      `json:"report_revision"`
+	Reason         string     `json:"reason"`
+	ReportedBy     *uuid.UUID `json:"reported_by"`
+	ReporterName   string     `json:"reporter_name"`
+	ReportedAt     time.Time  `json:"reported_at"`
+	WorkOrderID    *uuid.UUID `json:"work_order_id"`
 }
 
 type MaintenanceStock struct {

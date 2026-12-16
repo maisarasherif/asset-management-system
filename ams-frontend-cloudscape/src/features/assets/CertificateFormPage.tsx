@@ -172,9 +172,11 @@ function useCertificateFormData({
     enabled: !isEditing,
   });
   const certificateQuery = useQuery({
-    queryKey: ["certificate", certificateId],
+    queryKey: ["certificate-edit-snapshot", certificateId],
     queryFn: () => getCertificate(certificateId!),
     enabled: Boolean(certificateId),
+    staleTime: Infinity,
+    gcTime: 0,
   });
 
   const baseForm = useMemo(() => getCertificateBaseForm(certificateQuery.data), [certificateQuery.data]);
@@ -258,7 +260,7 @@ function useCertificateSaveMutation({
         let uploadFailed = false;
         if (selectedFile && selectedCompetentPersonId) {
           try {
-            await uploadCertificateFile(createdCertificate.certificate_id, selectedFile, selectedCompetentPersonId);
+            await uploadCertificateFile(createdCertificate.certificate_id, selectedFile, selectedCompetentPersonId, createdCertificate.renewal_version);
             await queryClient.invalidateQueries({ queryKey: ["uploads", createdCertificate.certificate_id] });
           } catch (error) {
             uploadFailed = true;
@@ -382,7 +384,10 @@ export function CertificateFormPage({ inline }: {
     setErrorMessage(null);
     saveMutation.mutate(
       isEditing
-        ? buildPatchPayload(data.baseForm, data.form)
+        ? {
+            ...buildPatchPayload(data.baseForm, data.form),
+            expected_renewal_version: data.certificateQuery.data?.renewal_version,
+          }
         : {
             component_id: componentId!,
             test_id: data.form.test_id,

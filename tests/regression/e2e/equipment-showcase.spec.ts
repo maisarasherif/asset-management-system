@@ -43,7 +43,7 @@ test("manages equipment and certificates separately from Diving Systems", async 
   });
   const bridge = await requestMaintenance<{ self_component_id: string }>(request, token, "/asset/" + asset.asset_id + "/single-equipment");
   const certName = "Showcase generator certificate";
-  await requestMaintenance(request, token, "/certificate", {
+  const certificate = await requestMaintenance<{ certificate_id: string; renewal_version: number }>(request, token, "/certificate", {
     method: "POST", status: 201, data: {
       component_id: bridge.self_component_id, test_id: testType.test_id, certificate_name: certName,
       issuing_authority: "Isolated test lab", issue_date: new Date(suffix - 14 * 86400000).toISOString(),
@@ -121,6 +121,20 @@ test("manages equipment and certificates separately from Diving Systems", async 
   await expect(detail).toContainText("Porto");
   const row = detail.getByRole("row").filter({ hasText: certName });
   await row.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByLabel("Certificate name").fill("Stale showcase name");
+  await requestMaintenance(request, token, "/certificate/" + certificate.certificate_id, {
+    method: "PATCH", data: { maintenance_notes: "Saved from another session", expected_renewal_version: certificate.renewal_version },
+  });
+  await dialog.getByRole("button", { name: "Save certificate" }).first().click();
+  await expect(dialog.getByText("The certificate changed. Reopen it and try again.")).toBeVisible();
+  const refreshedCertificates = page.waitForResponse((response) =>
+    response.request().method() === "GET" && response.url().includes("/v1/certificates/dashboard?") && response.ok()
+  );
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await refreshedCertificates;
+  await row.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(dialog.getByRole("textbox", { name: "Maintenance notes" })).toHaveValue("Saved from another session");
   await dialog.getByLabel("Certificate name").fill(certName + " updated");
   await dialog.getByLabel("Certificate number").fill("CERT-022");
   await dialog.getByRole("button", { name: "Save certificate" }).first().click();

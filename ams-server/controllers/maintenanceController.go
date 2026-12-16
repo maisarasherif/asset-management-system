@@ -327,6 +327,18 @@ func (h MaintenanceController) Tag(c *gin.Context) {
 	maintenanceResponse(c, http.StatusCreated, row, err)
 }
 
+func (h MaintenanceController) QuarantineReports(c *gin.Context) {
+	id, ok := utils.ParseUUIDParam(c, "quarantine_id")
+	if !ok {
+		return
+	}
+	rows, err := db.New(h.Service.Pool).ListMaintenanceQuarantineReports(c.Request.Context(), id)
+	if err == nil && len(rows) == 0 {
+		err = pgx.ErrNoRows
+	}
+	maintenanceResponse(c, http.StatusOK, rows, err)
+}
+
 func (h MaintenanceController) Release(c *gin.Context) {
 	id, ok := utils.ParseUUIDParam(c, "quarantine_id")
 	if !ok {
@@ -336,11 +348,18 @@ func (h MaintenanceController) Release(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var input dto.WorkOrderAction
+	var input struct {
+		Notes                  string `json:"notes"`
+		ExpectedReportRevision int64  `json:"expected_report_revision"`
+	}
 	if !maintenanceInput(c, &input) {
 		return
 	}
-	row, err := h.Service.Release(c.Request.Context(), id, actor, input.Notes)
+	if input.ExpectedReportRevision < 1 {
+		maintenanceResponse(c, http.StatusOK, nil, maintenance.Conflict("Reopen the hold before releasing equipment."))
+		return
+	}
+	row, err := h.Service.Release(c.Request.Context(), id, actor, input.Notes, input.ExpectedReportRevision)
 	maintenanceResponse(c, http.StatusOK, row, err)
 }
 

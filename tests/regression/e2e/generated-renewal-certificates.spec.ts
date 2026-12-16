@@ -268,12 +268,16 @@ test("external renewal publishes dates and original bytes in one request and pre
     // UI login replaces the account's persisted access token. Use the browser's
     // cookie-authenticated context for all following API assertions and cleanup.
     const browserRequest: APIRequestContext = page.request;
-    const legacy = await browserRequest.post(`${api}${certificatePath}/file`, { multipart: { competent_person_id: signer.competent_person_id, file: { name: "legacy-examination.pdf", mimeType: "application/pdf", buffer: pdf } } });
+    const legacy = await browserRequest.post(`${api}${certificatePath}/file`, { multipart: { competent_person_id: signer.competent_person_id, expected_renewal_version: certificate.renewal_version, file: { name: "legacy-examination.pdf", mimeType: "application/pdf", buffer: pdf } } });
     expect(legacy.status(), await legacy.text()).toBe(200);
     const renewals: string[] = [];
     const patches: string[] = [];
     page.on("request", outgoing => { if (outgoing.method() === "POST" && outgoing.url().endsWith(`${certificatePath}/external-renewal`)) renewals.push(outgoing.url()); if (outgoing.method() === "PATCH" && outgoing.url().endsWith(certificatePath)) patches.push(outgoing.url()); });
-    await page.goto(`/assets/${asset.asset_id}/components/${component.component_id}/certificates/${certificate.certificate_id}`);
+    const detailPath = `/assets/${asset.asset_id}/components/${component.component_id}/certificates/${certificate.certificate_id}`;
+    const staleEditor = await page.context().newPage();
+    await staleEditor.goto(detailPath + "/edit");
+    await staleEditor.getByRole("textbox", { name: "Maintenance notes" }).fill("Stale edit from another tab");
+    await page.goto(detailPath);
     await expect(page.getByRole("region", { name: "Generated certificate signing" })).toBeVisible();
     await page.getByRole("button", { name: "Upload external document", exact: true }).click();
     await expect(page.getByLabel("Certificate renewal file")).toBeVisible();
@@ -297,6 +301,9 @@ test("external renewal publishes dates and original bytes in one request and pre
     await expect(page.getByText("Certificate renewed", { exact: true })).toBeVisible();
     expect(renewals).toHaveLength(1);
     expect(patches).toHaveLength(0);
+    await staleEditor.locator("form").getByRole("button", { name: "Save certificate" }).click();
+    await expect(staleEditor.getByText("The certificate changed. Reopen it and try again.")).toBeVisible();
+    await staleEditor.close();
     await expect(page.getByRole("cell", { name: "baseline-renewal.pdf", exact: true })).toBeVisible();
     const currentResponse = await browserRequest.get(`${api}${certificatePath}`);
     expect(currentResponse.status()).toBe(200);
@@ -304,6 +311,7 @@ test("external renewal publishes dates and original bytes in one request and pre
     expect(current.issue_date).toBe("2026-10-02T00:00:00Z");
     expect(current.expiry_date).toBe("2027-10-02T00:00:00Z");
     expect(current.certificate_file.startsWith(prefix)).toBe(true);
+    expect(current.maintenance_notes).not.toBe("Stale edit from another tab");
     const historyResponse = await browserRequest.get(`${api}${certificatePath}/history?page=1&limit=20`);
     expect(historyResponse.status()).toBe(200);
     const history = await historyResponse.json();

@@ -1008,10 +1008,23 @@
         "url": "{{baseUrl}}/maintenance/quarantine/{{previousTag}}/release",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"notes\": \"Equipment cleared\"\n}"
+          "raw": "{\n  \"notes\": \"Equipment cleared\",\n  \"expected_report_revision\": {{expected_report_revision}}\n}"
         }
       },
       "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.sendRequest({url: pm.variables.replaceIn(\"{{baseUrl}}/maintenance/quarantine/{{previousTag}}/reports\"), method: \"GET\", header: {Authorization: pm.variables.replaceIn(\"Bearer {{token}}\")}}, (error, response) => {",
+              "  if (error || response.code !== 200) throw new Error(\"Unable to read the current revision.\");",
+              "  const result = response.json();",
+              "  pm.variables.set(\"expected_report_revision\", result[result.length - 1].report_revision);",
+              "});"
+            ]
+          }
+        },
         {
           "listen": "test",
           "script": {

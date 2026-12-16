@@ -203,7 +203,7 @@ func TestAMSOverviewNextServiceAndQuarantine(t *testing.T) {
 	assertField(t, asset, "working_hours", 40)
 
 	previous := call("POST", "/quarantine", map[string]any{"asset_id": assetID, "reason": "Released hold"}, 201)
-	call("POST", "/quarantine/"+stringField(t, previous, "quarantine_id")+"/release", map[string]any{"notes": "Cleared"}, 200)
+	call("POST", "/quarantine/"+stringField(t, previous, "quarantine_id")+"/release", map[string]any{"notes": "Cleared", "expected_report_revision": previous["report_revision"]}, 200)
 	call("POST", "/quarantine", map[string]any{"asset_id": assetID, "reason": "Whole asset held"}, 201)
 	call("POST", "/quarantine", map[string]any{"asset_id": assetID, "component_id": componentID, "reason": "Component held"}, 201)
 

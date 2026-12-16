@@ -86,17 +86,17 @@ func TestMaintenanceRoutinePlansAndQuarantine(t *testing.T) {
 	holdID := stringField(t, holds[0], "quarantine_id")
 	assertField(t, holds[0], "blocking_orders", 2)
 	release := maintenanceAPI + "/quarantine/" + holdID + "/release"
-	maintenanceJSON(t, h, staff, "POST", release, map[string]any{"notes": "Checked"}, 403)
-	request("POST", release, map[string]any{"notes": "Checked"}, 409)
+	maintenanceJSON(t, h, staff, "POST", release, map[string]any{"notes": "Checked", "expected_report_revision": holds[0]["report_revision"]}, 403)
+	request("POST", release, map[string]any{"notes": "Checked", "expected_report_revision": holds[0]["report_revision"]}, 409)
 	maintenanceJSON(t, h, staff, "POST", maintenanceAPI+"/work-orders/"+faultID+"/start", nil, 200)
 	maintenanceJSON(t, h, staff, "POST", maintenanceAPI+"/work-orders/"+faultID+"/complete", map[string]any{"notes": "Replaced hose"}, 200)
-	request("POST", release, map[string]any{"notes": "Checked"}, 409)
+	request("POST", release, map[string]any{"notes": "Checked", "expected_report_revision": holds[0]["report_revision"]}, 409)
 	maintenanceJSON(t, h, staff, "POST", maintenanceAPI+"/work-orders/"+routineID+"/complete", map[string]any{"notes": "Changed oil and filters"}, 200)
 	assertField(t, request("GET", apiAsset, nil, 200), "quarantined", true)
 	plans := dataArray(t, request("GET", maintenanceAPI+"/plans?asset_id="+id, nil, 200))
 	assertField(t, findByStringField(t, plans, "plan_id", planID), "next_due_hours", 225)
 	assertField(t, findByStringField(t, plans, "plan_id", datePlan["plan_id"].(string)), "next_due_date", "2000-01-31")
-	request("POST", release, map[string]any{"notes": "Checked"}, 200)
+	request("POST", release, map[string]any{"notes": "Checked", "expected_report_revision": holds[0]["report_revision"]}, 200)
 	assertField(t, request("GET", apiAsset, nil, 200), "quarantined", false)
 	request("PATCH", apiAsset, map[string]any{"assigned_project_id": projectID, "expected_assigned_project_id": ""}, 200)
 	request("DELETE", apiAsset, nil, 409)
@@ -124,10 +124,10 @@ func TestMaintenanceComponentAvailability(t *testing.T) {
 	parentHold := request("POST", maintenanceAPI+"/quarantine", map[string]any{"asset_id": assetID, "reason": "Workshop inspection"}, 201)
 	request("PATCH", assetPath, map[string]any{"assigned_project_id": "", "expected_assigned_project_id": projectID}, 200)
 	assertField(t, request("GET", assetPath, nil, 200), "quarantined", true)
-	request("POST", maintenanceAPI+"/quarantine/"+stringField(t, parentHold, "quarantine_id")+"/release", map[string]any{"notes": "Inspection complete"}, 200)
+	request("POST", maintenanceAPI+"/quarantine/"+stringField(t, parentHold, "quarantine_id")+"/release", map[string]any{"notes": "Inspection complete", "expected_report_revision": parentHold["report_revision"]}, 200)
 	assertField(t, request("GET", assetPath, nil, 200), "quarantined", false)
 	assertField(t, request("GET", childPath, nil, 200), "quarantined", true)
-	request("POST", maintenanceAPI+"/quarantine/"+stringField(t, childHold, "quarantine_id")+"/release", map[string]any{"notes": "Pressure test passed"}, 200)
+	request("POST", maintenanceAPI+"/quarantine/"+stringField(t, childHold, "quarantine_id")+"/release", map[string]any{"notes": "Pressure test passed", "expected_report_revision": childHold["report_revision"]}, 200)
 	assertField(t, request("GET", childPath, nil, 200), "quarantined", false)
 	request("DELETE", childPath, nil, 409)
 }
@@ -284,6 +284,38 @@ func TestMaintenanceStartScannerCatchesExistingDuePlan(t *testing.T) {
 	assertField(t, maintenanceJSON(t, h, h.adminToken, "GET", "/v1/asset/"+assetID, nil, 200), "quarantined", true)
 }
 
+func TestMaintenanceReleaseRequiresReviewOfEveryReport(t *testing.T) {
+	h := setupIntegrationTest(t)
+	staff := createIntegrationUserToken(t, h.pool, "Reporting", "Technician", "reporting@example.test", "staff-password", "USER")
+	id := stringField(t, createAsset(t, h, map[string]any{"name": "Red-tag fixture", "status": "ACTIVE"}), "asset_id")
+	tagPath := maintenanceAPI + "/quarantine"
+	first := maintenanceJSON(t, h, h.adminToken, "POST", tagPath, map[string]any{"asset_id": id, "reason": "Intermittent leak"}, 201)
+	second := maintenanceJSON(t, h, staff, "POST", tagPath, map[string]any{"asset_id": id, "reason": "Low pressure"}, 201)
+	holdID := stringField(t, first, "quarantine_id")
+	assertField(t, second, "quarantine_id", holdID)
+	reportsPath := tagPath + "/" + holdID + "/reports"
+	raw := performJSONRequest(t, h.router, h.adminToken, "GET", reportsPath, nil, 200)
+	var reports []map[string]any
+	if err := json.Unmarshal(raw, &reports); err != nil || len(reports) != 2 {
+		t.Fatalf("expected two reports, got %s (%v)", raw, err)
+	}
+	assertField(t, reports[0], "reason", "Intermittent leak")
+	assertField(t, reports[1], "reason", "Low pressure")
+	assertField(t, reports[1], "reporter_name", "Reporting Technician")
+	assertField(t, reports[1], "work_order_id", nil)
+	stringField(t, reports[1], "reported_at")
+	releasePath := tagPath + "/" + holdID + "/release"
+	maintenanceJSON(t, h, h.adminToken, "POST", releasePath, map[string]any{"notes": "Inspected"}, 409)
+	conflict := maintenanceJSON(t, h, h.adminToken, "POST", releasePath, map[string]any{"notes": "Inspected", "expected_report_revision": first["report_revision"]}, 409)
+	assertField(t, conflict, "error", "Quarantine reports changed. Reopen the hold before releasing equipment.")
+	maintenanceJSON(t, h, h.adminToken, "POST", releasePath, map[string]any{"notes": "Inspected both faults", "expected_report_revision": reports[1]["report_revision"]}, 200)
+	performJSONRequest(t, h.router, h.adminToken, "GET", reportsPath, nil, 200)
+	next := maintenanceJSON(t, h, staff, "POST", tagPath, map[string]any{"asset_id": id, "reason": "New fault"}, 201)
+	if stringField(t, next, "quarantine_id") == holdID {
+		t.Fatal("a later red tag must open a new hold")
+	}
+}
+
 func TestMaintenanceReleaseRacingNewBlockingFault(t *testing.T) {
 	h := setupIntegrationTest(t)
 	asset := createAsset(t, h, map[string]any{"name": "Release fixture", "status": "ACTIVE"})
@@ -293,7 +325,7 @@ func TestMaintenanceReleaseRacingNewBlockingFault(t *testing.T) {
 	release := make(chan int, 1)
 	raise := make(chan int, 1)
 	go func() {
-		release <- maintenanceStatus(h, h.adminToken, "POST", releasePath, map[string]any{"notes": "Inspection complete"})
+		release <- maintenanceStatus(h, h.adminToken, "POST", releasePath, map[string]any{"notes": "Inspection complete", "expected_report_revision": previousHold["report_revision"]})
 	}()
 	go func() {
 		raise <- maintenanceStatus(h, h.adminToken, "POST", maintenanceAPI+"/work-orders", map[string]any{

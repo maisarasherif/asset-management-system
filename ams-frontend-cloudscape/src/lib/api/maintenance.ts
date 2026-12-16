@@ -1,7 +1,7 @@
 
 import type { PaginatedResponse } from "../../types/ams";
 import type {
-  PartUsage, QuarantineRecord, RoutinePlan, StockBalance, StockChange, Store, Technician, WorkOrder, WorkOrderDetail,
+  PartUsage, QuarantineRecord, QuarantineReport, RoutinePlan, StockBalance, StockChange, Store, Technician, WorkOrder, WorkOrderDetail,
 } from "../../types/maintenance";
 import { apiRequest } from "./client";
 import { listQueryString, type ListQuery } from "./list-query";
@@ -27,3 +27,4 @@ export const listStockChanges = (store: string, part: string, query: ListQuery) 
 export const listPartUsage = (query: ListQuery) => list<PartUsage>("usage", query);
 export const getWorkOrder = (id: string) => apiRequest<WorkOrderDetail>(`${BASE}/work-orders/${id}`);
 export const getQuarantineBlockers = (id: string) => apiRequest<WorkOrder[]>(`${BASE}/quarantine/${id}/blockers`);
+export const getQuarantineReports = (id: string) => apiRequest<QuarantineReport[]>(`${BASE}/quarantine/${id}/reports`);

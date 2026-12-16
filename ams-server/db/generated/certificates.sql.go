@@ -190,7 +190,8 @@ RETURNING
     imca_d018,
     maintenance_notes,
     created_at,
-    updated_at
+    updated_at,
+    renewal_version
 `
 
 type CreateCertificateParams struct {
@@ -225,6 +226,7 @@ type CreateCertificateRow struct {
 	MaintenanceNotes string     `json:"maintenance_notes"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
+	RenewalVersion   int64      `json:"renewal_version"`
 }
 
 func (q *Queries) CreateCertificate(ctx context.Context, arg CreateCertificateParams) (CreateCertificateRow, error) {
@@ -260,6 +262,7 @@ func (q *Queries) CreateCertificate(ctx context.Context, arg CreateCertificatePa
 		&i.MaintenanceNotes,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RenewalVersion,
 	)
 	return i, err
 }
@@ -787,7 +790,8 @@ SELECT
     imca_d018,
     maintenance_notes,
     created_at,
-    updated_at
+    updated_at,
+    renewal_version
 FROM certificates
 WHERE certificate_id = $1
 LIMIT 1
@@ -810,6 +814,7 @@ type GetCertificateByIDRow struct {
 	MaintenanceNotes string     `json:"maintenance_notes"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
+	RenewalVersion   int64      `json:"renewal_version"`
 }
 
 func (q *Queries) GetCertificateByID(ctx context.Context, certificateID uuid.UUID) (GetCertificateByIDRow, error) {
@@ -832,6 +837,7 @@ func (q *Queries) GetCertificateByID(ctx context.Context, certificateID uuid.UUI
 		&i.MaintenanceNotes,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RenewalVersion,
 	)
 	return i, err
 }
@@ -1166,6 +1172,17 @@ func (q *Queries) GetExpiringCertificatesWithContext(ctx context.Context, expiry
 	return items, nil
 }
 
+const hasPublishedCertificateIssuance = `-- name: HasPublishedCertificateIssuance :one
+SELECT EXISTS (SELECT 1 FROM certificate_issuances WHERE certificate_id = $1 AND state = 'COMPLETED')
+`
+
+func (q *Queries) HasPublishedCertificateIssuance(ctx context.Context, certificateID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPublishedCertificateIssuance, certificateID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const searchCertificatesWithContext = `-- name: SearchCertificatesWithContext :many
 SELECT
     cert.certificate_id AS certificate_id,
@@ -1408,31 +1425,33 @@ SET component_id = $1,
     external_number = $3,
     issue_date = $4,
     expiry_date = $5,
-    certificate_file = $6,
-    issuing_authority = $7,
-    status = $8,
-    test_id = $9,
-    imca_ref = $10,
-    imca_d018 = $11,
-    maintenance_notes = $12,
+    issuing_authority = $6,
+    status = $7,
+    test_id = $8,
+    imca_ref = $9,
+    imca_d018 = $10,
+    maintenance_notes = $11,
     updated_at = NOW()
-WHERE certificate_id = $13
+WHERE certificates.certificate_id = $12
+  AND renewal_version = $13
+  AND NOT EXISTS (SELECT 1 FROM certificate_issuances ci
+                  WHERE ci.certificate_id = certificates.certificate_id AND ci.state = 'COMPLETED')
 `
 
 type UpdateCertificateParams struct {
-	ComponentID      uuid.UUID  `json:"component_id"`
-	CertificateName  string     `json:"certificate_name"`
-	ExternalNumber   string     `json:"external_number"`
-	IssueDate        *time.Time `json:"issue_date"`
-	ExpiryDate       *time.Time `json:"expiry_date"`
-	CertificateFile  string     `json:"certificate_file"`
-	IssuingAuthority string     `json:"issuing_authority"`
-	Status           string     `json:"status"`
-	TestID           uuid.UUID  `json:"test_id"`
-	ImcaRef          string     `json:"imca_ref"`
-	ImcaD018         string     `json:"imca_d018"`
-	MaintenanceNotes string     `json:"maintenance_notes"`
-	CertificateID    uuid.UUID  `json:"certificate_id"`
+	ComponentID            uuid.UUID  `json:"component_id"`
+	CertificateName        string     `json:"certificate_name"`
+	ExternalNumber         string     `json:"external_number"`
+	IssueDate              *time.Time `json:"issue_date"`
+	ExpiryDate             *time.Time `json:"expiry_date"`
+	IssuingAuthority       string     `json:"issuing_authority"`
+	Status                 string     `json:"status"`
+	TestID                 uuid.UUID  `json:"test_id"`
+	ImcaRef                string     `json:"imca_ref"`
+	ImcaD018               string     `json:"imca_d018"`
+	MaintenanceNotes       string     `json:"maintenance_notes"`
+	CertificateID          uuid.UUID  `json:"certificate_id"`
+	ExpectedRenewalVersion int64      `json:"expected_renewal_version"`
 }
 
 func (q *Queries) UpdateCertificate(ctx context.Context, arg UpdateCertificateParams) (int64, error) {
@@ -1442,7 +1461,6 @@ func (q *Queries) UpdateCertificate(ctx context.Context, arg UpdateCertificatePa
 		arg.ExternalNumber,
 		arg.IssueDate,
 		arg.ExpiryDate,
-		arg.CertificateFile,
 		arg.IssuingAuthority,
 		arg.Status,
 		arg.TestID,
@@ -1450,6 +1468,7 @@ func (q *Queries) UpdateCertificate(ctx context.Context, arg UpdateCertificatePa
 		arg.ImcaD018,
 		arg.MaintenanceNotes,
 		arg.CertificateID,
+		arg.ExpectedRenewalVersion,
 	)
 	if err != nil {
 		return 0, err
@@ -1460,16 +1479,71 @@ func (q *Queries) UpdateCertificate(ctx context.Context, arg UpdateCertificatePa
 const updateCertificateFile = `-- name: UpdateCertificateFile :execrows
 UPDATE certificates
 SET certificate_file = $1, updated_at = NOW()
-WHERE certificate_id = $2
+WHERE certificates.certificate_id = $2
+  AND renewal_version = $3
+  AND NOT EXISTS (SELECT 1 FROM certificate_issuances ci
+                  WHERE ci.certificate_id = certificates.certificate_id AND ci.state = 'COMPLETED')
 `
 
 type UpdateCertificateFileParams struct {
-	CertificateFile string    `json:"certificate_file"`
-	CertificateID   uuid.UUID `json:"certificate_id"`
+	CertificateFile        string    `json:"certificate_file"`
+	CertificateID          uuid.UUID `json:"certificate_id"`
+	ExpectedRenewalVersion int64     `json:"expected_renewal_version"`
 }
 
 func (q *Queries) UpdateCertificateFile(ctx context.Context, arg UpdateCertificateFileParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateCertificateFile, arg.CertificateFile, arg.CertificateID)
+	result, err := q.db.Exec(ctx, updateCertificateFile, arg.CertificateFile, arg.CertificateID, arg.ExpectedRenewalVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateCertificateMetadata = `-- name: UpdateCertificateMetadata :execrows
+UPDATE certificates
+SET component_id = $1,
+    certificate_name = $2,
+    external_number = $3,
+    issuing_authority = $4,
+    test_id = $5,
+    imca_ref = $6,
+    imca_d018 = $7,
+    maintenance_notes = $8,
+    updated_at = NOW()
+WHERE certificates.certificate_id = $9
+  AND renewal_version = $10
+  AND (component_id, certificate_name, external_number, issuing_authority, test_id, imca_ref, imca_d018, maintenance_notes)
+      IS DISTINCT FROM ($1, $2, $3,
+                        $4, $5, $6,
+                        $7, $8)
+`
+
+type UpdateCertificateMetadataParams struct {
+	ComponentID            uuid.UUID `json:"component_id"`
+	CertificateName        string    `json:"certificate_name"`
+	ExternalNumber         string    `json:"external_number"`
+	IssuingAuthority       string    `json:"issuing_authority"`
+	TestID                 uuid.UUID `json:"test_id"`
+	ImcaRef                string    `json:"imca_ref"`
+	ImcaD018               string    `json:"imca_d018"`
+	MaintenanceNotes       string    `json:"maintenance_notes"`
+	CertificateID          uuid.UUID `json:"certificate_id"`
+	ExpectedRenewalVersion int64     `json:"expected_renewal_version"`
+}
+
+func (q *Queries) UpdateCertificateMetadata(ctx context.Context, arg UpdateCertificateMetadataParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateCertificateMetadata,
+		arg.ComponentID,
+		arg.CertificateName,
+		arg.ExternalNumber,
+		arg.IssuingAuthority,
+		arg.TestID,
+		arg.ImcaRef,
+		arg.ImcaD018,
+		arg.MaintenanceNotes,
+		arg.CertificateID,
+		arg.ExpectedRenewalVersion,
+	)
 	if err != nil {
 		return 0, err
 	}

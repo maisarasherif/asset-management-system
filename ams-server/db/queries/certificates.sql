@@ -71,7 +71,8 @@ SELECT
     imca_d018,
     maintenance_notes,
     created_at,
-    updated_at
+    updated_at,
+    renewal_version
 FROM certificates
 WHERE certificate_id = $1
 LIMIT 1;
@@ -115,7 +116,8 @@ RETURNING
     imca_d018,
     maintenance_notes,
     created_at,
-    updated_at;
+    updated_at,
+    renewal_version;
 
 -- name: UpdateCertificate :execrows
 UPDATE certificates
@@ -124,7 +126,6 @@ SET component_id = sqlc.arg(component_id),
     external_number = sqlc.arg(external_number),
     issue_date = sqlc.arg(issue_date),
     expiry_date = sqlc.arg(expiry_date),
-    certificate_file = sqlc.arg(certificate_file),
     issuing_authority = sqlc.arg(issuing_authority),
     status = sqlc.arg(status),
     test_id = sqlc.arg(test_id),
@@ -132,12 +133,39 @@ SET component_id = sqlc.arg(component_id),
     imca_d018 = sqlc.arg(imca_d018),
     maintenance_notes = sqlc.arg(maintenance_notes),
     updated_at = NOW()
-WHERE certificate_id = sqlc.arg(certificate_id);
+WHERE certificates.certificate_id = sqlc.arg(certificate_id)
+  AND renewal_version = sqlc.arg(expected_renewal_version)
+  AND NOT EXISTS (SELECT 1 FROM certificate_issuances ci
+                  WHERE ci.certificate_id = certificates.certificate_id AND ci.state = 'COMPLETED');
+
+-- name: UpdateCertificateMetadata :execrows
+UPDATE certificates
+SET component_id = sqlc.arg(component_id),
+    certificate_name = sqlc.arg(certificate_name),
+    external_number = sqlc.arg(external_number),
+    issuing_authority = sqlc.arg(issuing_authority),
+    test_id = sqlc.arg(test_id),
+    imca_ref = sqlc.arg(imca_ref),
+    imca_d018 = sqlc.arg(imca_d018),
+    maintenance_notes = sqlc.arg(maintenance_notes),
+    updated_at = NOW()
+WHERE certificates.certificate_id = sqlc.arg(certificate_id)
+  AND renewal_version = sqlc.arg(expected_renewal_version)
+  AND (component_id, certificate_name, external_number, issuing_authority, test_id, imca_ref, imca_d018, maintenance_notes)
+      IS DISTINCT FROM (sqlc.arg(component_id), sqlc.arg(certificate_name), sqlc.arg(external_number),
+                        sqlc.arg(issuing_authority), sqlc.arg(test_id), sqlc.arg(imca_ref),
+                        sqlc.arg(imca_d018), sqlc.arg(maintenance_notes));
+
+-- name: HasPublishedCertificateIssuance :one
+SELECT EXISTS (SELECT 1 FROM certificate_issuances WHERE certificate_id = $1 AND state = 'COMPLETED');
 
 -- name: UpdateCertificateFile :execrows
 UPDATE certificates
 SET certificate_file = sqlc.arg(certificate_file), updated_at = NOW()
-WHERE certificate_id = sqlc.arg(certificate_id);
+WHERE certificates.certificate_id = sqlc.arg(certificate_id)
+  AND renewal_version = sqlc.arg(expected_renewal_version)
+  AND NOT EXISTS (SELECT 1 FROM certificate_issuances ci
+                  WHERE ci.certificate_id = certificates.certificate_id AND ci.state = 'COMPLETED');
 
 -- name: DeleteCertificate :execrows
 DELETE FROM certificates WHERE certificate_id = $1;

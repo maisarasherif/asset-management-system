@@ -176,6 +176,7 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	work.GET("/quarantine", maintenanceAPI.Quarantines)
 	work.POST("/quarantine", maintenanceAPI.Tag)
 	work.GET("/quarantine/:quarantine_id/blockers", maintenanceAPI.Blockers)
+	work.GET("/quarantine/:quarantine_id/reports", maintenanceAPI.QuarantineReports)
 	work.GET("/stores", maintenanceAPI.Stores)
 	work.GET("/stores/:store_id/stock", maintenanceAPI.Stock)
 	work.GET("/stores/:store_id/stock/:part_id/changes", maintenanceAPI.StockChanges)

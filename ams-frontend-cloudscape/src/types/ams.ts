@@ -744,6 +744,7 @@ export interface CertificateInput {
 }
 
 export interface PatchCertificateInput {
+  expected_renewal_version?: number;
   external_number?: string;
   component_id?: string;
   certificate_name?: string;

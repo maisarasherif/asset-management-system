@@ -429,30 +429,32 @@ type PatchComponentInput struct {
 // ==================== Certificate DTOs ====================
 
 type CertificateInput struct {
-	ExternalNumber        *string    `json:"external_number"`
-	ComponentID           string     `json:"component_id" validate:"required,uuid"`
-	CertificateName       string     `json:"certificate_name" validate:"required,min=2,max=200"`
-	IssueDate             time.Time  `json:"issue_date" validate:"required"`
-	ExpiryDate            *time.Time `json:"expiry_date"`
-	IssuingAuthority      string     `json:"issuing_authority" validate:"required,min=2,max=200"`
-	TestID                string     `json:"test_id" validate:"required,uuid"`
-	IMCARef               string     `json:"imca_ref"`
-	IMCAD018              string     `json:"imca_d018"`
-	MaintenanceNotes      string     `json:"maintenance_notes"`
-	CompetencyCategoryIDs []string   `json:"competency_category_ids" validate:"omitempty,dive,uuid"`
+	ExpectedRenewalVersion *int64     `json:"expected_renewal_version"`
+	ExternalNumber         *string    `json:"external_number"`
+	ComponentID            string     `json:"component_id" validate:"required,uuid"`
+	CertificateName        string     `json:"certificate_name" validate:"required,min=2,max=200"`
+	IssueDate              time.Time  `json:"issue_date" validate:"required"`
+	ExpiryDate             *time.Time `json:"expiry_date"`
+	IssuingAuthority       string     `json:"issuing_authority" validate:"required,min=2,max=200"`
+	TestID                 string     `json:"test_id" validate:"required,uuid"`
+	IMCARef                string     `json:"imca_ref"`
+	IMCAD018               string     `json:"imca_d018"`
+	MaintenanceNotes       string     `json:"maintenance_notes"`
+	CompetencyCategoryIDs  []string   `json:"competency_category_ids" validate:"omitempty,dive,uuid"`
 }
 
 type PatchCertificateInput struct {
-	ExternalNumber   *string    `json:"external_number"`
-	ComponentID      *string    `json:"component_id" validate:"omitempty,uuid"`
-	CertificateName  *string    `json:"certificate_name" validate:"omitempty,min=2,max=200"`
-	IssueDate        *time.Time `json:"issue_date"`
-	ExpiryDate       *time.Time `json:"expiry_date"`
-	IssuingAuthority *string    `json:"issuing_authority" validate:"omitempty,min=2,max=200"`
-	TestID           *string    `json:"test_id" validate:"omitempty,uuid"`
-	IMCARef          *string    `json:"imca_ref"`
-	IMCAD018         *string    `json:"imca_d018"`
-	MaintenanceNotes *string    `json:"maintenance_notes"`
+	ExpectedRenewalVersion *int64     `json:"expected_renewal_version"`
+	ExternalNumber         *string    `json:"external_number"`
+	ComponentID            *string    `json:"component_id" validate:"omitempty,uuid"`
+	CertificateName        *string    `json:"certificate_name" validate:"omitempty,min=2,max=200"`
+	IssueDate              *time.Time `json:"issue_date"`
+	ExpiryDate             *time.Time `json:"expiry_date"`
+	IssuingAuthority       *string    `json:"issuing_authority" validate:"omitempty,min=2,max=200"`
+	TestID                 *string    `json:"test_id" validate:"omitempty,uuid"`
+	IMCARef                *string    `json:"imca_ref"`
+	IMCAD018               *string    `json:"imca_d018"`
+	MaintenanceNotes       *string    `json:"maintenance_notes"`
 }
 
 // ==================== Test Type DTOs ====================
@@ -480,6 +482,7 @@ type CompetencyCategoryRuleResponse struct {
 }
 
 type CertificateResponse struct {
+	RenewalVersion              int64                            `json:"renewal_version"`
 	ExternalNumber              string                           `json:"external_number"`
 	CertificateID               string                           `json:"certificate_id"`
 	DisplayID                   string                           `json:"display_id"`

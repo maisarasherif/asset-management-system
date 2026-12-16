@@ -1978,11 +1978,24 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"component_id\": \"{{component_id}}\",\n  \"certificate_name\": \"Certificate Updated {{runSuffix}}\",\n  \"issue_date\": \"2026-04-01T00:00:00Z\",\n  \"expiry_date\": \"2026-12-31T00:00:00Z\",\n  \"certificate_file\": \"\",\n  \"issuing_authority\": \"Bureau Veritas\",\n  \"test_id\": \"{{test_id}}\",\n  \"imca_ref\": \"REF-1\",\n  \"imca_d018\": \"D018-1\",\n  \"maintenance_notes\": \"Updated certificate\"\n}"
+              "raw": "{\n  \"component_id\": \"{{component_id}}\",\n  \"certificate_name\": \"Certificate Updated {{runSuffix}}\",\n  \"issue_date\": \"2026-04-01T00:00:00Z\",\n  \"expiry_date\": \"2026-12-31T00:00:00Z\",\n  \"certificate_file\": \"\",\n  \"issuing_authority\": \"Bureau Veritas\",\n  \"test_id\": \"{{test_id}}\",\n  \"imca_ref\": \"REF-1\",\n  \"imca_d018\": \"D018-1\",\n  \"maintenance_notes\": \"Updated certificate\",\n  \"expected_renewal_version\": {{expected_renewal_version}}\n}"
             },
             "url": "{{baseUrl}}/certificate/{{certificate_id}}"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest({url: pm.variables.replaceIn(\"{{baseUrl}}/certificate/{{certificate_id}}\"), method: \"GET\", header: {Authorization: pm.variables.replaceIn(\"Bearer {{token}}\")}}, (error, response) => {",
+                  "  if (error || response.code !== 200) throw new Error(\"Unable to read the current revision.\");",
+                  "  const result = response.json();",
+                  "  pm.variables.set(\"expected_renewal_version\", result.renewal_version);",
+                  "});"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2006,11 +2019,24 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"expiry_date\": \"2026-04-20T00:00:00Z\"\n}"
+              "raw": "{\n  \"expiry_date\": \"2026-04-20T00:00:00Z\",\n  \"expected_renewal_version\": {{expected_renewal_version}}\n}"
             },
             "url": "{{baseUrl}}/certificate/{{certificate_id}}"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest({url: pm.variables.replaceIn(\"{{baseUrl}}/certificate/{{certificate_id}}\"), method: \"GET\", header: {Authorization: pm.variables.replaceIn(\"Bearer {{token}}\")}}, (error, response) => {",
+                  "  if (error || response.code !== 200) throw new Error(\"Unable to read the current revision.\");",
+                  "  const result = response.json();",
+                  "  pm.variables.set(\"expected_renewal_version\", result.renewal_version);",
+                  "});"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2150,12 +2176,30 @@
                   "key": "competent_person_id",
                   "value": "{{competent_person_id}}",
                   "type": "text"
+                },
+                {
+                  "key": "expected_renewal_version",
+                  "value": "{{expected_renewal_version}}",
+                  "type": "text"
                 }
               ]
             },
             "url": "{{baseUrl}}/certificate/{{certificate_id}}/file"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest({url: pm.variables.replaceIn(\"{{baseUrl}}/certificate/{{certificate_id}}\"), method: \"GET\", header: {Authorization: pm.variables.replaceIn(\"Bearer {{token}}\")}}, (error, response) => {",
+                  "  if (error || response.code !== 200) throw new Error(\"Unable to read the current revision.\");",
+                  "  const result = response.json();",
+                  "  pm.variables.set(\"expected_renewal_version\", result.renewal_version);",
+                  "});"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -2184,12 +2228,30 @@
                   "key": "competent_person_id",
                   "value": "{{competent_person_id}}",
                   "type": "text"
+                },
+                {
+                  "key": "expected_renewal_version",
+                  "value": "{{expected_renewal_version}}",
+                  "type": "text"
                 }
               ]
             },
             "url": "{{baseUrl}}/certificate/{{certificate_id}}/file"
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest({url: pm.variables.replaceIn(\"{{baseUrl}}/certificate/{{certificate_id}}\"), method: \"GET\", header: {Authorization: pm.variables.replaceIn(\"Bearer {{token}}\")}}, (error, response) => {",
+                  "  if (error || response.code !== 200) throw new Error(\"Unable to read the current revision.\");",
+                  "  const result = response.json();",
+                  "  pm.variables.set(\"expected_renewal_version\", result.renewal_version);",
+                  "});"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {

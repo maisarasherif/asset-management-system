@@ -81,6 +81,17 @@ test.describe("Central routine and non-routine maintenance", () => {
     await page.getByRole("button", { name: "Release equipment" }).click();
     const release = page.getByRole("dialog", { name: "Release equipment" });
     await release.getByRole("textbox", { name: "Release notes" }).fill("Verified service and leak repair");
+    const greenTag = release.getByRole("button", { name: "Green-tag equipment" });
+    await expect(greenTag).toBeEnabled();
+    await requestMaintenance(request, token, "/maintenance/quarantine", {
+      method: "POST", status: 201, data: { asset_id: asset.asset_id, reason: "Additional pressure test report" },
+    });
+    await greenTag.click();
+    await expect(release.getByText("Quarantine reports changed. Reopen the hold before releasing equipment.")).toBeVisible();
+    await release.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Release equipment" }).click();
+    await expect(release.getByText("Additional pressure test report", { exact: true })).toBeVisible();
+    await release.getByRole("textbox", { name: "Release notes" }).fill("Verified service and both reports");
     await release.getByRole("button", { name: "Green-tag equipment" }).click();
     await expect(release).toBeHidden();
     await page.goto(`/assets/${asset.asset_id}`);

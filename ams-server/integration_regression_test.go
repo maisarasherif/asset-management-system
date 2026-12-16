@@ -766,7 +766,7 @@ func TestPatchCertificateStatus(t *testing.T) {
 
 	expirySoon := time.Now().UTC().AddDate(0, 0, 10)
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPatch, "/v1/certificate/"+certificateID, map[string]any{
-		"expiry_date": expirySoon,
+		"expiry_date": expirySoon, "expected_renewal_version": 0,
 	}, http.StatusOK)
 
 	fetched := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/certificate/"+certificateID, nil, http.StatusOK))
@@ -975,7 +975,7 @@ func TestUploadCertificateFile(t *testing.T) {
 	competentPersonID := createCompetentPersonFixture(t, h.pool, "Upload Competent Person")
 
 	performMultipartRequest(t, h.router, h.adminToken, "/v1/certificate/"+certificateID+"/file", "file", "certificate.pdf", []byte("%PDF-1.4 test document"), map[string]string{
-		"competent_person_id": competentPersonID,
+		"competent_person_id": competentPersonID, "expected_renewal_version": "0",
 	}, http.StatusOK)
 
 	audit := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/certificate/"+certificateID+"/uploads?page=1&limit=20", nil, http.StatusOK))
@@ -1031,7 +1031,7 @@ func TestUploadCertificateFileRejectsDisallowedCompetentPersonCategory(t *testin
 	}
 
 	body := decodeObject(t, performMultipartRequest(t, h.router, h.adminToken, "/v1/certificate/"+certificateID+"/file", "file", "certificate.pdf", []byte("%PDF-1.4 restricted document"), map[string]string{
-		"competent_person_id": disallowedPerson.CompetentPersonID.String(),
+		"competent_person_id": disallowedPerson.CompetentPersonID.String(), "expected_renewal_version": "0",
 	}, http.StatusBadRequest))
 	assertField(t, body, "error", "competent person category is not allowed for this certificate")
 }
@@ -1042,7 +1042,7 @@ func TestUploadCertificateFileRejectsOversizeFile(t *testing.T) {
 	componentID, testID := createComponentFixture(t, h, "Oversize Upload Component")
 	certificateID := stringField(t, createCertificate(t, h, certificatePayload(componentID, testID, 90)), "certificate_id")
 
-	raw := performMultipartRequest(t, h.router, h.adminToken, "/v1/certificate/"+certificateID+"/file", "file", "oversize.pdf", bytes.Repeat([]byte("A"), 10*1024*1024+1), map[string]string{}, http.StatusBadRequest)
+	raw := performMultipartRequest(t, h.router, h.adminToken, "/v1/certificate/"+certificateID+"/file", "file", "oversize.pdf", bytes.Repeat([]byte("A"), 10*1024*1024+1), map[string]string{"expected_renewal_version": "0"}, http.StatusBadRequest)
 	body := decodeObject(t, raw)
 	assertField(t, body, "error", "file too large, maximum size is 10MB")
 
@@ -1076,7 +1076,7 @@ func TestGetCertificateSignedURL(t *testing.T) {
 	competentPersonID := createCompetentPersonFixture(t, h.pool, "Signed URL Competent Person")
 
 	performMultipartRequest(t, h.router, h.adminToken, "/v1/certificate/"+certificateID+"/file", "file", "certificate.pdf", []byte("%PDF-1.4 signed url document"), map[string]string{
-		"competent_person_id": competentPersonID,
+		"competent_person_id": competentPersonID, "expected_renewal_version": "0",
 	}, http.StatusOK)
 
 	body := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/certificate/"+certificateID+"/file", nil, http.StatusOK))

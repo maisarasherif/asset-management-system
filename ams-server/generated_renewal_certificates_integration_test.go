@@ -340,9 +340,9 @@ func TestGeneratedRenewalBaselinePreservesExternalDocumentsAndHistory(t *testing
 	personID := createCompetentPersonFixture(t, h.pool, "Renewal baseline signer")
 	path := "/v1/certificate/" + certificateID
 	documents := [][]byte{[]byte("%PDF-1.4 baseline original"), []byte("%PDF-1.4 baseline replacement")}
-	for _, document := range documents {
+	for version, document := range documents {
 		performMultipartRequest(t, h.router, h.adminToken, path+"/file", "file", "baseline.pdf", document,
-			map[string]string{"competent_person_id": personID}, http.StatusOK)
+			map[string]string{"competent_person_id": personID, "expected_renewal_version": fmt.Sprint(version)}, http.StatusOK)
 	}
 	current := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, path, nil, http.StatusOK))
 	key := stringField(t, current, "certificate_file")
@@ -386,6 +386,7 @@ func TestGeneratedRenewalBaselinePreservesExternalDocumentsAndHistory(t *testing
 	}
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPatch, path, map[string]any{
 		"issue_date": "2026-10-02T00:00:00Z", "expiry_date": "2027-10-02T00:00:00Z",
+		"expected_renewal_version": current["renewal_version"],
 	}, http.StatusOK)
 	current = decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, path, nil, http.StatusOK))
 	assertField(t, current, "certificate_file", key)
@@ -1703,6 +1704,62 @@ func externalInput(person uuid.UUID) issuance.ExternalInput {
 	return issuance.ExternalInput{ApprovalID: uuid.New(), PersonID: person, IssueDate: "2026-10-04", ExpiryDate: "2027-10-04", FileName: "external.pdf", ContentType: "application/pdf", Data: []byte("%PDF-1.4 original external examination\n")}
 }
 
+func TestCertificateMetadataRejectsStaleSavesAfterRenewal(t *testing.T) {
+	h := setupIntegrationTest(t)
+	ctx := context.Background()
+	service, actor, cert, preview, _ := generatedIssuanceFixture(t, h)
+	path := "/v1/certificate/" + cert.String()
+	read := func() map[string]any {
+		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, "GET", path, nil, 200))
+	}
+	opened := read()
+	priorRevision := opened["renewal_version"]
+	if completed, err := service.ApproveExternal(ctx, actor, cert, externalInput(*preview.SignerID)); err != nil || completed.State != "COMPLETED" {
+		t.Fatal(completed, err)
+	}
+	published := read()
+	stale := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, "PATCH", path, map[string]any{
+		"maintenance_notes": "Old form", "issue_date": opened["issue_date"], "expiry_date": opened["expiry_date"],
+		"expected_renewal_version": priorRevision,
+	}, 409))
+	assertField(t, stale, "error", "The certificate changed. Reopen it and try again.")
+	stalePut := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, "PUT", path, map[string]any{
+		"component_id": opened["component_id"], "test_id": opened["test_id"], "certificate_name": opened["certificate_name"],
+		"issue_date": opened["issue_date"], "expiry_date": opened["expiry_date"], "issuing_authority": opened["issuing_authority"],
+		"maintenance_notes": "Old full form", "expected_renewal_version": priorRevision,
+	}, 409))
+	assertField(t, stalePut, "error", stale["error"])
+	// Exercise the database fence for a writer that already read the older revision.
+	queries := db.New(h.pool)
+	if rows, err := queries.UpdateCertificateMetadata(ctx, db.UpdateCertificateMetadataParams{
+		CertificateID: cert, ExpectedRenewalVersion: int64(priorRevision.(float64)),
+		MaintenanceNotes: "Write resumed after renewal",
+	}); err != nil || rows != 0 {
+		t.Fatalf("stale metadata changed %d rows (%v)", rows, err)
+	}
+	if rows, err := queries.UpdateCertificateFile(ctx, db.UpdateCertificateFileParams{
+		CertificateID: cert, ExpectedRenewalVersion: int64(published["renewal_version"].(float64)), CertificateFile: "replacement",
+	}); err != nil || rows != 0 {
+		t.Fatalf("direct file replacement changed %d published certificates (%v)", rows, err)
+	}
+	performJSONRequest(t, h.router, h.adminToken, "PATCH", path, map[string]any{"maintenance_notes": "Missing revision"}, 409)
+	performJSONRequest(t, h.router, h.adminToken, "PATCH", path, map[string]any{
+		"expiry_date": "2028-10-04T00:00:00Z", "expected_renewal_version": published["renewal_version"],
+	}, 409)
+	performMultipartRequest(t, h.router, h.adminToken, path+"/file", "file", "replacement.pdf", []byte("%PDF-1.4 replacement"),
+		map[string]string{"expected_renewal_version": fmt.Sprint(published["renewal_version"])}, 409)
+	performJSONRequest(t, h.router, h.adminToken, "PATCH", path, map[string]any{
+		"maintenance_notes": "Current form", "expected_renewal_version": published["renewal_version"],
+	}, 200)
+	saved := read()
+	for _, field := range []string{"issue_date", "expiry_date", "status", "certificate_file"} {
+		assertField(t, saved, field, published[field])
+	}
+	assertField(t, saved, "maintenance_notes", "Current form")
+	performJSONRequest(t, h.router, h.adminToken, "PATCH", path, map[string]any{"expected_renewal_version": saved["renewal_version"]}, 200)
+	assertField(t, read(), "renewal_version", saved["renewal_version"])
+}
+
 func TestGeneratedRenewalExternalFailuresReplayAndImmutableBytes(t *testing.T) {
 	h := setupIntegrationTest(t)
 	ctx := context.Background()
@@ -2085,12 +2142,12 @@ func TestGeneratedRenewalExternalHTTPFormatsRolesAndCombinedHistory(t *testing.T
 		t.Fatal(err)
 	}
 	defer h.pool.Exec(context.Background(), "DROP TRIGGER IF EXISTS reject_legacy_upload ON certificate_upload_audit; DROP FUNCTION IF EXISTS reject_legacy_upload();")
-	performMultipartRequest(t, h.router, h.adminToken, path+"/file", "file", "legacy.pdf", legacy, map[string]string{"competent_person_id": person.String()}, 500)
+	performMultipartRequest(t, h.router, h.adminToken, path+"/file", "file", "legacy.pdf", legacy, map[string]string{"competent_person_id": person.String(), "expected_renewal_version": fmt.Sprint(original.RenewalVersion)}, 500)
 	assertCertificateUnchanged(t, h, uuid.MustParse(cert), before)
 	if _, err := h.pool.Exec(ctx, "DROP TRIGGER reject_legacy_upload ON certificate_upload_audit"); err != nil {
 		t.Fatal(err)
 	}
-	performMultipartRequest(t, h.router, h.adminToken, path+"/file", "file", "legacy.pdf", legacy, map[string]string{"competent_person_id": person.String()}, 200)
+	performMultipartRequest(t, h.router, h.adminToken, path+"/file", "file", "legacy.pdf", legacy, map[string]string{"competent_person_id": person.String(), "expected_renewal_version": fmt.Sprint(original.RenewalVersion)}, 200)
 	types := []struct {
 		name, mime string
 		data       []byte

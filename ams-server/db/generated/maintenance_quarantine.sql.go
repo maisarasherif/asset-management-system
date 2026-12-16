@@ -12,6 +12,29 @@ import (
 	"github.com/google/uuid"
 )
 
+const advanceQuarantineReportRevision = `-- name: AdvanceQuarantineReportRevision :one
+UPDATE maintenance_quarantines SET report_revision = report_revision + 1
+WHERE quarantine_id = $1 AND released_at IS NULL RETURNING quarantine_id, asset_id, component_id, reason, tagged_by, tagged_at, released_by, released_at, release_notes, report_revision
+`
+
+func (q *Queries) AdvanceQuarantineReportRevision(ctx context.Context, quarantineID uuid.UUID) (MaintenanceQuarantine, error) {
+	row := q.db.QueryRow(ctx, advanceQuarantineReportRevision, quarantineID)
+	var i MaintenanceQuarantine
+	err := row.Scan(
+		&i.QuarantineID,
+		&i.AssetID,
+		&i.ComponentID,
+		&i.Reason,
+		&i.TaggedBy,
+		&i.TaggedAt,
+		&i.ReleasedBy,
+		&i.ReleasedAt,
+		&i.ReleaseNotes,
+		&i.ReportRevision,
+	)
+	return i, err
+}
+
 const countMaintenanceQuarantines = `-- name: CountMaintenanceQuarantines :one
 SELECT count(*) FROM maintenance_quarantines q
 WHERE ($1::boolean OR q.released_at IS NULL)
@@ -34,7 +57,7 @@ func (q *Queries) CountMaintenanceQuarantines(ctx context.Context, arg CountMain
 
 const createMaintenanceQuarantine = `-- name: CreateMaintenanceQuarantine :one
 INSERT INTO maintenance_quarantines (asset_id, component_id, reason, tagged_by)
-VALUES ($1,$2,$3,$4) RETURNING quarantine_id, asset_id, component_id, reason, tagged_by, tagged_at, released_by, released_at, release_notes
+VALUES ($1,$2,$3,$4) RETURNING quarantine_id, asset_id, component_id, reason, tagged_by, tagged_at, released_by, released_at, release_notes, report_revision
 `
 
 type CreateMaintenanceQuarantineParams struct {
@@ -62,12 +85,43 @@ func (q *Queries) CreateMaintenanceQuarantine(ctx context.Context, arg CreateMai
 		&i.ReleasedBy,
 		&i.ReleasedAt,
 		&i.ReleaseNotes,
+		&i.ReportRevision,
 	)
 	return i, err
 }
 
+const createMaintenanceQuarantineReport = `-- name: CreateMaintenanceQuarantineReport :exec
+INSERT INTO maintenance_quarantine_reports
+    (quarantine_id, report_revision, reason, reported_by, reporter_name, work_order_id)
+VALUES ($1, $2, $3, $4,
+        CASE WHEN $4::uuid IS NULL THEN 'Automatic'
+             ELSE COALESCE((SELECT COALESCE(NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), ''), u.email)
+                            FROM ams_accounts u WHERE u.user_id = $4::uuid), 'Unknown')
+        END,
+        $5)
+`
+
+type CreateMaintenanceQuarantineReportParams struct {
+	QuarantineID   uuid.UUID  `json:"quarantine_id"`
+	ReportRevision int64      `json:"report_revision"`
+	Reason         string     `json:"reason"`
+	ReportedBy     *uuid.UUID `json:"reported_by"`
+	WorkOrderID    *uuid.UUID `json:"work_order_id"`
+}
+
+func (q *Queries) CreateMaintenanceQuarantineReport(ctx context.Context, arg CreateMaintenanceQuarantineReportParams) error {
+	_, err := q.db.Exec(ctx, createMaintenanceQuarantineReport,
+		arg.QuarantineID,
+		arg.ReportRevision,
+		arg.Reason,
+		arg.ReportedBy,
+		arg.WorkOrderID,
+	)
+	return err
+}
+
 const findOpenMaintenanceQuarantine = `-- name: FindOpenMaintenanceQuarantine :one
-SELECT quarantine_id, asset_id, component_id, reason, tagged_by, tagged_at, released_by, released_at, release_notes FROM maintenance_quarantines
+SELECT quarantine_id, asset_id, component_id, reason, tagged_by, tagged_at, released_by, released_at, release_notes, report_revision FROM maintenance_quarantines
 WHERE asset_id = $1 AND component_id IS NOT DISTINCT FROM $2 AND released_at IS NULL
 `
 
@@ -89,6 +143,7 @@ func (q *Queries) FindOpenMaintenanceQuarantine(ctx context.Context, arg FindOpe
 		&i.ReleasedBy,
 		&i.ReleasedAt,
 		&i.ReleaseNotes,
+		&i.ReportRevision,
 	)
 	return i, err
 }
@@ -138,7 +193,7 @@ func (q *Queries) GetBlockingMaintenanceWorkOrders(ctx context.Context, quaranti
 }
 
 const getMaintenanceQuarantine = `-- name: GetMaintenanceQuarantine :one
-SELECT quarantine_id, asset_id, component_id, reason, tagged_by, tagged_at, released_by, released_at, release_notes FROM maintenance_quarantines WHERE quarantine_id = $1
+SELECT quarantine_id, asset_id, component_id, reason, tagged_by, tagged_at, released_by, released_at, release_notes, report_revision FROM maintenance_quarantines WHERE quarantine_id = $1
 `
 
 func (q *Queries) GetMaintenanceQuarantine(ctx context.Context, quarantineID uuid.UUID) (MaintenanceQuarantine, error) {
@@ -154,6 +209,7 @@ func (q *Queries) GetMaintenanceQuarantine(ctx context.Context, quarantineID uui
 		&i.ReleasedBy,
 		&i.ReleasedAt,
 		&i.ReleaseNotes,
+		&i.ReportRevision,
 	)
 	return i, err
 }
@@ -173,8 +229,55 @@ func (q *Queries) LinkMaintenanceQuarantineOrder(ctx context.Context, arg LinkMa
 	return err
 }
 
+const listMaintenanceQuarantineReports = `-- name: ListMaintenanceQuarantineReports :many
+SELECT r.report_revision, r.reason, r.reported_by, r.reporter_name,
+       r.reported_at, r.work_order_id, COALESCE(w.display_id, '')::text AS work_order_number
+FROM maintenance_quarantine_reports r
+LEFT JOIN maintenance_work_orders w USING (work_order_id)
+WHERE r.quarantine_id = $1
+ORDER BY r.report_revision
+`
+
+type ListMaintenanceQuarantineReportsRow struct {
+	ReportRevision  int64      `json:"report_revision"`
+	Reason          string     `json:"reason"`
+	ReportedBy      *uuid.UUID `json:"reported_by"`
+	ReporterName    string     `json:"reporter_name"`
+	ReportedAt      time.Time  `json:"reported_at"`
+	WorkOrderID     *uuid.UUID `json:"work_order_id"`
+	WorkOrderNumber string     `json:"work_order_number"`
+}
+
+func (q *Queries) ListMaintenanceQuarantineReports(ctx context.Context, quarantineID uuid.UUID) ([]ListMaintenanceQuarantineReportsRow, error) {
+	rows, err := q.db.Query(ctx, listMaintenanceQuarantineReports, quarantineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMaintenanceQuarantineReportsRow
+	for rows.Next() {
+		var i ListMaintenanceQuarantineReportsRow
+		if err := rows.Scan(
+			&i.ReportRevision,
+			&i.Reason,
+			&i.ReportedBy,
+			&i.ReporterName,
+			&i.ReportedAt,
+			&i.WorkOrderID,
+			&i.WorkOrderNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMaintenanceQuarantines = `-- name: ListMaintenanceQuarantines :many
-SELECT q.quarantine_id, q.asset_id, q.component_id, q.reason, q.tagged_by, q.tagged_at, q.released_by, q.released_at, q.release_notes, a.name AS asset_name, COALESCE(c.name,'') AS component_name,
+SELECT q.quarantine_id, q.asset_id, q.component_id, q.reason, q.tagged_by, q.tagged_at, q.released_by, q.released_at, q.release_notes, q.report_revision, a.name AS asset_name, COALESCE(c.name,'') AS component_name,
     COALESCE(NULLIF(trim(concat(t.first_name,' ',t.last_name)), ''), t.email, '') AS tagged_by_name,
     COALESCE(NULLIF(trim(concat(r.first_name,' ',r.last_name)), ''), r.email, '') AS released_by_name,
     (SELECT count(*) FROM maintenance_quarantine_orders qo JOIN maintenance_work_orders w USING (work_order_id)
@@ -205,6 +308,7 @@ type ListMaintenanceQuarantinesRow struct {
 	ReleasedBy     *uuid.UUID `json:"released_by"`
 	ReleasedAt     *time.Time `json:"released_at"`
 	ReleaseNotes   string     `json:"release_notes"`
+	ReportRevision int64      `json:"report_revision"`
 	AssetName      string     `json:"asset_name"`
 	ComponentName  string     `json:"component_name"`
 	TaggedByName   string     `json:"tagged_by_name"`
@@ -237,6 +341,7 @@ func (q *Queries) ListMaintenanceQuarantines(ctx context.Context, arg ListMainte
 			&i.ReleasedBy,
 			&i.ReleasedAt,
 			&i.ReleaseNotes,
+			&i.ReportRevision,
 			&i.AssetName,
 			&i.ComponentName,
 			&i.TaggedByName,
@@ -255,17 +360,24 @@ func (q *Queries) ListMaintenanceQuarantines(ctx context.Context, arg ListMainte
 
 const releaseMaintenanceQuarantine = `-- name: ReleaseMaintenanceQuarantine :one
 UPDATE maintenance_quarantines SET released_at = now(), released_by = $2, release_notes = $3
-WHERE quarantine_id = $1 AND released_at IS NULL RETURNING quarantine_id, asset_id, component_id, reason, tagged_by, tagged_at, released_by, released_at, release_notes
+WHERE quarantine_id = $1 AND released_at IS NULL
+    AND report_revision = $4 RETURNING quarantine_id, asset_id, component_id, reason, tagged_by, tagged_at, released_by, released_at, release_notes, report_revision
 `
 
 type ReleaseMaintenanceQuarantineParams struct {
-	QuarantineID uuid.UUID  `json:"quarantine_id"`
-	ReleasedBy   *uuid.UUID `json:"released_by"`
-	ReleaseNotes string     `json:"release_notes"`
+	QuarantineID           uuid.UUID  `json:"quarantine_id"`
+	ReleasedBy             *uuid.UUID `json:"released_by"`
+	ReleaseNotes           string     `json:"release_notes"`
+	ExpectedReportRevision int64      `json:"expected_report_revision"`
 }
 
 func (q *Queries) ReleaseMaintenanceQuarantine(ctx context.Context, arg ReleaseMaintenanceQuarantineParams) (MaintenanceQuarantine, error) {
-	row := q.db.QueryRow(ctx, releaseMaintenanceQuarantine, arg.QuarantineID, arg.ReleasedBy, arg.ReleaseNotes)
+	row := q.db.QueryRow(ctx, releaseMaintenanceQuarantine,
+		arg.QuarantineID,
+		arg.ReleasedBy,
+		arg.ReleaseNotes,
+		arg.ExpectedReportRevision,
+	)
 	var i MaintenanceQuarantine
 	err := row.Scan(
 		&i.QuarantineID,
@@ -277,6 +389,7 @@ func (q *Queries) ReleaseMaintenanceQuarantine(ctx context.Context, arg ReleaseM
 		&i.ReleasedBy,
 		&i.ReleasedAt,
 		&i.ReleaseNotes,
+		&i.ReportRevision,
 	)
 	return i, err
 }

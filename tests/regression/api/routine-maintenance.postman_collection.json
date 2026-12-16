@@ -677,10 +677,23 @@
         "url": "{{baseUrl}}/maintenance/quarantine/{{hold}}/release",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"notes\": \"Checked\"\n}"
+          "raw": "{\n  \"notes\": \"Checked\",\n  \"expected_report_revision\": {{expected_report_revision}}\n}"
         }
       },
       "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.sendRequest({url: pm.variables.replaceIn(\"{{baseUrl}}/maintenance/quarantine/{{hold}}/reports\"), method: \"GET\", header: {Authorization: pm.variables.replaceIn(\"Bearer {{token}}\")}}, (error, response) => {",
+              "  if (error || response.code !== 200) throw new Error(\"Unable to read the current revision.\");",
+              "  const result = response.json();",
+              "  pm.variables.set(\"expected_report_revision\", result[result.length - 1].report_revision);",
+              "});"
+            ]
+          }
+        },
         {
           "listen": "test",
           "script": {
@@ -816,6 +829,107 @@
       ]
     },
     {
+      "name": "Read the reports reviewed before release",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/quarantine/{{hold}}/reports"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reports retain the blocking work order references\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const reports = pm.response.json();",
+              "  pm.expect(reports.some(report => Boolean(report.work_order_id))).to.equal(true);",
+              "  pm.collectionVariables.set(\"reviewedReportRevision\", reports[reports.length - 1].report_revision);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Add a manual fault report to the same hold",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/quarantine",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"asset_id\": \"{{asset}}\",\n  \"reason\": \"Additional pressure loss\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"The new report advances the revision of the same hold\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  const hold = pm.response.json();",
+              "  pm.expect(hold.quarantine_id).to.equal(pm.collectionVariables.get(\"hold\"));",
+              "  pm.expect(hold.report_revision).to.equal(Number(pm.collectionVariables.get(\"reviewedReportRevision\")) + 1);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject release based on older reports",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/quarantine/{{hold}}/release",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"notes\": \"Reviewed original reports\",\n  \"expected_report_revision\": {{reviewedReportRevision}}\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"A new report requires the reviewer to reopen the hold\", () => {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json().error).to.include(\"Quarantine reports changed. Reopen the hold\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Release after completion",
       "request": {
         "method": "POST",
@@ -832,10 +946,23 @@
         "url": "{{baseUrl}}/maintenance/quarantine/{{hold}}/release",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"notes\": \"Inspected and fit for use\"\n}"
+          "raw": "{\n  \"notes\": \"Inspected and fit for use\",\n  \"expected_report_revision\": {{expected_report_revision}}\n}"
         }
       },
       "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.sendRequest({url: pm.variables.replaceIn(\"{{baseUrl}}/maintenance/quarantine/{{hold}}/reports\"), method: \"GET\", header: {Authorization: pm.variables.replaceIn(\"Bearer {{token}}\")}}, (error, response) => {",
+              "  if (error || response.code !== 200) throw new Error(\"Unable to read the current revision.\");",
+              "  const result = response.json();",
+              "  pm.variables.set(\"expected_report_revision\", result[result.length - 1].report_revision);",
+              "});"
+            ]
+          }
+        },
         {
           "listen": "test",
           "script": {

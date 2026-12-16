@@ -5,7 +5,7 @@ import { useState } from "react";
 import { PagedSelect } from "../../components/shared/PagedSelect";
 import { RouterLink } from "../../components/shared/RouterLink";
 import { useListControls } from "../../components/shared/useListControls";
-import { getQuarantineBlockers, listQuarantine, listWorkOrders, maintenanceWrite } from "../../lib/api/maintenance";
+import { getQuarantineBlockers, getQuarantineReports, listQuarantine, listWorkOrders, maintenanceWrite } from "../../lib/api/maintenance";
 import { useAuth } from "../../providers/auth-context";
 import type { QuarantineRecord } from "../../types/maintenance";
 import { formatDateTime } from "../../utils/format";
@@ -30,8 +30,8 @@ export function QuarantineZonePage() {
         { id: "reason", header: "Reason", cell: (row) => row.reason },
         { id: "tagged", header: "Tagged", cell: (row) => <>{formatDateTime(row.tagged_at)}<div>{row.tagged_by_name || "System"}</div></> },
         { id: "released", header: "Release", cell: (row) => row.released_at ? <>{formatDateTime(row.released_at)}<div>{row.released_by_name}</div><div>{row.release_notes}</div></> : null },
-        { id: "action", header: "Actions", cell: (row) => !row.released_at && <Button variant="inline-link" onClick={() => setSelected(row)}>
-          {row.blocking_orders > 0 ? `${row.blocking_orders} blocking work order(s)` : isAdmin ? "Release equipment" : "View hold"}
+        { id: "action", header: "Actions", cell: (row) => <Button variant="inline-link" onClick={() => setSelected(row)}>
+          {row.released_at ? "View reports" : row.blocking_orders > 0 ? `${row.blocking_orders} blocking work order(s)` : isAdmin ? "Release equipment" : "View hold"}
         </Button> },
       ]} />
     {tagging && <TagDialog initialAsset={controls.filters.asset_id} close={() => setTagging(false)} />}
@@ -61,10 +61,27 @@ function TagDialog({ initialAsset, close }: { initialAsset: string; close: () =>
 function ReleaseDialog({ record, isAdmin, close }: { record: QuarantineRecord; isAdmin: boolean; close: () => void }) {
   const [notes, setNotes] = useState("");
   const blockers = useQuery({ queryKey: ["maintenance", "blockers", record.quarantine_id], queryFn: () => getQuarantineBlockers(record.quarantine_id) });
-  const eligible = isAdmin && blockers.data?.length === 0;
+  const reports = useQuery({
+    queryKey: ["quarantine-reports", record.quarantine_id],
+    queryFn: () => getQuarantineReports(record.quarantine_id),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  const reviewedRevision = reports.data?.at(-1)?.report_revision;
+  const eligible = isAdmin && !record.released_at && blockers.data?.length === 0 && reviewedRevision !== undefined;
   return <Dialog title={eligible ? "Release equipment" : "Quarantine details"} save="Green-tag equipment" close={close}
-    disabled={!eligible || !notes.trim()} submit={() => maintenanceWrite(`quarantine/${record.quarantine_id}/release`, { notes })}>
-    <FormField label="Quarantine reason">{record.reason}</FormField>
+    disabled={!eligible || !notes.trim()} submit={() => maintenanceWrite(`quarantine/${record.quarantine_id}/release`, { notes, expected_report_revision: reviewedRevision })}>
+    <FormField label="Red-tag reports">
+      {reports.isLoading && <p>Loading reports</p>}
+      {reports.isError && <Button onClick={() => void reports.refetch()}>Retry loading reports</Button>}
+      <SpaceBetween size="s">
+        {reports.data?.map((report) => <div key={report.report_revision}>
+          <strong>{report.reason}</strong>
+          <div>{report.reporter_name} · {formatDateTime(report.reported_at)}</div>
+          {report.work_order_id && <RouterLink to={`/work-orders/${report.work_order_id}`}>{report.work_order_number}</RouterLink>}
+        </div>)}
+      </SpaceBetween>
+    </FormField>
     {blockers.isLoading && <p>Checking work orders</p>}
     {blockers.isError && <Button onClick={() => void blockers.refetch()}>Retry loading work orders</Button>}
     {Boolean(blockers.data?.length) && <SpaceBetween size="xs">

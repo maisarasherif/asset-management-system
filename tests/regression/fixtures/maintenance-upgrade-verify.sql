@@ -6,6 +6,17 @@ BEGIN
        OR EXISTS (SELECT 1 FROM maintenance_part_usage) THEN
         RAISE EXCEPTION 'Legacy events survived or appeared in the new registers';
     END IF;
+    IF (SELECT count(*) FROM maintenance_quarantine_reports)
+       <> (SELECT count(*) FROM maintenance_quarantines)
+       OR EXISTS (
+           SELECT 1 FROM maintenance_quarantines q
+           LEFT JOIN maintenance_quarantine_reports r USING (quarantine_id)
+           WHERE q.report_revision <> 1 OR r.report_revision IS DISTINCT FROM q.report_revision
+              OR r.reason IS DISTINCT FROM q.reason OR r.reported_at IS DISTINCT FROM q.tagged_at
+              OR r.reported_by IS DISTINCT FROM q.tagged_by
+       ) THEN
+        RAISE EXCEPTION 'An existing quarantine did not retain its original report';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM assets WHERE display_id = '9001' AND status = 'INACTIVE'
                    AND working_hours = 110 AND working_hours_note = 'Meter at cutover')
        OR (SELECT count(*) FROM maintenance_quarantines WHERE released_at IS NULL) <> 2

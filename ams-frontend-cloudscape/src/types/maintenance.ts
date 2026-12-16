@@ -43,6 +43,15 @@ export interface RoutinePlan extends MaintenanceTarget {
   active: boolean;
 }
 
+export interface QuarantineReport {
+  report_revision: number;
+  reason: string;
+  reporter_name: string;
+  reported_at: string;
+  work_order_id: string | null;
+  work_order_number: string;
+}
+
 export interface QuarantineRecord extends MaintenanceTarget {
   quarantine_id: string;
   asset_name: string;

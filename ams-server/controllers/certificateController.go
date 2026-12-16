@@ -79,6 +79,7 @@ func buildCertificateResponse(
 	maintenanceNotes string,
 	createdAt time.Time,
 	updatedAt time.Time,
+	renewalVersion int64,
 ) (dto.CertificateResponse, error) {
 	categories, err := queries.GetCompetencyCategoriesByCertificateID(ctx, certificateID)
 	if err != nil {
@@ -88,6 +89,7 @@ func buildCertificateResponse(
 
 	return dto.CertificateResponse{
 		CertificateID:               certificateID.String(),
+		RenewalVersion:              renewalVersion,
 		DisplayID:                   displayID,
 		ComponentID:                 componentID.String(),
 		CertificateName:             certificateName,
@@ -214,6 +216,7 @@ func GetCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 			certificate.MaintenanceNotes,
 			certificate.CreatedAt,
 			certificate.UpdatedAt,
+			certificate.RenewalVersion,
 		)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch certificate competency categories"})
@@ -408,6 +411,7 @@ func AddCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 			certificate.MaintenanceNotes,
 			certificate.CreatedAt,
 			certificate.UpdatedAt,
+			certificate.RenewalVersion,
 		)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch certificate competency categories"})
@@ -438,6 +442,60 @@ func AddCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
+const staleCertificateMessage = "The certificate changed. Reopen it and try again."
+
+func certificateConflict(c *gin.Context, message string) {
+	c.JSON(http.StatusConflict, gin.H{"error": message})
+}
+
+func sameCertificateDate(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Format(time.DateOnly) == b.Format(time.DateOnly)
+}
+
+// A metadata update does not touch dates, status, or the document pointer.
+func saveCertificateEdit(c *gin.Context, ctx context.Context, q *db.Queries, existing db.GetCertificateByIDRow, update db.UpdateCertificateParams) bool {
+	datesChanged := !sameCertificateDate(update.IssueDate, existing.IssueDate) || !sameCertificateDate(update.ExpiryDate, existing.ExpiryDate)
+	var rows int64
+	var err error
+	if datesChanged {
+		var published bool
+		published, err = q.HasPublishedCertificateIssuance(ctx, existing.CertificateID)
+		if err == nil && published {
+			certificateConflict(c, "Use the renewal workflow to change the dates of a published certificate.")
+			return false
+		}
+		if err == nil {
+			rows, err = q.UpdateCertificate(ctx, update)
+		}
+	} else {
+		rows, err = q.UpdateCertificateMetadata(ctx, db.UpdateCertificateMetadataParams{
+			ExternalNumber: update.ExternalNumber, ComponentID: update.ComponentID, CertificateName: update.CertificateName,
+			IssuingAuthority: update.IssuingAuthority, TestID: update.TestID, ImcaRef: update.ImcaRef,
+			ImcaD018: update.ImcaD018, MaintenanceNotes: update.MaintenanceNotes,
+			CertificateID: update.CertificateID, ExpectedRenewalVersion: update.ExpectedRenewalVersion,
+		})
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update certificate"})
+		return false
+	}
+	if rows == 0 {
+		// A metadata request that changes nothing does not advance the revision.
+		if !datesChanged {
+			current, err := q.GetCertificateByID(ctx, existing.CertificateID)
+			if err == nil && current.RenewalVersion == update.ExpectedRenewalVersion {
+				return true
+			}
+		}
+		certificateConflict(c, staleCertificateMessage)
+		return false
+	}
+	return true
+}
+
 func UpdateCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		certificateID, ok := utils.ParseUUIDParam(c, "certificate_id")
@@ -463,6 +521,10 @@ func UpdateCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 		existing, err := queries.GetCertificateByID(ctx, certificateID)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "certificate not found"})
+			return
+		}
+		if input.ExpectedRenewalVersion == nil || existing.RenewalVersion != *input.ExpectedRenewalVersion {
+			certificateConflict(c, staleCertificateMessage)
 			return
 		}
 
@@ -502,27 +564,20 @@ func UpdateCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		newStatus := certificateStatusForRenewalMode(testType.RequiresRenewal, &issueDate, expiryDate, existing.Status)
 
-		rows, err := queries.UpdateCertificate(ctx, db.UpdateCertificateParams{
+		if !saveCertificateEdit(c, ctx, queries, existing, db.UpdateCertificateParams{
 			ExternalNumber:   externalNumber(input.ExternalNumber, existing.ExternalNumber),
 			ComponentID:      componentID,
 			CertificateName:  input.CertificateName,
 			IssueDate:        &issueDate,
 			ExpiryDate:       expiryDate,
-			CertificateFile:  existing.CertificateFile,
 			IssuingAuthority: input.IssuingAuthority,
 			Status:           newStatus,
 			TestID:           testID,
 			ImcaRef:          input.IMCARef,
 			ImcaD018:         input.IMCAD018,
 			MaintenanceNotes: input.MaintenanceNotes,
-			CertificateID:    certificateID,
-		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update certificate"})
-			return
-		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "certificate not found"})
+			CertificateID:    certificateID, ExpectedRenewalVersion: *input.ExpectedRenewalVersion,
+		}) {
 			return
 		}
 
@@ -631,12 +686,15 @@ func PatchCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "certificate not found"})
 			return
 		}
+		if input.ExpectedRenewalVersion == nil || existing.RenewalVersion != *input.ExpectedRenewalVersion {
+			certificateConflict(c, staleCertificateMessage)
+			return
+		}
 
 		componentID := existing.ComponentID
 		certificateName := existing.CertificateName
 		issueDate := existing.IssueDate   // *time.Time
 		expiryDate := existing.ExpiryDate // *time.Time
-		certificateFile := existing.CertificateFile
 		issuingAuthority := existing.IssuingAuthority
 		testID := existing.TestID
 		imcaRef := existing.ImcaRef
@@ -696,41 +754,35 @@ func PatchCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate test type"})
 			return
 		}
-		if !testType.RequiresRenewal {
+		if !testType.RequiresRenewal && (input.ExpiryDate != nil || testID != existing.TestID) {
 			if input.ExpiryDate != nil {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "expiry date must be omitted for one-time test/certificate types"})
 				return
 			}
 			expiryDate = nil
 		}
-		if testType.RequiresRenewal && issueDate != nil && expiryDate != nil && expiryDate.Before(*issueDate) {
+		datesChanged := !sameCertificateDate(issueDate, existing.IssueDate) || !sameCertificateDate(expiryDate, existing.ExpiryDate)
+		if datesChanged && testType.RequiresRenewal && issueDate != nil && expiryDate != nil && expiryDate.Before(*issueDate) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "expiry date must be after issue date"})
 			return
 		}
 
 		newStatus := certificateStatusForRenewalMode(testType.RequiresRenewal, issueDate, expiryDate, existing.Status)
 
-		rows, err := queries.UpdateCertificate(ctx, db.UpdateCertificateParams{
+		if !saveCertificateEdit(c, ctx, queries, existing, db.UpdateCertificateParams{
 			ExternalNumber:   externalNumber(input.ExternalNumber, existing.ExternalNumber),
 			ComponentID:      componentID,
 			CertificateName:  certificateName,
 			IssueDate:        issueDate,
 			ExpiryDate:       expiryDate,
-			CertificateFile:  certificateFile,
 			IssuingAuthority: issuingAuthority,
 			Status:           newStatus,
 			TestID:           testID,
 			ImcaRef:          imcaRef,
 			ImcaD018:         imcaD018,
 			MaintenanceNotes: maintenanceNotes,
-			CertificateID:    certificateID,
-		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update certificate"})
-			return
-		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "certificate not found"})
+			CertificateID:    certificateID, ExpectedRenewalVersion: *input.ExpectedRenewalVersion,
+		}) {
 			return
 		}
 
@@ -759,7 +811,7 @@ func UploadCertificateFile(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		queries := db.New(pool)
 
-		_, err := queries.GetCertificateByID(ctx, certificateID)
+		existing, err := queries.GetCertificateByID(ctx, certificateID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "certificate not found"})
@@ -781,6 +833,21 @@ func UploadCertificateFile(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		defer file.Close()
+
+		expectedVersion, err := strconv.ParseInt(c.PostForm("expected_renewal_version"), 10, 64)
+		if err != nil || expectedVersion != existing.RenewalVersion {
+			certificateConflict(c, staleCertificateMessage)
+			return
+		}
+		published, err := queries.HasPublishedCertificateIssuance(ctx, certificateID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check certificate history"})
+			return
+		}
+		if published {
+			certificateConflict(c, "Use the renewal workflow to replace a published certificate file.")
+			return
+		}
 
 		if header.Size > maxCertificateFileSize {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "file too large, maximum size is 10MB"})
@@ -855,6 +922,17 @@ func UploadCertificateFile(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		keepUpload := false
+		defer func() {
+			if !keepUpload {
+				cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				if err := utils.DeleteStoredObject(cleanupCtx, key); err != nil {
+					logger.Log.Warn().Err(err).Str("file_key", key).Msg("failed to clean up an unpublished upload")
+				}
+			}
+		}()
+
 		// Compatibility file-only uploads publish their current file and audit together.
 		// Renewal dates and approved snapshots belong to the external-renewal endpoint.
 		tx, err := pool.Begin(ctx)
@@ -864,20 +942,39 @@ func UploadCertificateFile(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		defer tx.Rollback(context.Background())
 		queries = db.New(tx)
+		userID, _ := utils.GetUserIdFromContext(c)
+		actor, err := utils.ParseUUID(userID, "user_id")
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			return
+		}
+		if _, err = queries.LockUserManagementAccounts(ctx, []uuid.UUID{actor}); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check upload permission"})
+			return
+		}
+		role, err := queries.GetCurrentAMSRole(ctx, actor)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check upload permission"})
+			return
+		}
+		if role != "ADMIN" && role != "SUPER_ADMIN" {
+			c.JSON(http.StatusForbidden, gin.H{"error": "insufficient product access", "code": "PRODUCT_PERMISSION_DENIED"})
+			return
+		}
+
 		rows, err := queries.UpdateCertificateFile(ctx, db.UpdateCertificateFileParams{
 			CertificateFile: key,
-			CertificateID:   certificateID,
+			CertificateID:   certificateID, ExpectedRenewalVersion: expectedVersion,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update certificate file"})
 			return
 		}
 		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "certificate not found"})
+			certificateConflict(c, staleCertificateMessage)
 			return
 		}
 
-		userID, _ := utils.GetUserIdFromContext(c)
 		rows, err = queries.CreateCertificateUploadAuditEntry(ctx, db.CreateCertificateUploadAuditEntryParams{
 			CertificateID:     certificateID,
 			FileKey:           key,
@@ -895,6 +992,8 @@ func UploadCertificateFile(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		// A failed commit acknowledgement may still mean the file was published.
+		keepUpload = true
 		if err := tx.Commit(ctx); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to publish uploaded certificate"})
 			return

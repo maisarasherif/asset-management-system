@@ -2012,3 +2012,22 @@ Give any reported project a confirmed name through **Client access → Projects*
 ```sql
 ALTER TABLE projects VALIDATE CONSTRAINT projects_name_not_blank;
 ```
+
+## W2 quarantine reports and C1 certificate write conflicts
+
+Run from the Fedora repository root.
+
+```bash
+VERIFY_MAINTENANCE_UPGRADE=1 RUN_GO_REGRESSION=1 \
+GO_TEST_RUN='TestMaintenance|TestAMSOverview|TestPatchCertificate|TestCertificateMetadata|TestUploadCertificate|TestGetCertificateSignedURL|TestGeneratedRenewalBaseline|TestGeneratedRenewalExternalHTTP' \
+NEWMAN_COLLECTIONS='tests/regression/api/routine-maintenance.postman_collection.json tests/regression/api/ams-overview.postman_collection.json tests/regression/api/system-api-smoke.postman_collection.json tests/regression/api/generated-renewal-certificates.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/routine-maintenance.spec.ts ../tests/regression/e2e/generated-renewal-certificates.spec.ts ../tests/regression/e2e/equipment-showcase.spec.ts --grep=records.working.hours|external.renewal.publishes|manages.equipment.and.certificates' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- **W2.** Migration 71 copies each existing hold's original reason, reporter and time as report 1. Two new reports for the same equipment appear separately on the same open hold. A release submitted after another report arrives returns HTTP 409. Reopen the hold, review the additional report and clear any blocking work orders before releasing.
+- **C1.** Open a certificate edit form, publish a renewal in a second tab and try to save from the first tab. Expect the reopen message. The renewed dates, status and document stay current. A notes-only edit from a freshly opened form saves without changing them. The API tests also cover initial and file-only uploads, missing revisions and rejected direct replacement on published certificates.
+
+Local isolated verification passed the migration rehearsal, 27 Go tests, four Newman collections and all three selected Playwright cases across runs. Run `run.6Flv3u` contains the migration, Go, Newman and two browser results. Run `run.IBaosN` passed the expanded maintenance API checks. Run `run.wqhRGO` passed the inline Equipment Showcase browser check after the test was updated to wait for the certificate list to refresh.
+
+Pause certificate and quarantine writes before deploying migration 71 with the API and frontend. Resume writes when every serving instance records red-tag reports and enforces the revised write checks. Forms that were already open may need to be reopened. If a rollback is needed, preserve migration 71 and its report history, and pause the affected writes until a build with the same checks is available.

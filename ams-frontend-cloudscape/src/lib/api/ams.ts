@@ -1090,17 +1090,17 @@ export function runHRAdminReminderScheduler() {
 }
 
 export function getCertificate(certificateId: string) {
-  return apiRequest<Certificate>(`/v1/certificate/${certificateId}`);
+  return apiRequest<Certificate & { renewal_version: number }>(`/v1/certificate/${certificateId}`);
 }
 
 export function createCertificate(payload: CertificateInput) {
-  return apiRequest<Certificate>("/v1/certificate", {
+  return apiRequest<Certificate & { renewal_version: number }>("/v1/certificate", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-export function updateCertificate(certificateId: string, payload: CertificateInput) {
+export function updateCertificate(certificateId: string, payload: CertificateInput & { expected_renewal_version: number }) {
   return apiRequest<MessageResponse>(`/v1/certificate/${certificateId}`, {
     method: "PUT",
     body: JSON.stringify(payload),
@@ -1117,11 +1117,13 @@ export function patchCertificate(certificateId: string, payload: PatchCertificat
 export function uploadCertificateFile(
   certificateId: string,
   file: File,
-  competentPersonId: string
+  competentPersonId: string,
+  expectedRenewalVersion: number,
 ) {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("competent_person_id", competentPersonId);
+  formData.append("expected_renewal_version", String(expectedRenewalVersion));
 
   return apiRequest<MessageResponse>(
     `/v1/certificate/${certificateId}/file`,
