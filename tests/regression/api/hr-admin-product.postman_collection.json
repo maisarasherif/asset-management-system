@@ -5266,17 +5266,17 @@
         {
           "name": "Super Admin suspends the HR product assignment",
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/platform/product-access",
+            "url": "{{baseUrl}}/hr-admin/users/{{delegated_member_id}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"user_id\": \"{{delegated_member_id}}\",\n  \"product_key\": \"HR_ADMIN\",\n  \"product_role\": \"VIEWER\",\n  \"status\": \"SUSPENDED\"\n}"
+              "raw": "{\"product_status\":\"SUSPENDED\"}"
             }
           },
           "event": [
@@ -5316,6 +5316,104 @@
                 "exec": [
                   "pm.response.to.have.status(403);",
                   "pm.expect(pm.response.json().code).to.eql('PRODUCT_ACCESS_LOST');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator cannot reactivate HR product access",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/users/{{delegated_member_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"product_status\":\"ACTIVE\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"product access requires Super Admin\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Super Admin reactivates HR product access",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/users/{{delegated_member_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"product_status\":\"ACTIVE\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"reactivation succeeds\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in after HR product reactivation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"product-delegated-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.collectionVariables.set('delegated_member_token', pm.response.json().token);"
                 ]
               }
             }

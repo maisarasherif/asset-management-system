@@ -53,11 +53,12 @@ export function HRAdminUsersPage() {
   };
   const handleError = (failure: Error) => setError(failure.message);
   const save = useMutation({
-    mutationFn: async ({ mode, id, password, ...fields }: NonNullable<UserEditor>) => {
+    mutationFn: async ({ mode, id, password, product_status, first_name, last_name, email, role, status }: NonNullable<UserEditor>) => {
+      const fields = { first_name, last_name, email, role, status };
       if (mode === "create") {
         await createUser({ ...fields, password }, "HR_ADMIN");
       } else if (id) {
-        await updateUser(id, fields, "HR_ADMIN");
+        await updateUser(id, { ...fields, product_status }, "HR_ADMIN");
       }
     },
     onSuccess: () => completeAction("User saved."),
@@ -108,7 +109,11 @@ export function HRAdminUsersPage() {
                 return <SpaceBetween direction="horizontal" size="xs">
                   <Button onClick={() => {
                     startAction();
-                    setEditor({ ...user, mode: "edit", id: user.user_id, password: "" });
+                    setEditor({
+                      mode: "edit", id: user.user_id, password: "", first_name: user.first_name,
+                      last_name: user.last_name, email: user.email, role: user.role, status: user.status,
+                      productStatus: user.product_status,
+                    });
                   }}>Edit</Button>
                   {isSuperAdmin && <Button onClick={() => {
                     startAction();

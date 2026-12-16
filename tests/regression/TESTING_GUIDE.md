@@ -1927,3 +1927,33 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Playwright recovery spec](./e2e/forgot-password.spec.ts) opens the old emailed link after an administrator corrects the email, then uses a fresh link and signs in. The isolated runner includes the dedicated collection and spec by default. The shared whole-app browser spec does not exercise password recovery or password changes.
 
 Local verification on 16 December 2026 passed all eight focused Go tests in `run.NY2omb`. The dedicated Newman collection and system API smoke collection passed in `run.f35ieA`, along with all eight password-recovery Playwright cases. The frontend production build also passed.
+
+## Edit AMS access in Administration
+
+Sign in as Super Admin and open **Administration → Users → Edit** for a user with suspended AMS access. Change **AMS access** to **Active** and save. The user can sign in again if their **Account status** is also Active. Changing AMS access preserves the account status and writes an audit entry.
+
+Run the focused regression from the Fedora test checkout root.
+
+```bash
+RUN_GO_REGRESSION=1 GO_TEST_RUN='TestProductUserManagementAMSAccessStatus' \
+NEWMAN_COLLECTIONS='tests/regression/api/admin-surface-regression.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/user-management-permissions.spec.ts --grep=reactivates.AMS.access' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Coverage is in the existing [Go product management tests](../../ams-server/product_user_management_integration_test.go), [administration Newman collection](./api/admin-surface-regression.postman_collection.json), and [user management Playwright spec](./e2e/user-management-permissions.spec.ts). The runner already selects the collection and includes the spec in the full profiles. The shared smoke suites continue to use the existing account workflow.
+
+## Edit HR/Admin product access
+
+Sign in as Super Admin and open **HR/Admin → Users → Edit**. Set **HR/Admin access** to **Suspended** and save. The user's existing session ends on its next protected request. Set **HR/Admin access** back to **Active** and verify the user can sign in again if the account is active. Check that the history includes the product access change. An HR/Admin administrator's editor offers account status for ordinary users, and the API rejects attempts by that administrator to change product access.
+
+Run from the Fedora test checkout root.
+
+```bash
+RUN_GO_REGRESSION=1 GO_TEST_RUN='TestProductUserManagementHRAccessStatus' \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts --grep=administrators.manage.their.own' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The runner already selects the dedicated [Go tests](../../ams-server/product_user_management_integration_test.go), [HR/Admin Newman collection](./api/hr-admin-product.postman_collection.json), and [HR/Admin Playwright spec](./e2e/hr-admin-product.spec.ts). The shared smoke suites continue to use the existing account workflow.

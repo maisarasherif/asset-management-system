@@ -454,6 +454,7 @@ test.describe("HR/Admin product E2E", () => {
 
       await admin.getByRole("row").filter({ hasText: memberEmail }).getByRole("button", { name: "Edit" }).click();
       const edit = admin.getByRole("dialog", { name: "Edit user" });
+      await expect(edit.getByRole("button", { name: /^HR\/Admin access\b/ })).toHaveCount(0);
       await edit.getByRole("button", { name: /^Status\b/ }).click();
       await admin.getByRole("option", { name: "Suspended", exact: true }).click();
       await edit.getByRole("button", { name: "Save changes" }).click();
@@ -473,15 +474,27 @@ test.describe("HR/Admin product E2E", () => {
       await edit.getByRole("button", { name: "Save changes" }).click();
       await expect(memberRow.getByText("Suspended", { exact: true })).toHaveCount(0);
       await loginStaff(member, memberEmail, password);
-      const productSuspension = await page.request.post(`${API_BASE_URL}/platform/product-access`, {
-        data: { user_id: created[1], product_key: "HR_ADMIN", product_role: "VIEWER", status: "SUSPENDED" },
-      });
-      await expect(productSuspension).toBeOK();
+      await page.goto("/hr-admin/users");
+      const superAdminMemberRow = page.getByRole("row").filter({ hasText: memberEmail });
+      const superAdminEditor = page.getByRole("dialog", { name: "Edit user" });
+      const editProductAccess = async (label: "Active" | "Suspended") => {
+        await superAdminMemberRow.getByRole("button", { name: "Edit" }).click();
+        await superAdminEditor.getByRole("button", { name: /^HR\/Admin access\b/ }).click();
+        await page.getByRole("option", { name: label, exact: true }).click();
+        await superAdminEditor.getByRole("button", { name: "Save changes" }).click();
+        await expect(superAdminEditor).toBeHidden();
+      };
+      await editProductAccess("Suspended");
+      await expect(superAdminMemberRow).toContainText("Suspended");
       await member.evaluate(() => window.dispatchEvent(new Event("focus")));
       await expect(member).toHaveURL(/\/login$/);
       await expect(member.getByText("Your HR/Admin access has been suspended.", { exact: true })).toBeVisible();
       await member.reload();
       await expect(member.getByText("Your HR/Admin access has been suspended.", { exact: true })).toBeVisible();
+      await editProductAccess("Active");
+      await expect(superAdminMemberRow).not.toContainText("Suspended");
+      await loginStaff(member, memberEmail, password);
+      await expect(member).toHaveURL(/\/hr-admin$/);
     } finally {
       if (created.length) {
         const token = await loginApi(setup);

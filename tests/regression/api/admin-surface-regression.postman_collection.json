@@ -100,6 +100,40 @@
       }]
     },
     {
+      "name": "02a Suspend AMS access only",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"product_status\":\"SUSPENDED\"}" },
+        "url": "{{baseUrl}}/user/{{client_user_id}}"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('AMS suspension saved', () => pm.response.to.have.status(200));"
+      ] } }]
+    },
+    {
+      "name": "02b Check account stays active",
+      "request": { "method": "GET", "url": "{{baseUrl}}/user/{{client_user_id}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('account and AMS access have separate statuses', () => {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json()).to.include({status: 'ACTIVE', product_status: 'SUSPENDED', role: 'CLIENT'});",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "02c Reactivate AMS access",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"product_status\":\"ACTIVE\"}" },
+        "url": "{{baseUrl}}/user/{{client_user_id}}"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('AMS activation saved', () => pm.response.to.have.status(200));"
+      ] } }]
+    },
+    {
       "name": "03 Create Project",
       "request": {
         "method": "POST",

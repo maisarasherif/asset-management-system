@@ -347,6 +347,7 @@ function useAdministrationMutations({
         email: editor.email.trim(),
         role: editor.role,
         status: editor.status,
+        product_status: editor.product_status,
       });
     },
     onSuccess: async (_, editor) => {
@@ -503,7 +504,7 @@ function useAdministrationColumns({
       },
       { id: "role", header: "Role", width: 130, minWidth: 120, cell: (item) => humanizeEnum(item.role) },
       { id: "product-status", header: "AMS access", width: 130, minWidth: 110, cell: (item) => humanizeEnum(item.product_status ?? "ACTIVE") },
-      { id: "status", header: "Status", width: 120, minWidth: 110, cell: (item) => userStatusBadge(item.status) },
+      { id: "status", header: "Account status", width: 130, minWidth: 110, cell: (item) => userStatusBadge(item.status) },
       {
         id: "created",
         header: "Created",
@@ -739,6 +740,7 @@ export function AdministrationPage() {
         password: "",
         role: user.role,
         status: user.status,
+        productStatus: user.product_status,
       });
     },
   });

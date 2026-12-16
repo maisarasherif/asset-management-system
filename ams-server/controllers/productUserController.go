@@ -199,7 +199,7 @@ func UpdateUser(pool *pgxpool.Pool, product string) gin.HandlerFunc {
 		}
 		saveManagedUser(pool, c, product, dto.PatchUserInput{
 			FirstName: &input.FirstName, LastName: &input.LastName, Email: &input.Email,
-			Role: &input.Role, Status: &input.Status,
+			Role: &input.Role, Status: &input.Status, ProductStatus: input.ProductStatus,
 		})
 	}
 }
@@ -258,19 +258,33 @@ func saveManagedUser(pool *pgxpool.Pool, c *gin.Context, product string, input d
 	if !checkManagedRole(c, product, actorRole, previousRole, "manage") || !checkManagedRole(c, product, actorRole, role, "manage") {
 		return
 	}
+	nextProductStatus := productStatus
+	if input.ProductStatus != nil {
+		if !isSuperAdminRole(actorRole) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "only SUPER ADMIN can change product access"})
+			return
+		}
+		if previousRole == "SUPER_ADMIN" || role == "SUPER_ADMIN" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "SUPER ADMIN has access to both products"})
+			return
+		}
+		nextProductStatus = *input.ProductStatus
+	}
+	productStatusChanged := nextProductStatus != productStatus
 	update.Role = accountRoleForProduct(product, role)
 	_, err = queries.UpdateUser(ctx, update)
-	if err == nil && role != previousRole {
+	if err == nil && (role != previousRole || productStatusChanged) {
 		if role == "SUPER_ADMIN" {
 			err = queries.DeleteProductAssignmentForUser(ctx, id)
 		} else {
 			_, err = queries.UpsertProductAccess(ctx, db.UpsertProductAccessParams{
-				UserID: id, ProductKey: product, ProductRole: role, Status: productStatus,
+				UserID: id, ProductKey: product, ProductRole: role, Status: nextProductStatus,
 			})
 		}
 	}
 	emailChanged := update.Email != user.Email
-	if err == nil && (emailChanged || (update.Status == "SUSPENDED" && user.Status != update.Status)) {
+	if err == nil && (emailChanged || (update.Status == "SUSPENDED" && user.Status != update.Status) ||
+		(productStatus == "ACTIVE" && productStatusChanged)) {
 		err = queries.UpdateUserToken(ctx, db.UpdateUserTokenParams{UserID: id, Token: ""})
 	}
 	if err == nil && emailChanged {
@@ -283,6 +297,9 @@ func saveManagedUser(pool *pgxpool.Pool, c *gin.Context, product string, input d
 	details := "Updated user " + userLabel(update.FirstName, update.LastName, update.Email)
 	if user.Status != update.Status {
 		details += " (" + user.Status + " to " + update.Status + ")"
+	}
+	if productStatusChanged {
+		details += " (product access: " + productStatus + " to " + nextProductStatus + ")"
 	}
 	if finishUserManagement(ctx, tx, queries, c, product, "UPDATE_USER", id, update.Email, previousRole, role, details) {
 		c.JSON(http.StatusOK, gin.H{"message": "user updated successfully"})

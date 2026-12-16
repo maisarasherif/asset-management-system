@@ -178,6 +178,49 @@ func TestProductUserManagementCurrentAMSRole(t *testing.T) {
 	performJSONRequest(t, h.router, token, http.MethodGet, "/v1/users", nil, http.StatusForbidden)
 }
 
+func TestProductUserManagementAMSAccessStatus(t *testing.T) {
+	h := setupIntegrationTest(t)
+	const email = "ams-access-status@example.com"
+	id := createProductUser(t, h, h.adminToken, "/v1/user", email, "USER")
+	token := loginProductUser(t, h, email, "AMS")
+	admin := createIntegrationUserToken(t, h.pool, "AMS", "Admin", "status-admin@example.com", "status-password", "ADMIN")
+	path := "/v1/user/" + id
+	performJSONRequest(t, h.router, admin, http.MethodPatch, path, map[string]string{"product_status": "SUSPENDED"}, http.StatusForbidden)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPatch, path, map[string]string{"product_status": "SUSPENDED"}, http.StatusOK)
+	assertProductSessionEnded(t, h, token, "PRODUCT_ACCESS_LOST")
+	user := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, path, nil, http.StatusOK))
+	assertField(t, user, "status", "ACTIVE")
+	assertField(t, user, "product_status", "SUSPENDED")
+	performJSONRequest(t, h.router, admin, http.MethodPatch, path, map[string]string{"product_status": "ACTIVE"}, http.StatusForbidden)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]string{
+		"first_name": "Test", "last_name": "Account", "email": email, "role": "USER",
+		"status": "ACTIVE", "product_status": "ACTIVE",
+	}, http.StatusOK)
+	performJSONRequest(t, h.router, token, http.MethodGet, "/v1/session", nil, http.StatusUnauthorized)
+	loginProductUser(t, h, email, "AMS")
+}
+
+func TestProductUserManagementHRAccessStatus(t *testing.T) {
+	h := setupIntegrationTest(t)
+	const email = "hr-access-status@example.com"
+	id := createProductUser(t, h, h.adminToken, hrUsersPath, email, "VIEWER")
+	token := loginProductUser(t, h, email, "HR_ADMIN")
+	admin := createHRIntegrationUserToken(t, h, "access-status-admin@example.com", "ADMIN")
+	path := hrUsersPath + "/" + id
+	performJSONRequest(t, h.router, admin, http.MethodPatch, path, map[string]string{"product_status": "SUSPENDED"}, http.StatusForbidden)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPatch, path, map[string]string{"product_status": "SUSPENDED"}, http.StatusOK)
+	assertProductSessionEnded(t, h, token, "PRODUCT_ACCESS_LOST")
+	performJSONRequest(t, h.router, admin, http.MethodPatch, path, map[string]string{"product_status": "ACTIVE"}, http.StatusForbidden)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]string{
+		"first_name": "Test", "last_name": "Account", "email": email, "role": "VIEWER",
+		"status": "ACTIVE", "product_status": "ACTIVE",
+	}, http.StatusOK)
+	performJSONRequest(t, h.router, token, http.MethodGet, "/v1/session", nil, http.StatusUnauthorized)
+	newSession := loginProductUser(t, h, email, "HR_ADMIN")
+	current := decodeObject(t, performJSONRequest(t, h.router, newSession, http.MethodGet, "/v1/session", nil, http.StatusOK))
+	assertField(t, current, "role", "VIEWER")
+}
+
 func TestProductUserManagementConcurrentGrant(t *testing.T) {
 	h := setupIntegrationTest(t)
 	ctx := context.Background()

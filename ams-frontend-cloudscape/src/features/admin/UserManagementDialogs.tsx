@@ -16,6 +16,8 @@ export type UserEditor =
       password: string;
       role: Role;
       status: UserStatus;
+      productStatus?: UserStatus | "REVOKED";
+      product_status?: UserStatus;
     }
   | null;
 
@@ -39,6 +41,8 @@ const USER_STATUS_OPTIONS: SelectProps.Option[] = [
   { label: "Active", value: "ACTIVE" },
   { label: "Suspended", value: "SUSPENDED" },
 ];
+
+const REVOKED_ACCESS_OPTION = { label: "Revoked", value: "REVOKED", disabled: true };
 
 export function UserEditorModal({
   editor,
@@ -74,6 +78,9 @@ export function UserEditorModal({
   const selectedStatusOption =
     USER_STATUS_OPTIONS.find((option) => option.value === draft?.status) ??
     USER_STATUS_OPTIONS[0];
+  const showProductAccess = canManageSuperAdmins && draft?.mode === "edit"
+    && editor?.role !== "SUPER_ADMIN" && draft.role !== "SUPER_ADMIN";
+  const selectedAccess = draft?.product_status ?? draft?.productStatus ?? "ACTIVE";
 
   return (
     <Modal
@@ -83,7 +90,12 @@ export function UserEditorModal({
       footer={
         <SpaceBetween direction="horizontal" size="xs">
           <Button onClick={onDismiss}>Cancel</Button>
-          <Button loading={loading} variant="primary" onClick={() => draft && onSubmit(draft)}>
+          <Button loading={loading} variant="primary" onClick={() => draft && onSubmit({
+            ...draft,
+            product_status: showProductAccess && draft.product_status !== draft.productStatus
+              ? draft.product_status
+              : undefined,
+          })}>
             {draft?.mode === "edit" ? "Save changes" : "Create user"}
           </Button>
         </SpaceBetween>
@@ -144,9 +156,9 @@ export function UserEditorModal({
             }
           />
         </FormField>
-        <FormField label="Status">
+        <FormField label={product === "AMS" ? "Account status" : "Status"}>
           <Select
-            ariaLabel="Status"
+            ariaLabel={product === "AMS" ? "Account status" : "Status"}
             options={USER_STATUS_OPTIONS}
             selectedOption={selectedStatusOption}
             onChange={({ detail }) =>
@@ -160,6 +172,20 @@ export function UserEditorModal({
             }
           />
         </FormField>
+        {showProductAccess && (
+          <FormField label={product === "AMS" ? "AMS access" : "HR/Admin access"} description="The account must also be active to sign in.">
+            <Select
+              options={selectedAccess === "REVOKED" ? [...USER_STATUS_OPTIONS, REVOKED_ACCESS_OPTION] : USER_STATUS_OPTIONS}
+              selectedOption={USER_STATUS_OPTIONS.find((option) => option.value === selectedAccess) ?? REVOKED_ACCESS_OPTION}
+              onChange={({ detail }) => {
+                const value = detail.selectedOption.value;
+                if (value === "ACTIVE" || value === "SUSPENDED") {
+                  setDraft((current) => current && { ...current, product_status: value });
+                }
+              }}
+            />
+          </FormField>
+        )}
       </SpaceBetween>
     </Modal>
   );

@@ -789,6 +789,7 @@ export interface UpdateUserInput {
   email: string;
   role: Role;
   status: UserStatus;
+  product_status?: UserStatus;
 }
 
 export interface UserAccount {
