@@ -129,6 +129,7 @@ func TestProductUserManagementAuditRollback(t *testing.T) {
 	const email = "rollback-hr@example.com"
 	id := createProductUser(t, h, h.adminToken, hrUsersPath, email, "USER")
 	token := loginProductUser(t, h, email, "HR_ADMIN")
+	link := seedRecoveryLink(t, h, uuid.MustParse(id))
 	_, err := h.pool.Exec(ctx, `
 		CREATE FUNCTION reject_product_user_audit() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN RAISE EXCEPTION 'controlled audit failure'; END $$;
@@ -150,10 +151,12 @@ func TestProductUserManagementAuditRollback(t *testing.T) {
 		"status": "SUSPENDED", "role": "VIEWER",
 	}, http.StatusInternalServerError)
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, hrUsersPath+"/"+id+"/password", map[string]string{"new_password": "new-password"}, http.StatusInternalServerError)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPatch, hrUsersPath+"/"+id, map[string]string{"email": "rollback-edited@example.com"}, http.StatusInternalServerError)
 	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, hrUsersPath+"/"+id, nil, http.StatusInternalServerError)
 	session := decodeObject(t, performJSONRequest(t, h.router, token, http.MethodGet, "/v1/session", nil, http.StatusOK))
 	assertField(t, session, "role", "USER")
 	loginProductUser(t, h, email, "HR_ADMIN")
+	performJSONRequest(t, h.router, "", http.MethodPost, "/v1/reset-password", map[string]string{"token": link, "new_password": "Still-Valid-Password123!"}, http.StatusOK)
 }
 
 func TestProductUserManagementCurrentAMSRole(t *testing.T) {

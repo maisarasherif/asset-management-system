@@ -67,6 +67,7 @@ Implementation starts after all in-scope decision tickets are resolved, the rema
 - The owner removed delivery retry and dispatch eligibility from this plan. The audit retains the findings for [corrected destinations](../../docs/audits/bug-audit.md#L914), [obsolete queued reminders](../../docs/audits/bug-audit.md#L931) and [duplicate delivery on retry](../../docs/audits/bug-audit.md#L949).
 - The owner removed [opening shared Equipment Showcase links](../../docs/audits/bug-audit.md#L247) from this plan.
 - The owner removed [preserving special characters in tracker PDFs](../../docs/audits/bug-audit.md#L582) from this plan.
-- The [original administrator at startup](./issues/27-admin-bootstrap.md) and [HR/Admin ClickUp destinations](./issues/28-hr-clickup-destinations.md) are deferred for separate review.
+- The owner removed [the original administrator at startup](../../docs/audits/bug-audit.md#L63) from this plan.
+- [HR/Admin ClickUp destinations](./issues/28-hr-clickup-destinations.md) remain deferred for separate review.
 - Retrospective repair campaigns, reconstruction of missing history, bulk reassignment, replay of past reminders and production data cleanup. Planning includes preservation of existing valid data and safe handling of ambiguous cases during migration.
 - Executing fixes, modifying application code, running live regression suites and deploying changes during charting. The separately documented legacy maintenance cutover is outside the 56 findings.

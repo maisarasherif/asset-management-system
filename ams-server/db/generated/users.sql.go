@@ -574,6 +574,16 @@ func (q *Queries) LockUserManagementAccounts(ctx context.Context, userIds []uuid
 	return items, nil
 }
 
+const revokePasswordResetLinks = `-- name: RevokePasswordResetLinks :exec
+UPDATE password_reset_tokens SET used_at = now()
+WHERE user_id = $1 AND used_at IS NULL
+`
+
+func (q *Queries) RevokePasswordResetLinks(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokePasswordResetLinks, userID)
+	return err
+}
+
 const updateUser = `-- name: UpdateUser :execrows
 UPDATE users
 SET first_name = $1, last_name = $2, email = $3, role = $4, status = $5, updated_at = NOW()

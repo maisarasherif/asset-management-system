@@ -312,6 +312,60 @@ test.describe("forgot-password API and reset semantics", () => {
       await api.dispose();
     }
   });
+
+  test("an emailed reset link stops working after an administrator corrects the email", async ({ page }) => {
+    test.skip(!DATABASE_URL || !RESET_EMAIL_JOB_ENCRYPTION_KEY, "Reset job inspection requires the isolated database and encryption key.");
+    const api = await playwrightRequest.newContext();
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const oldEmail = `p5-before-${suffix}@example.com`;
+    const email = `p5-after-${suffix}@example.com`;
+    const initialPassword = `Initial-${suffix}-Password123!`;
+    const nextPassword = `Recovered-${suffix}-Password123!`;
+    let adminToken = "";
+    let user: CreatedUser | undefined;
+
+    async function requestLink(address: string) {
+      const response = await api.post(`${API_BASE_URL}/forgot-password`, { data: { email: address } });
+      expect(response.status()).toBe(200);
+      const payload = decryptResetPayload(await waitForPasswordResetJobArgs(address));
+      const link = new URL(payload.reset_url);
+      return link.pathname + link.search;
+    }
+
+    async function submitLink(link: string) {
+      await page.goto(link);
+      await page.getByRole("textbox", { name: "New password", exact: true }).fill(nextPassword);
+      await page.getByRole("textbox", { name: "Confirm new password" }).fill(nextPassword);
+      await page.getByRole("button", { name: "Reset password" }).click();
+    }
+
+    try {
+      adminToken = (await loginApi(api, ADMIN_EMAIL!, ADMIN_PASSWORD!)).token!;
+      user = await createUser(api, adminToken, {
+        first_name: "Recovery", last_name: "Account", email: oldEmail, password: initialPassword, role: "USER",
+      });
+      const member = await loginApi(api, oldEmail, initialPassword);
+      const oldLink = await requestLink(oldEmail);
+      const changed = await api.patch(`${API_BASE_URL}/user/${user.user_id}`, {
+        headers: { Authorization: `Bearer ${adminToken}` }, data: { email },
+      });
+      expect(changed.status()).toBe(200);
+      const oldSession = await api.get(`${API_BASE_URL}/session`, {
+        headers: { Authorization: `Bearer ${member.token}` },
+      });
+      expect(oldSession.status()).toBe(401);
+
+      await submitLink(oldLink);
+      await expect(page.getByText("This link is invalid or has expired.")).toBeVisible();
+      await submitLink(await requestLink(email));
+      await expect(page).toHaveURL(/\/login$/);
+      await loginStaff(page, email, nextPassword);
+      await expect(page).toHaveURL(/\/dashboard$/);
+    } finally {
+      if (adminToken) await deleteUserIfPresent(api, adminToken, user?.user_id);
+      await api.dispose();
+    }
+  });
 });
 
 test.describe("forgot-password operational visibility", () => {
@@ -327,7 +381,7 @@ test.describe("forgot-password operational visibility", () => {
     await page.goto("/administration");
     await expect(page.getByRole("button", { name: "Background jobs" })).toBeVisible();
 
-    await page.goto("/v1/admin/jobs");
+    await page.goto(`${API_BASE_URL}/admin/jobs`);
     await expect(page).toHaveTitle(/River/);
     await expect(page.getByText("Jobs").first()).toBeVisible();
   });

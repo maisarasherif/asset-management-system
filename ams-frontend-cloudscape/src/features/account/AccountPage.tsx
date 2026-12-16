@@ -37,7 +37,9 @@ export function AccountPage() {
       setNewPassword("");
       setConfirmPassword("");
       setErrorMessage("");
-      success("Password updated", "Your account password has been changed.");
+      logout();
+      navigate("/login", { replace: true });
+      success("Password updated", "Sign in with your new password.");
     },
     onError: (mutationError: Error) => {
       setErrorMessage(mutationError.message);

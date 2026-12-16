@@ -269,8 +269,12 @@ func saveManagedUser(pool *pgxpool.Pool, c *gin.Context, product string, input d
 			})
 		}
 	}
-	if err == nil && update.Status == "SUSPENDED" && user.Status != update.Status {
+	emailChanged := update.Email != user.Email
+	if err == nil && (emailChanged || (update.Status == "SUSPENDED" && user.Status != update.Status)) {
 		err = queries.UpdateUserToken(ctx, db.UpdateUserTokenParams{UserID: id, Token: ""})
+	}
+	if err == nil && emailChanged {
+		err = queries.RevokePasswordResetLinks(ctx, id)
 	}
 	if err != nil {
 		writeUserError(c, err)
@@ -353,6 +357,9 @@ func AdminUpdateUserPassword(pool *pgxpool.Pool, product string) gin.HandlerFunc
 		}
 		if err == nil {
 			err = queries.UpdateUserToken(ctx, db.UpdateUserTokenParams{UserID: id, Token: ""})
+		}
+		if err == nil {
+			err = queries.RevokePasswordResetLinks(ctx, id)
 		}
 		if err != nil {
 			writeUserError(c, err)

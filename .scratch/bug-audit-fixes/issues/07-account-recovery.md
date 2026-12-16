@@ -43,4 +43,4 @@ The owner confirmed that email matching ignores letter case, existing duplicates
 
 #### Effect on earlier and later decisions
 
-Account-wide revocation applies to email and password changes. Product-only changes still use current authorization and preserve access to unaffected products under the [AMS access decision](./01-access.md). The [administrator audit decision](./06-administration.md) includes link revocation as part of the same transaction where required. The [original administrator startup decision](./27-admin-bootstrap.md) remains deferred and inherits these identity and credential rules.
+Account-wide revocation applies to email and password changes. Product-only changes still use current authorization and preserve access to unaffected products under the [AMS access decision](./01-access.md). The [administrator audit decision](./06-administration.md) includes link revocation as part of the same transaction where required.

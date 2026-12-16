@@ -26,10 +26,10 @@ RECLAIM_TEST_PORTS="${RECLAIM_TEST_PORTS:-0}"
 RUN_GO_REGRESSION="${RUN_GO_REGRESSION:-${RUN_REGRESSION:-0}}"
 VERIFY_MAINTENANCE_UPGRADE="${VERIFY_MAINTENANCE_UPGRADE:-0}"
 RUN_NEWMAN="${RUN_NEWMAN:-1}"
-NEWMAN_COLLECTIONS="${NEWMAN_COLLECTIONS:-tests/regression/api/system-api-smoke.postman_collection.json tests/regression/api/admin-surface-regression.postman_collection.json tests/regression/api/routine-maintenance.postman_collection.json tests/regression/api/spare-parts-inventory.postman_collection.json tests/regression/api/shared-work-orders.postman_collection.json tests/regression/api/ams-overview.postman_collection.json tests/regression/api/template-catalog.postman_collection.json tests/regression/api/client-asset-certificates.postman_collection.json tests/regression/api/single-asset-equipment.postman_collection.json tests/regression/api/equipment-showcase.postman_collection.json tests/regression/api/hr-admin-product.postman_collection.json tests/regression/api/generated-renewal-certificates.postman_collection.json}"
+NEWMAN_COLLECTIONS="${NEWMAN_COLLECTIONS:-tests/regression/api/system-api-smoke.postman_collection.json tests/regression/api/admin-surface-regression.postman_collection.json tests/regression/api/routine-maintenance.postman_collection.json tests/regression/api/spare-parts-inventory.postman_collection.json tests/regression/api/shared-work-orders.postman_collection.json tests/regression/api/ams-overview.postman_collection.json tests/regression/api/template-catalog.postman_collection.json tests/regression/api/client-asset-certificates.postman_collection.json tests/regression/api/single-asset-equipment.postman_collection.json tests/regression/api/equipment-showcase.postman_collection.json tests/regression/api/hr-admin-product.postman_collection.json tests/regression/api/password-recovery.postman_collection.json tests/regression/api/generated-renewal-certificates.postman_collection.json}"
 RUN_PLAYWRIGHT="${RUN_PLAYWRIGHT:-1}"
 E2E_PROFILE="${E2E_PROFILE:-default}"
-DEFAULT_E2E_SPECS="../tests/regression/e2e/whole-app-regression.spec.ts ../tests/regression/e2e/hr-admin-product.spec.ts ../tests/regression/e2e/generated-renewal-certificates.spec.ts"
+DEFAULT_E2E_SPECS="../tests/regression/e2e/whole-app-regression.spec.ts ../tests/regression/e2e/hr-admin-product.spec.ts ../tests/regression/e2e/forgot-password.spec.ts ../tests/regression/e2e/generated-renewal-certificates.spec.ts"
 case "$E2E_PROFILE" in
   default) ;;
   certificates-final|maintenance-final)
@@ -286,6 +286,9 @@ start_api() {
 	    export DATABASE_URL="$TEST_DATABASE_URL"
 	    export PORT="$API_PORT"
 	    export ALLOWED_ORIGIN="$FRONTEND_BASE_URL"
+    export FRONTEND_BASE_URL
+    # Keep recovery emails in the isolated River queue for inspection.
+    export SMTP_HOST=""
 	    export SEED_ADMIN_EMAIL="$ADMIN_EMAIL"
 	    export SEED_ADMIN_PASSWORD="$ADMIN_PASSWORD"
 	    export LOGIN_RATE_LIMIT="${LOGIN_RATE_LIMIT:-200}"
@@ -455,6 +458,8 @@ API_BINARY="$RUN_DIR/ams-server-e2e"
 STORAGE_CLEANUP_BINARY="$RUN_DIR/test-storage-cleanup"
 export APP_ENV=test
 export DATABASE_URL="$TEST_DATABASE_URL"
+export RESET_EMAIL_JOB_ENCRYPTION_KEY
+RESET_EMAIL_JOB_ENCRYPTION_KEY="$(python3 -c 'import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())')"
 export AMS_TEST_STORAGE_PREFIX="ams-e2e/$(python3 -c 'import uuid; print(uuid.uuid4())')/"
 export AMS_TEST_STORAGE_MANIFEST="$RUN_DIR/storage-objects.txt"
 export AMS_ISSUANCE_TEST_FAULT_TOKEN="$(python3 -c 'import uuid; print(uuid.uuid4())')"

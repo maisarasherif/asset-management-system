@@ -5,12 +5,15 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 
@@ -45,12 +48,34 @@ type PasswordResetEmailPayload struct {
 
 type PasswordResetEmailWorker struct {
 	river.WorkerDefaults[PasswordResetEmailArgs]
+	pool *pgxpool.Pool
 }
 
 func (w *PasswordResetEmailWorker) Work(ctx context.Context, job *river.Job[PasswordResetEmailArgs]) error {
 	payload, err := DecryptPasswordResetPayload(job.Args.PayloadEncrypted, job.Args.PayloadNonce)
 	if err != nil {
 		return fmt.Errorf("password reset email payload decrypt failed")
+	}
+
+	resetURL, err := url.Parse(payload.ResetURL)
+	if err != nil || resetURL.Query().Get("token") == "" {
+		return fmt.Errorf("password reset email link is invalid")
+	}
+	tokenHash := PasswordResetTokenHash(resetURL.Query().Get("token"))
+	var deliver bool
+	err = w.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM password_reset_tokens prt
+			JOIN users u ON u.user_id = prt.user_id
+			WHERE prt.token_hash = $1 AND prt.used_at IS NULL
+			  AND prt.expires_at > clock_timestamp() AND u.status = 'ACTIVE' AND u.email = $2
+		)
+	`, tokenHash, job.Args.ToAddress).Scan(&deliver)
+	if err != nil {
+		return fmt.Errorf("check password reset email eligibility: %w", err)
+	}
+	if !deliver {
+		return nil
 	}
 
 	body := renderPasswordResetEmail(job.Args.TemplateKey, payload)
@@ -72,7 +97,7 @@ func StartRiver(ctx context.Context, pool *pgxpool.Pool) (*river.Client[pgx.Tx],
 	}
 
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &PasswordResetEmailWorker{})
+	river.AddWorker(workers, &PasswordResetEmailWorker{pool: pool})
 	river.AddWorker(workers, &NotificationEmailWorker{pool: pool})
 	river.AddWorker(workers, &NotificationClickUpWorker{pool: pool})
 	river.AddWorker(workers, &HRAdminDocumentPurgeWorker{pool: pool})
@@ -210,6 +235,11 @@ func renderPasswordResetEmail(templateKey string, payload PasswordResetEmailPayl
 		</body>
 		</html>
 	`, expiresMinutes, resetURL)
+}
+
+func PasswordResetTokenHash(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
 }
 
 func BuildResetURL(rawToken string) string {

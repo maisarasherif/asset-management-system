@@ -237,8 +237,6 @@ func UpdatePassword(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
-
 		userID, err := utils.GetUserIdFromContext(c)
 		if err != nil {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
@@ -251,9 +249,29 @@ func UpdatePassword(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			writeUserError(c, err)
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
+		if _, err := queries.LockUserManagementAccounts(ctx, []uuid.UUID{parsedUserID}); err != nil {
+			writeUserError(c, err)
+			return
+		}
+		account, err := queries.GetUserSessionByID(ctx, parsedUserID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			writeUserError(c, err)
+			return
+		}
+		if account.Status != "ACTIVE" || account.Token == "" || account.Token != c.GetString("accessToken") {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "session expired. Please sign in again."})
+			return
+		}
 		existingPassword, err := queries.GetUserPasswordByID(ctx, parsedUserID)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch user password"})
+			writeUserError(c, err)
 			return
 		}
 
@@ -271,18 +289,24 @@ func UpdatePassword(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		rows, err := queries.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
+		_, err = queries.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
 			Password: hashedPassword,
 			UserID:   parsedUserID,
 		})
+		if err == nil {
+			err = queries.UpdateUserToken(ctx, db.UpdateUserTokenParams{UserID: parsedUserID, Token: ""})
+		}
+		if err == nil {
+			err = queries.RevokePasswordResetLinks(ctx, parsedUserID)
+		}
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update password"})
+			writeUserError(c, err)
 			return
 		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-			return
-		}
+		utils.ClearAccessTokenCookie(c)
 
 		logger.Log.Info().
 			Str("user_id", userID).

@@ -46,9 +46,9 @@ The regression role must connect to the maintenance database (`postgres`), creat
 | `FRONTEND_PORT` | `14175` | Test frontend: `http://127.0.0.1:14175`. |
 | `RECLAIM_TEST_PORTS` | `0` | Fail on occupied ports. Explicit `1` permits stopping existing listeners on the configured test ports. |
 | `KEEP_DB` | `0` | Set `1` to retain the last database state at exit. |
-| `NEWMAN_COLLECTIONS` | Twelve below | Space-separated repository-relative paths. |
-| `E2E_SPECS` | Three below | Space-separated spec paths relative to the frontend directory. |
-| `E2E_PROFILE` | `default` | `certificates-final` selects 11 browser specs. `maintenance-final` adds spare parts inventory, shared work orders, AMS Overview, and Equipment Showcase. Explicit `E2E_SPECS` overrides either profile. |
+| `NEWMAN_COLLECTIONS` | Thirteen below | Space-separated repository-relative paths. |
+| `E2E_SPECS` | Four below | Space-separated spec paths relative to the frontend directory. |
+| `E2E_PROFILE` | `default` | `certificates-final` selects 12 browser specs. `maintenance-final` adds spare parts inventory, shared work orders, AMS Overview, and Equipment Showcase. Explicit `E2E_SPECS` overrides either profile. |
 | `VERIFY_MAINTENANCE_UPGRADE` | `0` | Set `1` to rehearse the upgrade from migration 000056 before the fresh install. |
 
 The runner still builds/starts the API and checks login for a Go-only invocation; it checks both test ports even with Playwright disabled. Flags select test layers, not a minimal infrastructure mode.
@@ -67,6 +67,7 @@ tests/regression/api/client-asset-certificates.postman_collection.json
 tests/regression/api/single-asset-equipment.postman_collection.json
 tests/regression/api/equipment-showcase.postman_collection.json
 tests/regression/api/hr-admin-product.postman_collection.json
+tests/regression/api/password-recovery.postman_collection.json
 tests/regression/api/generated-renewal-certificates.postman_collection.json
 ```
 
@@ -75,6 +76,7 @@ Default Playwright specs:
 ```text
 ../tests/regression/e2e/whole-app-regression.spec.ts
 ../tests/regression/e2e/hr-admin-product.spec.ts
+../tests/regression/e2e/forgot-password.spec.ts
 ../tests/regression/e2e/generated-renewal-certificates.spec.ts
 ```
 
@@ -1905,3 +1907,23 @@ bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 The change is limited to sidebar styling. The Go and Newman fixtures, shared smoke checks, and runner need no updates.
+
+## P5 password recovery after credential changes
+
+Changing an account's email or password through account management, self-service, or password recovery revokes outstanding reset links and existing sessions in the same transaction. The change uses the existing reset-link and session tables. A queued recovery email is skipped when its link has been used, revoked, or expired, or when the recipient is no longer the account's address. Recovery links already sent are checked again at redemption.
+
+Run from the Fedora test checkout root. The runner generates an isolated reset-email encryption key, disables SMTP delivery, and lets Playwright inspect the encrypted jobs in the test database.
+
+```bash
+RUN_GO_REGRESSION=1 \
+GO_TEST_RUN='TestPasswordRecovery|TestProductUserManagementAuditRollback|TestUpdatePassword|TestSuperAdminCanChangeUserPassword' \
+NEWMAN_COLLECTIONS='tests/regression/api/password-recovery.postman_collection.json tests/regression/api/system-api-smoke.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/forgot-password.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go recovery tests](../../ams-server/password_recovery_integration_test.go) check all three credential-change paths, existing sessions, fresh links, and a redemption racing an administrator reset. The [account audit tests](../../ams-server/product_user_management_integration_test.go) verify that a failed audit write also rolls back link revocation.
+- [Newman recovery collection](./api/password-recovery.postman_collection.json) checks the public recovery response and the session and sign-in behavior after credential changes. The shared system smoke collection now expects the old session to expire when the user changes their password.
+- [Playwright recovery spec](./e2e/forgot-password.spec.ts) opens the old emailed link after an administrator corrects the email, then uses a fresh link and signs in. The isolated runner includes the dedicated collection and spec by default. The shared whole-app browser spec does not exercise password recovery or password changes.
+
+Local verification on 16 December 2026 passed all eight focused Go tests in `run.NY2omb`. The dedicated Newman collection and system API smoke collection passed in `run.f35ieA`, along with all eight password-recovery Playwright cases. The frontend production build also passed.

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 	"github.com/maisarasherif/asset-management-system/ams-server/logger"
 	"github.com/maisarasherif/asset-management-system/ams-server/utils"
 	"github.com/riverqueue/river"
@@ -36,8 +37,9 @@ type resetPasswordRequest struct {
 }
 
 type resetTokenUser struct {
-	UserID uuid.UUID
-	Email  string
+	UserID       uuid.UUID
+	Email        string
+	PasswordHash string
 }
 
 func ForgotPassword(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) gin.HandlerFunc {
@@ -116,7 +118,7 @@ func ResetPassword(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		tokenHash := hashResetToken(strings.TrimSpace(input.Token))
+		tokenHash := utils.PasswordResetTokenHash(strings.TrimSpace(input.Token))
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
@@ -129,14 +131,23 @@ func ResetPassword(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		var user resetTokenUser
 		err = tx.QueryRow(ctx, `
-			SELECT prt.user_id, u.email
-			FROM password_reset_tokens prt
-			JOIN users u ON u.user_id = prt.user_id
-			WHERE prt.token_hash = $1
-			  AND prt.used_at IS NULL
-			  AND prt.expires_at > NOW()
-			FOR UPDATE OF prt
-		`, tokenHash).Scan(&user.UserID, &user.Email)
+			SELECT user_id FROM password_reset_tokens
+			WHERE token_hash = $1 AND used_at IS NULL AND expires_at > clock_timestamp()
+		`, tokenHash).Scan(&user.UserID)
+		if err == nil {
+			// Credential writers lock the account before touching its reset links.
+			err = tx.QueryRow(ctx, "SELECT email FROM users WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE", user.UserID).Scan(&user.Email)
+		}
+		if err == nil {
+			var valid bool
+			err = tx.QueryRow(ctx, `
+				SELECT EXISTS (SELECT 1 FROM password_reset_tokens
+					WHERE token_hash = $1 AND user_id = $2 AND used_at IS NULL AND expires_at > clock_timestamp())
+			`, tokenHash, user.UserID).Scan(&valid)
+			if err == nil && !valid {
+				err = pgx.ErrNoRows
+			}
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": resetTokenInvalidMessage})
 			return
@@ -168,11 +179,7 @@ func ResetPassword(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		if _, err := tx.Exec(ctx, `
-			UPDATE password_reset_tokens
-			SET used_at = NOW()
-			WHERE user_id = $1 AND used_at IS NULL
-		`, user.UserID); err != nil {
+		if err := db.New(tx).RevokePasswordResetLinks(ctx, user.UserID); err != nil {
 			logger.Log.Error().Err(err).Str("user_id", user.UserID.String()).Msg("reset token consume failed")
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Something went wrong. Please try again."})
 			return
@@ -194,18 +201,26 @@ func createResetTokenAndEmailJob(ctx context.Context, pool *pgxpool.Pool, riverC
 	}
 	defer tx.Rollback(ctx)
 
-	if _, err := tx.Exec(ctx, `
-		UPDATE password_reset_tokens
-		SET used_at = NOW()
-		WHERE user_id = $1 AND used_at IS NULL
-	`, user.UserID); err != nil {
+	var currentEmail, currentPassword string
+	err = tx.QueryRow(ctx, "SELECT email, password FROM users WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE", user.UserID).Scan(&currentEmail, &currentPassword)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if currentEmail != user.Email || currentPassword != user.PasswordHash {
+		return nil
+	}
+
+	if err := db.New(tx).RevokePasswordResetLinks(ctx, user.UserID); err != nil {
 		return err
 	}
 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO password_reset_tokens (user_id, token_hash)
 		VALUES ($1, $2)
-	`, user.UserID, hashResetToken(rawToken)); err != nil {
+	`, user.UserID, utils.PasswordResetTokenHash(rawToken)); err != nil {
 		return err
 	}
 
@@ -234,11 +249,11 @@ func createResetTokenAndEmailJob(ctx context.Context, pool *pgxpool.Pool, riverC
 func findPasswordResetUser(ctx context.Context, pool *pgxpool.Pool, normalizedEmail string) (resetTokenUser, error) {
 	var user resetTokenUser
 	err := pool.QueryRow(ctx, `
-		SELECT user_id, email
+		SELECT user_id, email, password
 		FROM users
-		WHERE LOWER(email) = $1
+		WHERE LOWER(email) = $1 AND status = 'ACTIVE'
 		LIMIT 1
-	`, normalizedEmail).Scan(&user.UserID, &user.Email)
+	`, normalizedEmail).Scan(&user.UserID, &user.Email, &user.PasswordHash)
 	return user, err
 }
 
@@ -285,11 +300,6 @@ func generateResetToken() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
-}
-
-func hashResetToken(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
 }
 
 func normalizeEmail(email string) string {

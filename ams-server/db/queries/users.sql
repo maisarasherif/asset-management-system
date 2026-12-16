@@ -106,6 +106,10 @@ DELETE FROM users WHERE user_id = sqlc.arg(user_id);
 UPDATE users SET token = $1, updated_at = NOW()
 WHERE user_id = sqlc.arg(user_id);
 
+-- name: RevokePasswordResetLinks :exec
+UPDATE password_reset_tokens SET used_at = now()
+WHERE user_id = $1 AND used_at IS NULL;
+
 -- name: CreateUserManagementAuditLog :one
 INSERT INTO user_management_audit_logs (
     actor_user_id,

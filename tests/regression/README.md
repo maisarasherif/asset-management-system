@@ -64,7 +64,7 @@ By default, the isolated runner includes the HR/Admin and generated-renewal coll
 
 The HR/Admin suites include the training matrix, document numbers on issued versions, and PDF and Excel export checks. [Focused and broader test commands](./TESTING_GUIDE.md#hr-training-and-compliance-matrix)
 
-For the generated certificate **Step 8 final gate**, select `E2E_PROFILE=certificates-final`. This runs the maintained Newman collections and expands browser coverage to 11 specs. Clear earlier focused overrides so they cannot restrict this run:
+For the generated certificate **Step 8 final gate**, select `E2E_PROFILE=certificates-final`. This runs the maintained Newman collections and expands browser coverage to 12 specs, including password recovery. Clear earlier focused overrides so they cannot restrict this run:
 
 ```bash
 RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \

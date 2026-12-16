@@ -398,10 +398,10 @@
           ]
         },
         {
-          "name": "Logout User",
+          "name": "Previous password session is revoked",
           "request": {
-            "method": "POST",
-            "url": "{{baseUrl}}/logout"
+            "method": "GET",
+            "url": "{{baseUrl}}/session"
           },
           "event": [
             {
@@ -409,7 +409,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.response.to.have.status(200);"
+                  "pm.response.to.have.status(401);"
                 ]
               }
             }
