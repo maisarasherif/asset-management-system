@@ -92,14 +92,20 @@ test.describe("user management permissions", () => {
       expect(blocked.status()).toBe(403);
 
       await page.goto("/administration");
-      const row = page.getByRole("row").filter({ hasText: email });
+      const usersTable = page.getByRole("table").filter({
+        has: page.getByRole("columnheader", { name: "AMS access", exact: true }),
+      });
+      const row = usersTable.getByRole("row").filter({
+        has: page.getByRole("cell", { name: email, exact: true }),
+      });
       await expect(row).toContainText("Suspended");
       await row.getByRole("button", { name: "Edit", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Edit user" });
       await dialog.getByRole("button", { name: /^AMS access\b/ }).click();
       await page.getByRole("option", { name: "Active", exact: true }).click();
       await dialog.getByRole("button", { name: "Save changes" }).click();
-      await expect(row).not.toContainText("Suspended");
+      await expect(dialog).toBeHidden();
+      await expect(row.getByRole("cell", { name: "Active", exact: true })).toHaveCount(2);
       expect((await loginApi(api, email, password)).role).toBe("USER");
     } finally {
       if (adminToken) await deleteUserIfPresent(api, adminToken, user?.user_id);
