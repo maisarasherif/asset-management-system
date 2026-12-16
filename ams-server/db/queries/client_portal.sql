@@ -19,7 +19,7 @@ SELECT
 FROM assets a
 JOIN projects p ON p.project_id = a.assigned_project_id
 JOIN user_project_access upa ON upa.project_id = p.project_id
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
 WHERE a.asset_id = sqlc.arg(asset_id)
   AND upa.user_id = sqlc.arg(user_id)
   AND upa.status = 'ACTIVE'
@@ -48,7 +48,7 @@ SELECT DISTINCT
 FROM assets a
 JOIN projects p ON p.project_id = a.assigned_project_id
 JOIN user_project_access upa ON upa.project_id = p.project_id
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
 WHERE upa.user_id = sqlc.arg(user_id)
   AND upa.status = 'ACTIVE'
   AND p.status = 'ACTIVE'
@@ -64,7 +64,7 @@ SELECT COUNT(DISTINCT a.asset_id)
 FROM assets a
 JOIN projects p ON p.project_id = a.assigned_project_id
 JOIN user_project_access upa ON upa.project_id = p.project_id
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
 WHERE upa.user_id = sqlc.arg(user_id)
   AND upa.status = 'ACTIVE'
   AND p.status = 'ACTIVE'
@@ -107,7 +107,7 @@ WHERE c.asset_id = sqlc.arg(asset_id)
       FROM assets a
       JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE a.asset_id = c.asset_id
         AND upa.user_id = sqlc.arg(user_id)
         AND upa.status = 'ACTIVE'
@@ -145,7 +145,7 @@ WHERE c.asset_id = sqlc.arg(asset_id)
       FROM assets a
       JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE a.asset_id = c.asset_id
         AND upa.user_id = sqlc.arg(user_id)
         AND upa.status = 'ACTIVE'
@@ -161,7 +161,7 @@ JOIN components c ON c.component_id = cert.component_id
 JOIN assets a ON a.asset_id = c.asset_id
 JOIN projects p ON p.project_id = a.assigned_project_id
 JOIN user_project_access upa ON upa.project_id = p.project_id
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
 WHERE cert.certificate_id = sqlc.arg(certificate_id)
   AND upa.user_id = sqlc.arg(user_id)
   AND upa.status = 'ACTIVE'
@@ -199,7 +199,7 @@ WHERE c.asset_id = sqlc.arg(asset_id)
       FROM assets a
       JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE a.asset_id = c.asset_id
         AND upa.user_id = sqlc.arg(user_id)
         AND upa.status = 'ACTIVE'
@@ -230,7 +230,7 @@ WHERE c.asset_id = sqlc.arg(asset_id)
       FROM assets a
       JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE a.asset_id = c.asset_id
         AND upa.user_id = sqlc.arg(user_id)
         AND upa.status = 'ACTIVE'
@@ -282,7 +282,7 @@ WHERE c.asset_id = sqlc.arg(asset_id)
       FROM assets a
       JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE a.asset_id = c.asset_id
         AND upa.user_id = sqlc.arg(user_id)
         AND upa.status = 'ACTIVE'
@@ -306,7 +306,7 @@ WHERE c.asset_id = sqlc.arg(asset_id)
       FROM assets a
       JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE a.asset_id = c.asset_id
         AND upa.user_id = sqlc.arg(user_id)
         AND upa.status = 'ACTIVE'
@@ -328,7 +328,7 @@ WHERE c.asset_id = sqlc.arg(asset_id)
       FROM assets a
       JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE a.asset_id = c.asset_id
         AND upa.user_id = sqlc.arg(user_id)
         AND upa.status = 'ACTIVE'
@@ -350,7 +350,7 @@ WHERE c.asset_id = sqlc.arg(asset_id)
       FROM assets a
       JOIN projects p ON p.project_id = a.assigned_project_id
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE a.asset_id = c.asset_id
         AND upa.user_id = sqlc.arg(user_id)
         AND upa.status = 'ACTIVE'

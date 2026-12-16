@@ -115,15 +115,15 @@ WHERE (sqlc.narg(filter_asset)::uuid IS NULL OR w.asset_id = sqlc.narg(filter_as
   AND strpos(lower(concat_ws(' ', w.display_id, w.title, w.description, w.asset_number, w.asset_name, w.component_name)), lower(sqlc.arg(search)::text)) > 0;
 
 -- name: ListMaintenanceTechnicians :many
-SELECT user_id, first_name, last_name, email FROM users
-WHERE status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN')
+SELECT user_id, first_name, last_name, email FROM ams_accounts
+WHERE status = 'ACTIVE' AND product_status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN')
   AND strpos(lower(concat_ws(' ', first_name, last_name, email)), lower(sqlc.arg(search)::text)) > 0
 ORDER BY first_name, last_name, user_id LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 
 -- name: CountMaintenanceTechnicians :one
-SELECT count(*) FROM users
-WHERE status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN')
+SELECT count(*) FROM ams_accounts
+WHERE status = 'ACTIVE' AND product_status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN')
   AND strpos(lower(concat_ws(' ', first_name, last_name, email)), lower(sqlc.arg(search)::text)) > 0;
 
 -- name: IsMaintenanceTechnician :one
-SELECT EXISTS (SELECT 1 FROM users WHERE user_id = $1 AND status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN'));
+SELECT EXISTS (SELECT 1 FROM ams_accounts WHERE user_id = $1 AND status = 'ACTIVE' AND product_status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN'));

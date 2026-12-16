@@ -68,8 +68,8 @@ func (q *Queries) CountMaintenancePlans(ctx context.Context, arg CountMaintenanc
 }
 
 const countMaintenanceTechnicians = `-- name: CountMaintenanceTechnicians :one
-SELECT count(*) FROM users
-WHERE status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN')
+SELECT count(*) FROM ams_accounts
+WHERE status = 'ACTIVE' AND product_status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN')
   AND strpos(lower(concat_ws(' ', first_name, last_name, email)), lower($1::text)) > 0
 `
 
@@ -326,7 +326,7 @@ func (q *Queries) GetMaintenanceWorkOrderDetail(ctx context.Context, workOrderID
 }
 
 const isMaintenanceTechnician = `-- name: IsMaintenanceTechnician :one
-SELECT EXISTS (SELECT 1 FROM users WHERE user_id = $1 AND status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN'))
+SELECT EXISTS (SELECT 1 FROM ams_accounts WHERE user_id = $1 AND status = 'ACTIVE' AND product_status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN'))
 `
 
 func (q *Queries) IsMaintenanceTechnician(ctx context.Context, userID uuid.UUID) (bool, error) {
@@ -411,8 +411,8 @@ func (q *Queries) ListMaintenancePlans(ctx context.Context, arg ListMaintenanceP
 }
 
 const listMaintenanceTechnicians = `-- name: ListMaintenanceTechnicians :many
-SELECT user_id, first_name, last_name, email FROM users
-WHERE status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN')
+SELECT user_id, first_name, last_name, email FROM ams_accounts
+WHERE status = 'ACTIVE' AND product_status = 'ACTIVE' AND role IN ('USER','ADMIN','SUPER_ADMIN')
   AND strpos(lower(concat_ws(' ', first_name, last_name, email)), lower($1::text)) > 0
 ORDER BY first_name, last_name, user_id LIMIT $3 OFFSET $2
 `

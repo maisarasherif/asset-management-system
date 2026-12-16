@@ -10,41 +10,58 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countUserManagementAuditLogs = `-- name: CountUserManagementAuditLogs :one
 SELECT COUNT(*) FROM user_management_audit_logs
-WHERE strpos(lower(concat_ws(' ', actor_email, target_email, action)), lower($1::text)) > 0
-  AND ($2::text = '' OR lower(action) = lower($2))
+WHERE (product_key = $1::text OR ($2::boolean AND product_key IS NULL))
+  AND strpos(lower(concat_ws(' ', actor_email, target_email, action)), lower($3::text)) > 0
+  AND ($4::text = '' OR lower(action) = lower($4))
 `
 
 type CountUserManagementAuditLogsParams struct {
-	SearchText   string `json:"search_text"`
-	FilterAction string `json:"filter_action"`
+	ProductKey    string `json:"product_key"`
+	IncludeLegacy bool   `json:"include_legacy"`
+	SearchText    string `json:"search_text"`
+	FilterAction  string `json:"filter_action"`
 }
 
 func (q *Queries) CountUserManagementAuditLogs(ctx context.Context, arg CountUserManagementAuditLogsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUserManagementAuditLogs, arg.SearchText, arg.FilterAction)
+	row := q.db.QueryRow(ctx, countUserManagementAuditLogs,
+		arg.ProductKey,
+		arg.IncludeLegacy,
+		arg.SearchText,
+		arg.FilterAction,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const countUsers = `-- name: CountUsers :one
-SELECT COUNT(*) FROM users
-WHERE strpos(lower(concat_ws(' ', display_id, first_name, last_name, email)), lower($1::text)) > 0
-  AND ($2::text = '' OR lower(role) = lower($2))
-  AND ($3::text = '' OR lower(status) = lower($3))
+SELECT COUNT(*) FROM users u
+LEFT JOIN product_access pa ON pa.user_id = u.user_id AND pa.product_key = $1::text
+WHERE ((pa.user_id IS NOT NULL AND u.role <> 'SUPER_ADMIN') OR (u.role = 'SUPER_ADMIN' AND $1 = 'AMS'))
+  AND strpos(lower(concat_ws(' ', u.display_id, u.first_name, u.last_name, u.email)), lower($2::text)) > 0
+  AND ($3::text = '' OR (CASE WHEN u.role = 'SUPER_ADMIN' THEN u.role ELSE pa.product_role END) = $3)
+  AND ($4::text = '' OR u.status = $4)
 `
 
 type CountUsersParams struct {
+	ProductKey   string `json:"product_key"`
 	SearchText   string `json:"search_text"`
 	FilterRole   string `json:"filter_role"`
 	FilterStatus string `json:"filter_status"`
 }
 
 func (q *Queries) CountUsers(ctx context.Context, arg CountUsersParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUsers, arg.SearchText, arg.FilterRole, arg.FilterStatus)
+	row := q.db.QueryRow(ctx, countUsers,
+		arg.ProductKey,
+		arg.SearchText,
+		arg.FilterRole,
+		arg.FilterStatus,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -153,9 +170,10 @@ INSERT INTO user_management_audit_logs (
     target_role_before,
     target_role_after,
     details,
-    ip_address
+    ip_address,
+    product_key
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING
     audit_id,
     actor_user_id,
@@ -171,6 +189,20 @@ RETURNING
 `
 
 type CreateUserManagementAuditLogParams struct {
+	ActorUserID      *uuid.UUID  `json:"actor_user_id"`
+	ActorEmail       string      `json:"actor_email"`
+	Action           string      `json:"action"`
+	TargetUserID     *uuid.UUID  `json:"target_user_id"`
+	TargetEmail      string      `json:"target_email"`
+	TargetRoleBefore string      `json:"target_role_before"`
+	TargetRoleAfter  string      `json:"target_role_after"`
+	Details          string      `json:"details"`
+	IpAddress        string      `json:"ip_address"`
+	ProductKey       pgtype.Text `json:"product_key"`
+}
+
+type CreateUserManagementAuditLogRow struct {
+	AuditID          uuid.UUID  `json:"audit_id"`
 	ActorUserID      *uuid.UUID `json:"actor_user_id"`
 	ActorEmail       string     `json:"actor_email"`
 	Action           string     `json:"action"`
@@ -180,9 +212,10 @@ type CreateUserManagementAuditLogParams struct {
 	TargetRoleAfter  string     `json:"target_role_after"`
 	Details          string     `json:"details"`
 	IpAddress        string     `json:"ip_address"`
+	CreatedAt        time.Time  `json:"created_at"`
 }
 
-func (q *Queries) CreateUserManagementAuditLog(ctx context.Context, arg CreateUserManagementAuditLogParams) (UserManagementAuditLog, error) {
+func (q *Queries) CreateUserManagementAuditLog(ctx context.Context, arg CreateUserManagementAuditLogParams) (CreateUserManagementAuditLogRow, error) {
 	row := q.db.QueryRow(ctx, createUserManagementAuditLog,
 		arg.ActorUserID,
 		arg.ActorEmail,
@@ -193,8 +226,9 @@ func (q *Queries) CreateUserManagementAuditLog(ctx context.Context, arg CreateUs
 		arg.TargetRoleAfter,
 		arg.Details,
 		arg.IpAddress,
+		arg.ProductKey,
 	)
-	var i UserManagementAuditLog
+	var i CreateUserManagementAuditLogRow
 	err := row.Scan(
 		&i.AuditID,
 		&i.ActorUserID,
@@ -224,48 +258,46 @@ func (q *Queries) DeleteUser(ctx context.Context, userID uuid.UUID) (int64, erro
 }
 
 const getAllUsersPaginated = `-- name: GetAllUsersPaginated :many
-SELECT
-    user_id,
-    display_id,
-    first_name,
-    last_name,
-    email,
-    role,
-    status,
-    created_at,
-    updated_at
-FROM users
-WHERE strpos(lower(concat_ws(' ', display_id, first_name, last_name, email)), lower($3::text)) > 0
-  AND ($4::text = '' OR lower(role) = lower($4))
-  AND ($5::text = '' OR lower(status) = lower($5))
-ORDER BY created_at DESC, user_id
+SELECT u.user_id, u.display_id, u.first_name, u.last_name, u.email,
+       (CASE WHEN u.role = 'SUPER_ADMIN' THEN u.role ELSE pa.product_role END)::text AS role, u.status, u.created_at, u.updated_at,
+       (CASE WHEN u.role = 'SUPER_ADMIN' THEN 'ACTIVE' ELSE pa.status END)::text AS product_status
+FROM users u
+LEFT JOIN product_access pa ON pa.user_id = u.user_id AND pa.product_key = $3::text
+WHERE ((pa.user_id IS NOT NULL AND u.role <> 'SUPER_ADMIN') OR (u.role = 'SUPER_ADMIN' AND $3 = 'AMS'))
+  AND strpos(lower(concat_ws(' ', u.display_id, u.first_name, u.last_name, u.email)), lower($4::text)) > 0
+  AND ($5::text = '' OR (CASE WHEN u.role = 'SUPER_ADMIN' THEN u.role ELSE pa.product_role END) = $5)
+  AND ($6::text = '' OR u.status = $6)
+ORDER BY u.created_at DESC, u.user_id
 LIMIT $1 OFFSET $2
 `
 
 type GetAllUsersPaginatedParams struct {
 	Limit        int32  `json:"limit"`
 	Offset       int32  `json:"offset"`
+	ProductKey   string `json:"product_key"`
 	SearchText   string `json:"search_text"`
 	FilterRole   string `json:"filter_role"`
 	FilterStatus string `json:"filter_status"`
 }
 
 type GetAllUsersPaginatedRow struct {
-	UserID    uuid.UUID `json:"user_id"`
-	DisplayID string    `json:"display_id"`
-	FirstName string    `json:"first_name"`
-	LastName  string    `json:"last_name"`
-	Email     string    `json:"email"`
-	Role      string    `json:"role"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	UserID        uuid.UUID `json:"user_id"`
+	DisplayID     string    `json:"display_id"`
+	FirstName     string    `json:"first_name"`
+	LastName      string    `json:"last_name"`
+	Email         string    `json:"email"`
+	Role          string    `json:"role"`
+	Status        string    `json:"status"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	ProductStatus string    `json:"product_status"`
 }
 
 func (q *Queries) GetAllUsersPaginated(ctx context.Context, arg GetAllUsersPaginatedParams) ([]GetAllUsersPaginatedRow, error) {
 	rows, err := q.db.Query(ctx, getAllUsersPaginated,
 		arg.Limit,
 		arg.Offset,
+		arg.ProductKey,
 		arg.SearchText,
 		arg.FilterRole,
 		arg.FilterStatus,
@@ -287,6 +319,7 @@ func (q *Queries) GetAllUsersPaginated(ctx context.Context, arg GetAllUsersPagin
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ProductStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -408,23 +441,42 @@ SELECT
     ip_address,
     created_at
 FROM user_management_audit_logs
-WHERE strpos(lower(concat_ws(' ', actor_email, target_email, action)), lower($3::text)) > 0
-  AND ($4::text = '' OR lower(action) = lower($4))
+WHERE (product_key = $3::text OR ($4::boolean AND product_key IS NULL))
+  AND strpos(lower(concat_ws(' ', actor_email, target_email, action)), lower($5::text)) > 0
+  AND ($6::text = '' OR lower(action) = lower($6))
 ORDER BY created_at DESC, audit_id
 LIMIT $1 OFFSET $2
 `
 
 type GetUserManagementAuditLogsPaginatedParams struct {
-	Limit        int32  `json:"limit"`
-	Offset       int32  `json:"offset"`
-	SearchText   string `json:"search_text"`
-	FilterAction string `json:"filter_action"`
+	Limit         int32  `json:"limit"`
+	Offset        int32  `json:"offset"`
+	ProductKey    string `json:"product_key"`
+	IncludeLegacy bool   `json:"include_legacy"`
+	SearchText    string `json:"search_text"`
+	FilterAction  string `json:"filter_action"`
 }
 
-func (q *Queries) GetUserManagementAuditLogsPaginated(ctx context.Context, arg GetUserManagementAuditLogsPaginatedParams) ([]UserManagementAuditLog, error) {
+type GetUserManagementAuditLogsPaginatedRow struct {
+	AuditID          uuid.UUID  `json:"audit_id"`
+	ActorUserID      *uuid.UUID `json:"actor_user_id"`
+	ActorEmail       string     `json:"actor_email"`
+	Action           string     `json:"action"`
+	TargetUserID     *uuid.UUID `json:"target_user_id"`
+	TargetEmail      string     `json:"target_email"`
+	TargetRoleBefore string     `json:"target_role_before"`
+	TargetRoleAfter  string     `json:"target_role_after"`
+	Details          string     `json:"details"`
+	IpAddress        string     `json:"ip_address"`
+	CreatedAt        time.Time  `json:"created_at"`
+}
+
+func (q *Queries) GetUserManagementAuditLogsPaginated(ctx context.Context, arg GetUserManagementAuditLogsPaginatedParams) ([]GetUserManagementAuditLogsPaginatedRow, error) {
 	rows, err := q.db.Query(ctx, getUserManagementAuditLogsPaginated,
 		arg.Limit,
 		arg.Offset,
+		arg.ProductKey,
+		arg.IncludeLegacy,
 		arg.SearchText,
 		arg.FilterAction,
 	)
@@ -432,9 +484,9 @@ func (q *Queries) GetUserManagementAuditLogsPaginated(ctx context.Context, arg G
 		return nil, err
 	}
 	defer rows.Close()
-	var items []UserManagementAuditLog
+	var items []GetUserManagementAuditLogsPaginatedRow
 	for rows.Next() {
-		var i UserManagementAuditLog
+		var i GetUserManagementAuditLogsPaginatedRow
 		if err := rows.Scan(
 			&i.AuditID,
 			&i.ActorUserID,
@@ -470,19 +522,56 @@ func (q *Queries) GetUserPasswordByID(ctx context.Context, userID uuid.UUID) (st
 }
 
 const getUserSessionByID = `-- name: GetUserSessionByID :one
-SELECT status, token FROM users WHERE user_id = $1 LIMIT 1
+SELECT status, token, role, email, first_name, last_name FROM users WHERE user_id = $1 LIMIT 1
 `
 
 type GetUserSessionByIDRow struct {
-	Status string `json:"status"`
-	Token  string `json:"token"`
+	Status    string `json:"status"`
+	Token     string `json:"token"`
+	Role      string `json:"role"`
+	Email     string `json:"email"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
 }
 
 func (q *Queries) GetUserSessionByID(ctx context.Context, userID uuid.UUID) (GetUserSessionByIDRow, error) {
 	row := q.db.QueryRow(ctx, getUserSessionByID, userID)
 	var i GetUserSessionByIDRow
-	err := row.Scan(&i.Status, &i.Token)
+	err := row.Scan(
+		&i.Status,
+		&i.Token,
+		&i.Role,
+		&i.Email,
+		&i.FirstName,
+		&i.LastName,
+	)
 	return i, err
+}
+
+const lockUserManagementAccounts = `-- name: LockUserManagementAccounts :many
+SELECT user_id FROM users WHERE user_id = ANY($1::uuid[])
+ORDER BY user_id
+FOR UPDATE
+`
+
+func (q *Queries) LockUserManagementAccounts(ctx context.Context, userIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockUserManagementAccounts, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateUser = `-- name: UpdateUser :execrows

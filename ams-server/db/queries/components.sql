@@ -281,7 +281,7 @@ WHERE a.asset_id = sqlc.arg(asset_id)
       SELECT 1
       FROM projects p
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE p.project_id = a.assigned_project_id
         AND upa.user_id = sqlc.arg(client_user_id)
         AND upa.status = 'ACTIVE'
@@ -310,7 +310,7 @@ WHERE a.asset_id = sqlc.arg(asset_id)
       SELECT 1
       FROM projects p
       JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN users u ON u.user_id = upa.user_id
+      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
       WHERE p.project_id = a.assigned_project_id
         AND upa.user_id = sqlc.arg(client_user_id)
         AND upa.status = 'ACTIVE'

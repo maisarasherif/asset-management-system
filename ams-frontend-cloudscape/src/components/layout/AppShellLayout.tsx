@@ -46,6 +46,8 @@ function roleDisplayName(role: Role | undefined) {
       return "Administrator";
     case "USER":
       return "User";
+    case "VIEWER":
+      return "Viewer";
     case "CLIENT":
       return "Client";
     default:
@@ -139,6 +141,7 @@ export function AppShellLayout() {
     getProductRole,
     isAdmin,
     isClient,
+    session,
     isSuperAdmin,
     selectedAssetId,
     setSelectedAssetId,
@@ -146,7 +149,7 @@ export function AppShellLayout() {
   const [navigationOpen, setNavigationOpen] = useState(() => isDesktopNavigation());
   const [desktopNavigation, setDesktopNavigation] = useState(() => isDesktopNavigation());
 
-  const isHRAdminRoute = location.pathname.startsWith("/hr-admin");
+  const isHRAdminRoute = session?.productKey === "HR_ADMIN" || location.pathname.startsWith("/hr-admin");
   const isAssetWorkspace = Boolean(matchPath("/assets/:assetId", location.pathname)) && !matchPath("/assets/new", location.pathname);
   const isEquipmentShowcase = location.pathname === "/equipment-showcase";
   const hrAdminRole = getProductRole("HR_ADMIN");
@@ -218,6 +221,7 @@ export function AppShellLayout() {
         groups.push({
           label: "Operations",
           items: [
+            { href: "/hr-admin/users", text: "Users" },
             { href: "/hr-admin/reminder-policy", text: "Reminder policy" },
             { href: "/hr-admin/notification-config", text: "Notification config" },
             { href: "/hr-admin/scheduler", text: "Scheduler" },
@@ -283,7 +287,9 @@ export function AppShellLayout() {
     return groups;
   }, [hrAdminRole, isAdmin, isClient, isHRAdminRoute, isSuperAdmin]);
 
-  const activeHref = location.pathname.startsWith("/hr-admin/persons")
+  const activeHref = location.pathname === "/hr-admin/users"
+    ? "/hr-admin/users"
+    : location.pathname.startsWith("/hr-admin/persons")
     ? "/hr-admin/persons"
     : location.pathname.startsWith("/hr-admin/vehicles")
       ? "/hr-admin/vehicles"
@@ -346,7 +352,7 @@ export function AppShellLayout() {
   const hrSection = navigationGroups.flatMap(({ items }) => items).find(({ href }) => href === activeHref);
   const hrBreadcrumbs = [
     { href: "/hr-admin", text: "HR/Admin" },
-    { href: activeHref, text: activeHref === "/hr-admin" ? "Overview" : hrSection?.text ?? "Page unavailable" },
+    { href: activeHref, text: activeHref === "/hr-admin" ? "Overview" : activeHref === "/account" ? "Account" : hrSection?.text ?? "Page unavailable" },
     ...(location.pathname === trainingMatrixPath ? [{ href: trainingMatrixPath, text: "Training matrix" }] : []),
   ];
 
@@ -439,7 +445,7 @@ export function AppChrome() {
   const queryClient = useQueryClient();
   const { clearAll } = useFlashbar();
   const { isClient, logout, products, session } = useAuth();
-  const currentProductKey: ProductKey = location.pathname.startsWith("/hr-admin") ? "HR_ADMIN" : "AMS";
+  const currentProductKey: ProductKey = session?.productKey ?? (location.pathname.startsWith("/hr-admin") ? "HR_ADMIN" : "AMS");
   const productHomeHref = isClient ? "/client/assets" : productHref(currentProductKey);
   const fullName = `${session?.firstName || ""} ${session?.lastName || ""}`.trim();
   const profileName = fullName || fallbackName(session?.role);

@@ -43,26 +43,17 @@ import type {
   CompetencyCategory,
   CompetentPerson,
   CompetentPersonType,
-  Role,
   UserStatus,
   UserAccount,
   UserManagementAuditLog,
 } from "../../types/ams";
 import { formatDateTime, humanizeEnum } from "../../utils/format";
+import {
+  DeleteUserModal, PasswordChangeModal, UserEditorModal,
+  type DeleteUserTarget, type PasswordChangeTarget, type UserEditor,
+} from "./UserManagementDialogs";
+import { AMS_ROLE_OPTIONS } from "./userRoleOptions";
 import { SignerManagementSettings } from "./SignerManagementSettings";
-
-type UserEditor =
-  | {
-      mode: "create" | "edit";
-      id?: string;
-      first_name: string;
-      last_name: string;
-      email: string;
-      password: string;
-      role: Role;
-      status: UserStatus;
-    }
-  | null;
 
 type CompetencyCategoryEditor =
   | {
@@ -87,34 +78,6 @@ type CompetentPersonEditor =
     }
   | null;
 
-type DeleteUserTarget =
-  | {
-      id: string;
-      label: string;
-    }
-  | null;
-
-type PasswordChangeTarget =
-  | {
-      id: string;
-      label: string;
-      newPassword: string;
-      confirmPassword: string;
-    }
-  | null;
-
-const ROLE_OPTIONS: SelectProps.Option[] = [
-  { label: "User", value: "USER" },
-  { label: "Client", value: "CLIENT" },
-  { label: "Admin", value: "ADMIN" },
-  { label: "Super Admin", value: "SUPER_ADMIN" },
-];
-
-const USER_STATUS_OPTIONS: SelectProps.Option[] = [
-  { label: "Active", value: "ACTIVE" },
-  { label: "Suspended", value: "SUSPENDED" },
-];
-
 const PERSON_TYPE_OPTIONS: SelectProps.Option[] = [
   { label: "Internal", value: "Internal" },
   { label: "External", value: "External" },
@@ -131,122 +94,6 @@ function statusBadge(active: boolean) {
 
 function userStatusBadge(status: UserStatus) {
   return <Badge color={status === "ACTIVE" ? "green" : "grey"}>{humanizeEnum(status)}</Badge>;
-}
-
-function UserEditorModal({
-  editor,
-  visible,
-  errorMessage,
-  loading,
-  canManageSuperAdmins,
-  onDismiss,
-  onSubmit,
-}: {
-  editor: UserEditor;
-  visible: boolean;
-  errorMessage: string;
-  loading: boolean;
-  canManageSuperAdmins: boolean;
-  onDismiss: () => void;
-  onSubmit: (editor: NonNullable<UserEditor>) => void;
-}) {
-  const [draft, setDraft] = useState<UserEditor>(editor);
-
-  useEffect(() => {
-    setDraft(editor);
-  }, [editor]);
-
-  const roleOptions = canManageSuperAdmins
-    ? ROLE_OPTIONS
-    : ROLE_OPTIONS.filter((option) => option.value !== "ADMIN" && option.value !== "SUPER_ADMIN");
-  const selectedRoleOption =
-    roleOptions.find((option) => option.value === draft?.role) ?? roleOptions[0];
-  const selectedStatusOption =
-    USER_STATUS_OPTIONS.find((option) => option.value === draft?.status) ??
-    USER_STATUS_OPTIONS[0];
-
-  return (
-    <Modal
-      visible={visible}
-      header={draft?.mode === "edit" ? "Edit user" : "Create user"}
-      onDismiss={onDismiss}
-      footer={
-        <SpaceBetween direction="horizontal" size="xs">
-          <Button onClick={onDismiss}>Cancel</Button>
-          <Button loading={loading} variant="primary" onClick={() => draft && onSubmit(draft)}>
-            {draft?.mode === "edit" ? "Save changes" : "Create user"}
-          </Button>
-        </SpaceBetween>
-      }
-    >
-      <SpaceBetween direction="vertical" size="l">
-        {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
-        <FormField label="First name">
-          <Input
-            value={draft?.first_name || ""}
-            onChange={({ detail }) =>
-              setDraft((current) => current && { ...current, first_name: detail.value })
-            }
-          />
-        </FormField>
-        <FormField label="Last name">
-          <Input
-            value={draft?.last_name || ""}
-            onChange={({ detail }) =>
-              setDraft((current) => current && { ...current, last_name: detail.value })
-            }
-          />
-        </FormField>
-        <FormField label="Email">
-          <Input
-            type="email"
-            value={draft?.email || ""}
-            onChange={({ detail }) =>
-              setDraft((current) => current && { ...current, email: detail.value })
-            }
-          />
-        </FormField>
-        {draft?.mode === "create" ? (
-          <FormField label="Temporary password">
-            <Input
-              type="password"
-              value={draft.password}
-              onChange={({ detail }) =>
-                setDraft((current) => current && { ...current, password: detail.value })
-              }
-            />
-          </FormField>
-        ) : null}
-        <FormField label="Role">
-          <Select
-            options={roleOptions}
-            selectedOption={selectedRoleOption}
-            onChange={({ detail }) =>
-              setDraft(
-                (current) =>
-                  current && { ...current, role: (detail.selectedOption.value as Role) || "USER" }
-              )
-            }
-          />
-        </FormField>
-        <FormField label="Status">
-          <Select
-            options={USER_STATUS_OPTIONS}
-            selectedOption={selectedStatusOption}
-            onChange={({ detail }) =>
-              setDraft(
-                (current) =>
-                  current && {
-                    ...current,
-                    status: (detail.selectedOption.value as UserStatus) || "ACTIVE",
-                  }
-              )
-            }
-          />
-        </FormField>
-      </SpaceBetween>
-    </Modal>
-  );
 }
 
 function CompetencyCategoryEditorModal({
@@ -655,6 +502,7 @@ function useAdministrationColumns({
         cell: (item) => <TableCellText title={item.email}>{item.email}</TableCellText>,
       },
       { id: "role", header: "Role", width: 130, minWidth: 120, cell: (item) => humanizeEnum(item.role) },
+      { id: "product-status", header: "AMS access", width: 130, minWidth: 110, cell: (item) => humanizeEnum(item.product_status ?? "ACTIVE") },
       { id: "status", header: "Status", width: 120, minWidth: 110, cell: (item) => userStatusBadge(item.status) },
       {
         id: "created",
@@ -1133,7 +981,7 @@ function AdministrationView({
     queryKey: ["competency-categories", categoryControls.query],
     queryFn: () => listCompetencyCategories(categoryControls.page, categoryControls.query.limit, categoryControls.query),
   });
-  const roleFacet: ListFacet = { key: "role", label: "Role", options: ROLE_OPTIONS.map(({ label, value }) => ({ label: label ?? "", value: value ?? "" })) };
+  const roleFacet: ListFacet = { key: "role", label: "Role", options: AMS_ROLE_OPTIONS.map(({ label, value }) => ({ label: label ?? "", value: value ?? "" })) };
   const userStatusFacet: ListFacet = { key: "status", label: "Status", options: [
     { value: "ACTIVE", label: "Active" }, { value: "SUSPENDED", label: "Suspended" },
   ] };
@@ -1373,119 +1221,5 @@ function AdminTableHeader({
     >
       {title}
     </Header>
-  );
-}
-
-type PasswordChangeModalProps = {
-  errorMessage: string;
-  loading: boolean;
-  onDismiss: () => void;
-  onSubmit: (target: NonNullable<PasswordChangeTarget>) => void;
-  target: PasswordChangeTarget;
-};
-
-function PasswordChangeModal({
-  errorMessage,
-  loading,
-  onDismiss,
-  onSubmit,
-  target,
-}: PasswordChangeModalProps) {
-  const [draft, setDraft] = useState<PasswordChangeTarget>(target);
-
-  useEffect(() => {
-    setDraft(target);
-  }, [target]);
-
-  const footer = useMemo(
-    () => (
-      <SpaceBetween direction="horizontal" size="xs">
-        <Button onClick={onDismiss}>Cancel</Button>
-        <Button loading={loading} variant="primary" onClick={() => draft && onSubmit(draft)}>
-          Change password
-        </Button>
-      </SpaceBetween>
-    ),
-    [draft, loading, onDismiss, onSubmit]
-  );
-
-  return (
-    <Modal visible={Boolean(target)} header="Change user password" onDismiss={onDismiss} footer={footer}>
-      <SpaceBetween direction="vertical" size="m">
-        {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
-        <Box>
-          Set a new password for{" "}
-          <Box display="inline" fontWeight="bold">
-            {target?.label || "this user"}
-          </Box>
-          .
-        </Box>
-        <FormField label="New password">
-          <Input
-            type="password"
-            value={draft?.newPassword || ""}
-            onChange={({ detail }) =>
-              setDraft((current) => current && { ...current, newPassword: detail.value })
-            }
-          />
-        </FormField>
-        <FormField label="Confirm new password">
-          <Input
-            type="password"
-            value={draft?.confirmPassword || ""}
-            onChange={({ detail }) =>
-              setDraft((current) => current && { ...current, confirmPassword: detail.value })
-            }
-          />
-        </FormField>
-      </SpaceBetween>
-    </Modal>
-  );
-}
-
-type DeleteUserModalProps = {
-  errorMessage: string;
-  loading: boolean;
-  onDelete: () => void;
-  onDismiss: () => void;
-  target: DeleteUserTarget;
-};
-
-function DeleteUserModal({
-  errorMessage,
-  loading,
-  onDelete,
-  onDismiss,
-  target,
-}: DeleteUserModalProps) {
-  const footer = useMemo(
-    () => (
-      <SpaceBetween direction="horizontal" size="xs">
-        <Button onClick={onDismiss}>Cancel</Button>
-        <Button loading={loading} variant="primary" onClick={onDelete}>
-          Delete
-        </Button>
-      </SpaceBetween>
-    ),
-    [loading, onDelete, onDismiss]
-  );
-
-  return (
-    <Modal visible={Boolean(target)} header="Delete user" onDismiss={onDismiss} footer={footer}>
-      <SpaceBetween direction="vertical" size="m">
-        {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
-        <Alert type="warning">
-          Deleting a user removes their login access. Existing upload audit records keep their
-          stored uploader reference.
-        </Alert>
-        <Box>
-          Delete{" "}
-          <Box display="inline" fontWeight="bold">
-            {target?.label || "this user"}
-          </Box>
-          ?
-        </Box>
-      </SpaceBetween>
-    </Modal>
   );
 }

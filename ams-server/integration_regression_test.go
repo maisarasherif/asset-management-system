@@ -1622,9 +1622,9 @@ func TestAccessAdminRouteAsUser(t *testing.T) {
 	body := decodeObject(t, performJSONRequest(t, h.router, userToken, http.MethodPost, "/v1/template", map[string]any{
 		"template_name": "Forbidden Template",
 		"description":   "Should not be allowed",
-	}, http.StatusUnauthorized))
+	}, http.StatusForbidden))
 
-	assertField(t, body, "error", "only ADMINS allowed")
+	assertField(t, body, "code", "PRODUCT_PERMISSION_DENIED")
 }
 
 func TestUpdatePassword(t *testing.T) {
@@ -1953,6 +1953,11 @@ func createIntegrationUserToken(t *testing.T, pool *pgxpool.Pool, firstName, las
 	t.Helper()
 
 	user := createIntegrationUser(t, pool, firstName, lastName, email, password, role)
+	return integrationTokenForUser(t, pool, user)
+}
+
+func integrationTokenForUser(t *testing.T, pool *pgxpool.Pool, user db.CreateUserRow) string {
+	t.Helper()
 	token, _, err := utils.GenerateAccessToken(user.Email, user.FirstName, user.LastName, user.Role, user.UserID.String())
 	if err != nil {
 		t.Fatalf("failed to generate token: %v", err)
@@ -1963,7 +1968,7 @@ func createIntegrationUserToken(t *testing.T, pool *pgxpool.Pool, firstName, las
 	return token
 }
 
-func createIntegrationUser(t *testing.T, pool *pgxpool.Pool, firstName, lastName, email, password, role string) db.CreateUserRow {
+func createIntegrationUser(t *testing.T, pool *pgxpool.Pool, firstName, lastName, email, password, role string, product ...string) db.CreateUserRow {
 	t.Helper()
 
 	hashedPassword, err := controllers.HashPassword(password)
@@ -1982,6 +1987,17 @@ func createIntegrationUser(t *testing.T, pool *pgxpool.Pool, firstName, lastName
 	})
 	if err != nil {
 		t.Fatalf("failed to create integration user: %v", err)
+	}
+	if role != "SUPER_ADMIN" {
+		key, productRole := "AMS", role
+		if len(product) != 0 {
+			key, productRole = product[0], product[1]
+		}
+		if _, err := queries.UpsertProductAccess(context.Background(), db.UpsertProductAccessParams{
+			UserID: user.UserID, ProductKey: key, ProductRole: productRole, Status: "ACTIVE",
+		}); err != nil {
+			t.Fatalf("failed to assign integration user product: %v", err)
+		}
 	}
 	return user
 }

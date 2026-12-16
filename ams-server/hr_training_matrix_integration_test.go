@@ -34,10 +34,8 @@ func TestHRTrainingMatrixDocumentNumbers(t *testing.T) {
 		"issue_date": "2025-01-01T00:00:00Z", "expiry_date": "2028-01-01T00:00:00Z", "document_number": "OTHER-PASSPORT",
 	})
 
-	user := createIntegrationUserToken(t, h.pool, "HR", "User", "matrix-user@example.test", "matrix-user-password", "USER")
-	grantHRAdminProductAccess(t, h, mustGetIntegrationUserByEmail(t, h.pool, "matrix-user@example.test").UserID.String(), "USER")
-	viewer := createIntegrationUserToken(t, h.pool, "HR", "Viewer", "matrix-viewer@example.test", "matrix-viewer-password", "USER")
-	grantHRAdminProductAccess(t, h, mustGetIntegrationUserByEmail(t, h.pool, "matrix-viewer@example.test").UserID.String(), "VIEWER")
+	user := createHRIntegrationUserToken(t, h, "matrix-user@example.test", "USER")
+	viewer := createHRIntegrationUserToken(t, h, "matrix-viewer@example.test", "VIEWER")
 
 	versionPath := base + "/compliance-records/" + passport
 	first := decodeObject(t, performJSONRequest(t, h.router, user, http.MethodGet, versionPath+"/document-number", nil, http.StatusOK))

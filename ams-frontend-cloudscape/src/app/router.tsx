@@ -37,6 +37,7 @@ import {
   HRAdminSchedulerPage,
   HRTrainingMatrixPage,
   HRAdminVehiclesPage,
+  HRAdminUsersPage,
   RequireHRAdminAdmin,
   RequireAdmin,
   RequireAuth,
@@ -370,6 +371,16 @@ export const router = createBrowserRouter([
               <HRAdminRecordsPage />
             </RouteSuspense>
           </RequireProductAccess>
+        ),
+      },
+      {
+        path: "hr-admin/users",
+        element: (
+          <RequireHRAdminAdmin>
+            <RouteSuspense>
+              <HRAdminUsersPage />
+            </RouteSuspense>
+          </RequireHRAdminAdmin>
         ),
       },
       {

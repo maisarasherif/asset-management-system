@@ -10306,7 +10306,7 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"USER cannot publish an external renewal: status 401\", () => pm.response.to.have.status(401));"
+                      "pm.test(\"USER cannot publish an external renewal: status 403\", () => pm.response.to.have.status(403));"
                     ]
                   }
                 }
@@ -10365,7 +10365,7 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"CLIENT cannot publish an external renewal: status 401\", () => pm.response.to.have.status(401));"
+                      "pm.test(\"CLIENT cannot publish an external renewal: status 403\", () => pm.response.to.have.status(403));"
                     ]
                   }
                 }

@@ -47,7 +47,7 @@ func (q *Queries) CreateAccountSignatureVersion(ctx context.Context, arg CreateA
 
 const ensureOwnSigningProfile = `-- name: EnsureOwnSigningProfile :one
 INSERT INTO certificate_signing_profiles(user_id)
-SELECT u.user_id FROM users u WHERE u.user_id = $1 AND u.role = 'ADMIN' AND u.status = 'ACTIVE'
+SELECT u.user_id FROM ams_accounts u WHERE u.user_id = $1 AND u.role = 'ADMIN' AND u.status = 'ACTIVE' AND u.product_status = 'ACTIVE'
 ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
 RETURNING certificate_signing_profiles.user_id, certificate_signing_profiles.current_signature_id
 `
@@ -65,12 +65,12 @@ func (q *Queries) EnsureOwnSigningProfile(ctx context.Context, userID uuid.UUID)
 }
 
 const getAccountSigningProfile = `-- name: GetAccountSigningProfile :one
-SELECT u.user_id, u.first_name, u.last_name, u.role, u.status,
+SELECT u.user_id, u.first_name, u.last_name, COALESCE(u.role, '')::text AS role, u.status,
        COALESCE(p.organization, 'Porto Marine Services L.L.C.')::TEXT AS organization,
        p.competency_category_id, c.category_name AS competency_category_name,
        c.active AS competency_category_active, p.current_signature_id,
        COALESCE(p.updated_at, u.updated_at)::TIMESTAMPTZ AS updated_at
-FROM users u
+FROM ams_accounts u
 LEFT JOIN certificate_signing_profiles p ON p.user_id = u.user_id
 LEFT JOIN competency_categories c ON c.competency_category_id = p.competency_category_id
 WHERE u.user_id = $1
@@ -182,7 +182,7 @@ UPDATE certificate_signing_profiles p
 SET current_signature_id = $1, updated_at = NOW()
 WHERE p.user_id = $2
   AND p.current_signature_id IS NOT DISTINCT FROM $3::UUID
-  AND EXISTS (SELECT 1 FROM users u WHERE u.user_id = p.user_id AND u.role = 'ADMIN' AND u.status = 'ACTIVE')
+  AND EXISTS (SELECT 1 FROM ams_accounts u WHERE u.user_id = p.user_id AND u.role = 'ADMIN' AND u.status = 'ACTIVE' AND u.product_status = 'ACTIVE')
 `
 
 type PublishOwnSignatureParams struct {
@@ -201,8 +201,8 @@ func (q *Queries) PublishOwnSignature(ctx context.Context, arg PublishOwnSignatu
 
 const updateOwnSigningOrganization = `-- name: UpdateOwnSigningOrganization :one
 INSERT INTO certificate_signing_profiles(user_id, organization)
-SELECT u.user_id, $1::TEXT FROM users u
-WHERE u.user_id = $2 AND u.role = 'ADMIN' AND u.status = 'ACTIVE'
+SELECT u.user_id, $1::TEXT FROM ams_accounts u
+WHERE u.user_id = $2 AND u.role = 'ADMIN' AND u.status = 'ACTIVE' AND u.product_status = 'ACTIVE'
 ON CONFLICT (user_id) DO UPDATE
 SET organization = EXCLUDED.organization, updated_at = NOW()
 RETURNING certificate_signing_profiles.user_id

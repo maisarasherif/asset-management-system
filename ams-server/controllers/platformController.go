@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -15,70 +16,30 @@ import (
 )
 
 const (
-	ProductAMS     = "AMS"
-	ProductHRAdmin = "HR_ADMIN"
+	ProductAMS     = utils.ProductAMS
+	ProductHRAdmin = utils.ProductHRAdmin
 )
 
-func GetPlatformProducts(pool *pgxpool.Pool) gin.HandlerFunc {
+func GetPlatformProducts() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		userIDRaw, err := utils.GetUserIdFromContext(c)
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-			return
-		}
-		userID, err := utils.ParseUUID(userIDRaw, "user_id")
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-			return
-		}
-
-		role, _ := utils.GetRoleFromContext(c)
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
-		defer cancel()
-
-		accessRows, err := db.New(pool).GetProductAccessForUser(ctx, userID)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch product access"})
-			return
-		}
-
 		products := []gin.H{}
-		if role != "CLIENT" {
-			amsRole := role
-			if role == "SUPER_ADMIN" {
-				amsRole = "ADMIN"
-			}
-			products = append(products, gin.H{
-				"product_key":  ProductAMS,
-				"product_name": "Asset Management",
-				"product_role": amsRole,
-				"status":       "ACTIVE",
-			})
-		}
-
-		if role == "SUPER_ADMIN" {
-			products = append(products, gin.H{
-				"product_key":  ProductHRAdmin,
-				"product_name": "HR/Admin",
-				"product_role": "ADMIN",
-				"status":       "ACTIVE",
-			})
+		if c.GetString("accountRole") == "SUPER_ADMIN" {
+			products = append(products, productEntry(ProductAMS, "ADMIN"), productEntry(ProductHRAdmin, "ADMIN"))
 		} else {
-			for _, access := range accessRows {
-				if access.ProductKey != ProductHRAdmin || access.Status != "ACTIVE" {
-					continue
-				}
-				products = append(products, gin.H{
-					"product_key":  access.ProductKey,
-					"product_name": "HR/Admin",
-					"product_role": access.ProductRole,
-					"status":       access.Status,
-				})
-			}
+			value, _ := c.Get("productAccess")
+			access := value.(db.ProductAccess)
+			products = append(products, productEntry(access.ProductKey, access.ProductRole))
 		}
-
 		c.JSON(http.StatusOK, gin.H{"products": products})
 	}
+}
+
+func productEntry(product, role string) gin.H {
+	name := "Asset Management"
+	if product == ProductHRAdmin {
+		name = "HR/Admin"
+	}
+	return gin.H{"product_key": product, "product_name": name, "product_role": role, "status": "ACTIVE"}
 }
 
 func GetProductAccess(pool *pgxpool.Pool) gin.HandlerFunc {
@@ -121,8 +82,8 @@ func UpsertProductAccess(pool *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
 			return
 		}
-		if input.ProductKey == ProductHRAdmin && input.ProductRole == "CLIENT" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "HR/Admin product does not support CLIENT role"})
+		if !utils.SupportsProductRole(input.ProductKey, input.ProductRole) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "role is unavailable in this product"})
 			return
 		}
 
@@ -134,15 +95,32 @@ func UpsertProductAccess(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		queries := db.New(pool)
-
-		if _, err := queries.GetUserByID(ctx, userID); err != nil {
-			if err == pgx.ErrNoRows {
-				c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		tx, queries, _ := beginUserManagement(ctx, pool, c, userID, input.ProductKey, true)
+		if tx == nil {
+			return
+		}
+		defer tx.Rollback(ctx)
+		user, err := queries.GetUserByID(ctx, userID)
+		if err != nil {
+			writeUserError(c, err)
+			return
+		}
+		if user.Role == "SUPER_ADMIN" {
+			c.JSON(http.StatusConflict, gin.H{"error": "SUPER ADMIN already has access to both products"})
+			return
+		}
+		assignments, err := queries.GetProductAccessForUser(ctx, userID)
+		if err != nil {
+			writeUserError(c, err)
+			return
+		}
+		var priorRole, priorStatus string
+		if len(assignments) != 0 {
+			if assignments[0].ProductKey != input.ProductKey {
+				c.JSON(http.StatusConflict, gin.H{"error": "user belongs to the other product"})
 				return
 			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate user"})
-			return
+			priorRole, priorStatus = assignments[0].ProductRole, assignments[0].Status
 		}
 
 		access, err := queries.UpsertProductAccess(ctx, db.UpsertProductAccessParams{
@@ -151,12 +129,16 @@ func UpsertProductAccess(pool *pgxpool.Pool) gin.HandlerFunc {
 			ProductRole: input.ProductRole,
 			Status:      input.Status,
 		})
+		if err == nil && priorStatus == "ACTIVE" && access.Status != "ACTIVE" {
+			err = queries.UpdateUserToken(ctx, db.UpdateUserTokenParams{UserID: userID, Token: ""})
+		}
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save product access"})
+			writeUserError(c, err)
 			return
 		}
-
-		c.JSON(http.StatusOK, access)
+		if finishUserManagement(ctx, tx, queries, c, input.ProductKey, "UPDATE_USER", userID, user.Email, priorRole, access.ProductRole, "Set product access to "+access.Status) {
+			c.JSON(http.StatusOK, access)
+		}
 	}
 }
 
@@ -170,17 +152,47 @@ func DeleteProductAccess(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		rows, err := db.New(pool).DeleteProductAccess(ctx, accessID)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete product access"})
-			return
-		}
-		if rows == 0 {
+		assignment, err := db.New(pool).GetProductAccessByID(ctx, accessID)
+		if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "product access not found"})
 			return
 		}
-
-		c.JSON(http.StatusOK, gin.H{"message": "product access deleted successfully"})
+		if err != nil {
+			writeUserError(c, err)
+			return
+		}
+		tx, queries, _ := beginUserManagement(ctx, pool, c, assignment.UserID, assignment.ProductKey, true)
+		if tx == nil {
+			return
+		}
+		defer tx.Rollback(ctx)
+		assignment, err = queries.GetProductAccessByID(ctx, accessID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "product access not found"})
+			return
+		}
+		if err != nil {
+			writeUserError(c, err)
+			return
+		}
+		if assignment.Status == "REVOKED" {
+			c.JSON(http.StatusOK, gin.H{"message": "product access revoked"})
+			return
+		}
+		user, err := queries.GetUserByID(ctx, assignment.UserID)
+		if err == nil {
+			_, err = queries.RevokeProductAccess(ctx, accessID)
+		}
+		if err == nil {
+			err = queries.UpdateUserToken(ctx, db.UpdateUserTokenParams{UserID: assignment.UserID, Token: ""})
+		}
+		if err != nil {
+			writeUserError(c, err)
+			return
+		}
+		if finishUserManagement(ctx, tx, queries, c, assignment.ProductKey, "UPDATE_USER", assignment.UserID, user.Email, assignment.ProductRole, assignment.ProductRole, "Revoked product access") {
+			c.JSON(http.StatusOK, gin.H{"message": "product access revoked"})
+		}
 	}
 }
 

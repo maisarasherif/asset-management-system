@@ -180,7 +180,7 @@ SELECT q.quarantine_id, q.asset_id, q.component_id, q.reason, q.tagged_by, q.tag
     (SELECT count(*) FROM maintenance_quarantine_orders qo JOIN maintenance_work_orders w USING (work_order_id)
      WHERE qo.quarantine_id = q.quarantine_id AND w.status IN ('OPEN','IN_PROGRESS')) AS blocking_orders
 FROM maintenance_quarantines q JOIN assets a USING (asset_id) LEFT JOIN components c USING (component_id)
-LEFT JOIN users t ON t.user_id = q.tagged_by LEFT JOIN users r ON r.user_id = q.released_by
+LEFT JOIN ams_accounts t ON t.user_id = q.tagged_by LEFT JOIN ams_accounts r ON r.user_id = q.released_by
 WHERE ($1::boolean OR q.released_at IS NULL)
   AND (NOT $2::boolean OR q.component_id IS NULL)
   AND ($3::uuid IS NULL OR q.asset_id = $3)

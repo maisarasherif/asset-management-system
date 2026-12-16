@@ -34,7 +34,7 @@ Implementation starts after all in-scope decision tickets are resolved, the rema
 
 <!-- Add one title-linked summary per closed decision. Keep the resolution on its ticket. -->
 
-- [Choose the authority for AMS access and active sessions](./issues/01-access.md) — AMS Product Access governs ordinary AMS permissions after a staged transition. Existing sessions pick up current authority on the next request.
+- [Choose the authority for AMS access and active sessions](./issues/01-access.md) — Switch ordinary AMS permissions to Product Access in one release and sign out suspended accounts on the next protected response. The [consolidated user management plan](./hr-admin-user-management-and-p3.md) gives each product administrator control over ordinary users in that product and reserves administrator accounts for Super Admin.
 - [Decide how project assignments survive renames and name reuse](./issues/02-project-identity.md) — Permanent project IDs determine assignments. Older forms can save ordinary edits and must refresh before changing a project.
 - [Protect published renewals from overlapping certificate edits](./issues/03-certificate-write.md) — Certificate writes check the revision the editor opened. A stale save is cancelled and the operator must reopen the certificate.
 - [Preserve inspection and issuance history when equipment changes](./issues/04-inspection-history.md) — Archive records with history and keep their evidence available to staff. Correct equipment with a separate certificate and retain the original history.

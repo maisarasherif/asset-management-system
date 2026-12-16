@@ -904,7 +904,7 @@ const publishIssuedCertificate = `-- name: PublishIssuedCertificate :execrows
 UPDATE certificates SET certificate_file = $1, issue_date = $2,
  expiry_date = $3, status = $4, updated_at = NOW()
 WHERE certificate_id = $5 AND renewal_version = $6
-AND EXISTS (SELECT 1 FROM users u WHERE u.user_id = $7 AND u.status = 'ACTIVE'
+AND EXISTS (SELECT 1 FROM ams_accounts u WHERE u.user_id = $7 AND u.product_status = 'ACTIVE' AND u.status = 'ACTIVE'
  AND (u.role = 'SUPER_ADMIN' OR (u.role = 'ADMIN' AND ($8::TEXT = 'EXTERNAL' OR ($9::TEXT = 'ACCOUNT' AND $10::UUID = u.user_id)))))
 `
 

@@ -70,7 +70,7 @@ SELECT
     upa.user_id,
     COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.email)::text AS user_name,
     u.email AS user_email,
-    u.role AS user_role,
+    COALESCE(u.role, '')::text AS user_role,
     u.status AS user_status,
     upa.project_id,
     p.project_name,
@@ -79,7 +79,7 @@ SELECT
     upa.created_at,
     upa.updated_at
 FROM user_project_access upa
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id
 JOIN projects p ON p.project_id = upa.project_id
 ORDER BY p.project_name ASC, user_name ASC;
 
@@ -106,13 +106,8 @@ INSERT INTO user_project_access (
     created_at,
     updated_at
 )
-VALUES (
-    sqlc.arg(user_id),
-    sqlc.arg(project_id),
-    sqlc.arg(status),
-    NOW(),
-    NOW()
-)
+SELECT sqlc.arg(user_id)::uuid, sqlc.arg(project_id)::uuid, sqlc.arg(status)::text, now(), now()
+WHERE EXISTS (SELECT 1 FROM ams_accounts WHERE user_id = sqlc.arg(user_id))
 ON CONFLICT (user_id, project_id)
 DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()
 RETURNING
@@ -126,11 +121,13 @@ RETURNING
 -- name: UpdateUserProjectAccessStatus :execrows
 UPDATE user_project_access
 SET status = sqlc.arg(status), updated_at = NOW()
-WHERE access_id = sqlc.arg(access_id);
+WHERE access_id = sqlc.arg(access_id)
+  AND EXISTS (SELECT 1 FROM ams_accounts a WHERE a.user_id = user_project_access.user_id);
 
 -- name: DeleteUserProjectAccess :execrows
 DELETE FROM user_project_access
-WHERE access_id = $1;
+WHERE access_id = $1
+  AND EXISTS (SELECT 1 FROM ams_accounts a WHERE a.user_id = user_project_access.user_id);
 
 -- name: SearchProjects :many
 SELECT
@@ -158,7 +155,7 @@ SELECT
     upa.user_id,
     COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.email)::text AS user_name,
     u.email AS user_email,
-    u.role AS user_role,
+    COALESCE(u.role, '')::text AS user_role,
     u.status AS user_status,
     upa.project_id,
     p.project_name,
@@ -167,7 +164,7 @@ SELECT
     upa.created_at,
     upa.updated_at
 FROM user_project_access upa
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id
 JOIN projects p ON p.project_id = upa.project_id
 WHERE strpos(lower(concat_ws(' ', u.first_name, u.last_name, u.email, p.project_name)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_project)::uuid = '00000000-0000-0000-0000-000000000000' OR upa.project_id = sqlc.arg(filter_project))
@@ -179,7 +176,7 @@ LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 -- name: CountSearchUserProjectAccess :one
 SELECT COUNT(*)
 FROM user_project_access upa
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id
 JOIN projects p ON p.project_id = upa.project_id
 WHERE strpos(lower(concat_ws(' ', u.first_name, u.last_name, u.email, p.project_name)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_project)::uuid = '00000000-0000-0000-0000-000000000000' OR upa.project_id = sqlc.arg(filter_project))

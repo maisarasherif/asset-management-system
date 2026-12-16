@@ -156,7 +156,7 @@ export function AccountPage() {
         </Container>
 
       </ColumnLayout>
-      {session?.role === "ADMIN" ? <SigningProfileSettings key={session.userId} /> : null}
+      {session?.productKey === "AMS" && session.role === "ADMIN" ? <SigningProfileSettings key={session.userId} /> : null}
       </SpaceBetween>
     </ContentLayout>
   );

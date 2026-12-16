@@ -20,15 +20,15 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 
 	// ===================Admin-Protected Routes======================================================
 	admin := router.Group("/v1")
-	admin.Use(middleware.AuthMiddleware(), middleware.ActiveUserMiddleware(pool), middleware.AdminMiddleware())
+	admin.Use(middleware.AuthMiddleware(), middleware.ActiveUserMiddleware(pool), middleware.ProductAccessMiddleware(controller.ProductAMS, "ADMIN"))
 
 	// User Routes
-	admin.POST("/user", controller.RegisterUser(pool))
-	admin.PUT("/user/:user_id", controller.UpdateUser(pool))
-	admin.PATCH("/user/:user_id", controller.PatchUser(pool))
-	admin.PUT("/user/:user_id/password", controller.AdminUpdateUserPassword(pool))
-	admin.DELETE("/user/:user_id", controller.DeleteUser(pool))
-	admin.GET("/user-management-audit-logs", controller.GetUserManagementAuditLogs(pool))
+	admin.POST("/user", controller.RegisterUser(pool, controller.ProductAMS))
+	admin.PUT("/user/:user_id", controller.UpdateUser(pool, controller.ProductAMS))
+	admin.PATCH("/user/:user_id", controller.PatchUser(pool, controller.ProductAMS))
+	admin.PUT("/user/:user_id/password", controller.AdminUpdateUserPassword(pool, controller.ProductAMS))
+	admin.DELETE("/user/:user_id", controller.DeleteUser(pool, controller.ProductAMS))
+	admin.GET("/user-management-audit-logs", controller.GetUserManagementAuditLogs(pool, controller.ProductAMS))
 	admin.GET("/projects/search", controller.SearchProjects(pool))
 	admin.GET("/projects", controller.GetProjects(pool))
 	admin.POST("/project", controller.AddProject(pool))
@@ -125,26 +125,27 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	account := router.Group("/v1")
 	account.Use(middleware.AuthMiddleware(), middleware.ActiveUserMiddleware(pool))
 	account.GET("/session", controller.GetSession())
-	account.GET("/platform/products", controller.GetPlatformProducts(pool))
+	account.GET("/platform/products", controller.GetPlatformProducts())
 	account.PUT("/account/password", controller.UpdatePassword(pool))
-	account.GET("/account/signing-profile", controller.GetOwnSigningProfile(pool))
-	account.PUT("/account/signing-profile", controller.UpdateOwnSigningProfile(pool))
-	account.POST("/account/signing-profile/signature", controller.UploadOwnSignature(pool))
-	account.GET("/account/signing-profile/signatures/:signature_id/file", controller.GetOwnSignatureImage(pool))
-	account.GET("/competent-person/:competent_person_id/signing-profile", controller.GetCompetentSigningProfile(pool))
-	account.POST("/competent-person/:competent_person_id/signing-profile/signature", controller.UploadCompetentSignature(pool))
-	account.GET("/competent-person/:competent_person_id/signing-profile/signatures/:signature_id/file", controller.GetCompetentSignatureImage(pool))
-	account.GET("/user/:user_id/signing-profile", controller.GetAdminSigningProfile(pool))
-	account.PUT("/user/:user_id/signing-profile", controller.AssignAdminSigningCategory(pool))
-	account.GET("/certificate/:certificate_id/generated-signers", controller.ListGeneratedSigners(pool))
-	account.GET("/certificate/:certificate_id/generated-signers/search", controller.SearchGeneratedSigners(pool))
-	account.POST("/certificate/:certificate_id/generated-signer", controller.ResolveGeneratedSigner(pool))
-	account.POST("/certificate/:certificate_id/generated-preview", controller.PrepareCertificatePreview(pool))
-	account.POST("/certificate/:certificate_id/generated-preview/validate", controller.ValidateCertificatePreview(pool))
-	account.POST("/certificate/:certificate_id/generated-issuance", controller.ApproveGeneratedCertificate(pool))
-	account.POST("/certificate/:certificate_id/issuances/:issuance_id/retry", controller.RecoverCertificateIssuance(pool, "retry"))
-	account.POST("/certificate/:certificate_id/issuances/:issuance_id/abandon", controller.RecoverCertificateIssuance(pool, "abandon"))
-	account.POST("/certificate/:certificate_id/issuances/:issuance_id/cleanup", controller.RecoverCertificateIssuance(pool, "cleanup"))
+	amsAccount := account.Group("", middleware.ProductAccessMiddleware(controller.ProductAMS, "ADMIN", "USER"))
+	amsAccount.GET("/account/signing-profile", controller.GetOwnSigningProfile(pool))
+	amsAccount.PUT("/account/signing-profile", controller.UpdateOwnSigningProfile(pool))
+	amsAccount.POST("/account/signing-profile/signature", controller.UploadOwnSignature(pool))
+	amsAccount.GET("/account/signing-profile/signatures/:signature_id/file", controller.GetOwnSignatureImage(pool))
+	amsAccount.GET("/competent-person/:competent_person_id/signing-profile", controller.GetCompetentSigningProfile(pool))
+	amsAccount.POST("/competent-person/:competent_person_id/signing-profile/signature", controller.UploadCompetentSignature(pool))
+	amsAccount.GET("/competent-person/:competent_person_id/signing-profile/signatures/:signature_id/file", controller.GetCompetentSignatureImage(pool))
+	amsAccount.GET("/user/:user_id/signing-profile", controller.GetAdminSigningProfile(pool))
+	amsAccount.PUT("/user/:user_id/signing-profile", controller.AssignAdminSigningCategory(pool))
+	amsAccount.GET("/certificate/:certificate_id/generated-signers", controller.ListGeneratedSigners(pool))
+	amsAccount.GET("/certificate/:certificate_id/generated-signers/search", controller.SearchGeneratedSigners(pool))
+	amsAccount.POST("/certificate/:certificate_id/generated-signer", controller.ResolveGeneratedSigner(pool))
+	amsAccount.POST("/certificate/:certificate_id/generated-preview", controller.PrepareCertificatePreview(pool))
+	amsAccount.POST("/certificate/:certificate_id/generated-preview/validate", controller.ValidateCertificatePreview(pool))
+	amsAccount.POST("/certificate/:certificate_id/generated-issuance", controller.ApproveGeneratedCertificate(pool))
+	amsAccount.POST("/certificate/:certificate_id/issuances/:issuance_id/retry", controller.RecoverCertificateIssuance(pool, "retry"))
+	amsAccount.POST("/certificate/:certificate_id/issuances/:issuance_id/abandon", controller.RecoverCertificateIssuance(pool, "abandon"))
+	amsAccount.POST("/certificate/:certificate_id/issuances/:issuance_id/cleanup", controller.RecoverCertificateIssuance(pool, "cleanup"))
 	account.POST("/logout", controller.LogoutUser(pool))
 
 	platformAdmin := router.Group("/v1/platform")
@@ -159,10 +160,10 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 
 	// ===================Protected Staff Routes======================================================
 	protected := router.Group("/v1")
-	protected.Use(middleware.AuthMiddleware(), middleware.ActiveUserMiddleware(pool), middleware.StaffMiddleware())
+	protected.Use(middleware.AuthMiddleware(), middleware.ActiveUserMiddleware(pool), middleware.ProductAccessMiddleware(controller.ProductAMS, "ADMIN", "USER"))
 
-	account.PATCH("/asset/:asset_id/working-hours", controller.RequireMaintenanceRole(false), controller.UpdateAssetWorkingHours(service))
-	work := account.Group("/maintenance", controller.RequireMaintenanceRole(false))
+	amsAccount.PATCH("/asset/:asset_id/working-hours", controller.RequireMaintenanceRole(false), controller.UpdateAssetWorkingHours(service))
+	work := amsAccount.Group("/maintenance", controller.RequireMaintenanceRole(false))
 	work.GET("/work-orders", maintenanceAPI.WorkOrders)
 	work.POST("/work-orders", maintenanceAPI.Raise)
 	work.GET("/work-orders/:order_id", maintenanceAPI.WorkOrder)
@@ -182,7 +183,7 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	work.POST("/work-orders/:order_id/usage", maintenanceAPI.RecordUsage)
 	work.PATCH("/usage/:usage_id", maintenanceAPI.CorrectUsage)
 
-	settings := account.Group("/maintenance", controller.RequireMaintenanceRole(true))
+	settings := amsAccount.Group("/maintenance", controller.RequireMaintenanceRole(true))
 	settings.POST("/plans", maintenanceAPI.SavePlan(false))
 	settings.PUT("/plans/:plan_id", maintenanceAPI.SavePlan(true))
 	settings.POST("/scan", maintenanceAPI.Scan)
@@ -192,8 +193,8 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	settings.PUT("/stores/:store_id/stock/:part_id", maintenanceAPI.SaveStock)
 
 	// User Routes
-	protected.GET("/users", controller.GetUsers(pool))
-	protected.GET("/user/:user_id", controller.GetUser(pool))
+	admin.GET("/users", controller.GetUsers(pool, controller.ProductAMS))
+	admin.GET("/user/:user_id", controller.GetUser(pool, controller.ProductAMS))
 
 	// Asset Routes
 	protected.GET("/assets", controller.GetAssets(pool))
@@ -265,7 +266,7 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 
 	// ===================Client Routes======================================================
 	client := router.Group("/v1/client")
-	client.Use(middleware.AuthMiddleware(), middleware.ActiveUserMiddleware(pool), middleware.ClientMiddleware())
+	client.Use(middleware.AuthMiddleware(), middleware.ActiveUserMiddleware(pool), middleware.ProductAccessMiddleware(controller.ProductAMS, "CLIENT"))
 
 	client.GET("/assets", controller.GetClientAssets(pool))
 	client.GET("/asset/:asset_id", controller.GetClientAsset(pool))
@@ -291,7 +292,7 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	hrRead.Use(
 		middleware.AuthMiddleware(),
 		middleware.ActiveUserMiddleware(pool),
-		middleware.ProductAccessMiddleware(pool, controller.ProductHRAdmin, "ADMIN", "USER", "VIEWER"),
+		middleware.ProductAccessMiddleware(controller.ProductHRAdmin, "ADMIN", "USER", "VIEWER"),
 	)
 	hrRead.GET("/persons", controller.GetHRAdminPersons(pool))
 	hrRead.GET("/departments", controller.GetHRAdminDepartments(pool))
@@ -309,7 +310,7 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	hrWrite.Use(
 		middleware.AuthMiddleware(),
 		middleware.ActiveUserMiddleware(pool),
-		middleware.ProductAccessMiddleware(pool, controller.ProductHRAdmin, "ADMIN", "USER"),
+		middleware.ProductAccessMiddleware(controller.ProductHRAdmin, "ADMIN", "USER"),
 	)
 	hrWrite.POST("/persons", controller.CreateHRAdminPerson(pool))
 	hrWrite.PUT("/persons/:person_id", controller.UpdateHRAdminPerson(pool))
@@ -331,8 +332,16 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	hrAdmin.Use(
 		middleware.AuthMiddleware(),
 		middleware.ActiveUserMiddleware(pool),
-		middleware.ProductAccessMiddleware(pool, controller.ProductHRAdmin, "ADMIN"),
+		middleware.ProductAccessMiddleware(controller.ProductHRAdmin, "ADMIN"),
 	)
+	hrAdmin.GET("/users", controller.GetUsers(pool, controller.ProductHRAdmin))
+	hrAdmin.POST("/users", controller.RegisterUser(pool, controller.ProductHRAdmin))
+	hrAdmin.GET("/users/:user_id", controller.GetUser(pool, controller.ProductHRAdmin))
+	hrAdmin.PUT("/users/:user_id", controller.UpdateUser(pool, controller.ProductHRAdmin))
+	hrAdmin.PATCH("/users/:user_id", controller.PatchUser(pool, controller.ProductHRAdmin))
+	hrAdmin.DELETE("/users/:user_id", controller.DeleteUser(pool, controller.ProductHRAdmin))
+	hrAdmin.PUT("/users/:user_id/password", controller.AdminUpdateUserPassword(pool, controller.ProductHRAdmin))
+	hrAdmin.GET("/user-management-audit-logs", controller.GetUserManagementAuditLogs(pool, controller.ProductHRAdmin))
 	hrAdmin.PATCH("/persons/:person_id/archive", controller.ChangeHRAdminSubjectLifecycle(pool, "PERSON", "person_id", false))
 	hrAdmin.PATCH("/vehicles/:vehicle_id/archive", controller.ChangeHRAdminSubjectLifecycle(pool, "VEHICLE", "vehicle_id", false))
 	hrAdmin.PATCH("/companies/:company_id/archive", controller.ChangeHRAdminSubjectLifecycle(pool, "COMPANY", "company_id", false))

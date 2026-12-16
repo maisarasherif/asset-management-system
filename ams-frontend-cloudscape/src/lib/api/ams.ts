@@ -65,6 +65,7 @@ import type {
   MessageResponse,
   PaginatedResponse,
   PlatformProductsResponse,
+  ProductKey,
   ProductNotificationConfiguration,
   ProductNotificationConfigurationInput,
   TemplateConfigurationComponent,
@@ -399,8 +400,16 @@ export function listComplianceRecordVersions(recordId: string) {
   return apiRequest<ComplianceRecordVersion[]>(`/v1/hr-admin/compliance-records/${recordId}/versions`);
 }
 
-export function createUser(payload: CreateUserInput) {
-  return apiRequest<UserAccount>("/v1/user", {
+function userDirectoryPath(product: ProductKey) {
+  return product === "HR_ADMIN" ? "/v1/hr-admin/users" : "/v1/users";
+}
+
+function userAccountPath(product: ProductKey) {
+  return product === "HR_ADMIN" ? "/v1/hr-admin/users" : "/v1/user";
+}
+
+export function createUser(payload: CreateUserInput, product: ProductKey = "AMS") {
+  return apiRequest<UserAccount>(userAccountPath(product), {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -448,37 +457,38 @@ export function deleteUserProjectAccess(accessId: string) {
   });
 }
 
-export function listUsers(page = 1, limit = 100, filters: ListQuery = {}) {
-  return apiRequest<PaginatedResponse<UserAccount>>(`/v1/users?${listQueryString({ page, limit, ...filters })}`);
+export function listUsers(page = 1, limit = 100, filters: ListQuery = {}, product: ProductKey = "AMS") {
+  return apiRequest<PaginatedResponse<UserAccount>>(`${userDirectoryPath(product)}?${listQueryString({ page, limit, ...filters })}`);
 }
 
 export function listAllUsers() {
   return fetchAllPages((page) => listUsers(page));
 }
 
-export function updateUser(userId: string, payload: UpdateUserInput) {
-  return apiRequest<MessageResponse>(`/v1/user/${userId}`, {
+export function updateUser(userId: string, payload: UpdateUserInput, product: ProductKey = "AMS") {
+  return apiRequest<MessageResponse>(`${userAccountPath(product)}/${userId}`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
 }
 
-export function updateUserPassword(userId: string, payload: AdminUpdateUserPasswordInput) {
-  return apiRequest<MessageResponse>(`/v1/user/${userId}/password`, {
+export function updateUserPassword(userId: string, payload: AdminUpdateUserPasswordInput, product: ProductKey = "AMS") {
+  return apiRequest<MessageResponse>(`${userAccountPath(product)}/${userId}/password`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
 }
 
-export function deleteUser(userId: string) {
-  return apiRequest<MessageResponse>(`/v1/user/${userId}`, {
+export function deleteUser(userId: string, product: ProductKey = "AMS") {
+  return apiRequest<MessageResponse>(`${userAccountPath(product)}/${userId}`, {
     method: "DELETE",
   });
 }
 
-export function listUserManagementAuditLogs(page = 1, limit = 100, filters: ListQuery = {}) {
+export function listUserManagementAuditLogs(page = 1, limit = 100, filters: ListQuery = {}, product: ProductKey = "AMS") {
+  const base = product === "HR_ADMIN" ? "/v1/hr-admin" : "/v1";
   return apiRequest<PaginatedResponse<UserManagementAuditLog>>(
-    `/v1/user-management-audit-logs?${listQueryString({ page, limit, ...filters })}`
+    `${base}/user-management-audit-logs?${listQueryString({ page, limit, ...filters })}`
   );
 }
 

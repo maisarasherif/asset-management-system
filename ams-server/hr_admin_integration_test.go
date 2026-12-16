@@ -11,34 +11,18 @@ import (
 func TestHRAdminProductAccessAndComplianceRecordVersionFlow(t *testing.T) {
 	h := setupIntegrationTest(t)
 
-	hrViewerToken := createIntegrationUserToken(t, h.pool, "HR", "Viewer", "hr-viewer@example.com", "viewer-password", "USER")
-	hrViewer := mustGetIntegrationUserByEmail(t, h.pool, "hr-viewer@example.com")
-
-	performJSONRequest(t, h.router, hrViewerToken, http.MethodGet, "/v1/hr-admin/overview", nil, http.StatusForbidden)
-	performJSONRequest(t, h.router, hrViewerToken, http.MethodGet, "/v1/hr-admin/persons?page=1&limit=20", nil, http.StatusForbidden)
-
-	body := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/platform/product-access", map[string]any{
-		"user_id":      hrViewer.UserID.String(),
-		"product_key":  "HR_ADMIN",
-		"product_role": "CLIENT",
-		"status":       "ACTIVE",
-	}, http.StatusBadRequest))
-	assertField(t, body, "error", "HR/Admin product does not support CLIENT role")
-
-	access := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/platform/product-access", map[string]any{
-		"user_id":      hrViewer.UserID.String(),
-		"product_key":  "HR_ADMIN",
-		"product_role": "VIEWER",
-		"status":       "ACTIVE",
-	}, http.StatusOK))
-	assertField(t, access, "product_key", "HR_ADMIN")
-	assertField(t, access, "product_role", "VIEWER")
+	amsToken := createIntegrationUserToken(t, h.pool, "AMS", "User", "ams-only@example.com", "user-password", "USER")
+	performJSONRequest(t, h.router, amsToken, http.MethodGet, "/v1/hr-admin/overview", nil, http.StatusForbidden)
+	performJSONRequest(t, h.router, amsToken, http.MethodGet, "/v1/hr-admin/persons?page=1&limit=20", nil, http.StatusForbidden)
+	hrViewerToken := createHRIntegrationUserToken(t, h, "hr-viewer@example.com", "VIEWER")
 
 	products := decodeObject(t, performJSONRequest(t, h.router, hrViewerToken, http.MethodGet, "/v1/platform/products", nil, http.StatusOK))
 	productList := products["products"].([]any)
-	if len(productList) != 2 {
-		t.Fatalf("expected AMS and HR/Admin product entries, got %#v", productList)
+	if len(productList) != 1 {
+		t.Fatalf("expected only HR/Admin, got %#v", productList)
 	}
+	assertField(t, productList[0].(map[string]any), "product_key", "HR_ADMIN")
+	performJSONRequest(t, h.router, hrViewerToken, http.MethodGet, "/v1/assets", nil, http.StatusForbidden)
 
 	performJSONRequest(t, h.router, hrViewerToken, http.MethodGet, "/v1/hr-admin/overview", nil, http.StatusOK)
 	performJSONRequest(t, h.router, hrViewerToken, http.MethodGet, "/v1/hr-admin/persons?page=1&limit=20", nil, http.StatusOK)
@@ -168,13 +152,9 @@ func TestHRAdminProductAccessAndComplianceRecordVersionFlow(t *testing.T) {
 func TestHRAdminProductRolesEnforceWriteArchiveAndConfigurationAccess(t *testing.T) {
 	h := setupIntegrationTest(t)
 
-	hrUserToken := createIntegrationUserToken(t, h.pool, "HR", "User", "hr-user@example.com", "user-password", "USER")
-	hrUser := mustGetIntegrationUserByEmail(t, h.pool, "hr-user@example.com")
-	grantHRAdminProductAccess(t, h, hrUser.UserID.String(), "USER")
+	hrUserToken := createHRIntegrationUserToken(t, h, "hr-user@example.com", "USER")
 
-	hrViewerToken := createIntegrationUserToken(t, h.pool, "HR", "Viewer", "hr-viewer-roles@example.com", "viewer-password", "USER")
-	hrViewer := mustGetIntegrationUserByEmail(t, h.pool, "hr-viewer-roles@example.com")
-	grantHRAdminProductAccess(t, h, hrViewer.UserID.String(), "VIEWER")
+	hrViewerToken := createHRIntegrationUserToken(t, h, "hr-viewer-roles@example.com", "VIEWER")
 
 	person := decodeObject(t, performJSONRequest(t, h.router, hrUserToken, http.MethodPost, "/v1/hr-admin/persons", map[string]any{
 		"person_code": "HRP-ROLE-USER",
@@ -342,9 +322,7 @@ func TestHRAdminPermanentDeletionAndArchiveGuards(t *testing.T) {
 	const deletionReason = "Remove duplicate test entry"
 	reason := map[string]any{"reason": deletionReason}
 	archive := map[string]any{"archive_reason": "Retired from use"}
-	user := createIntegrationUserToken(t, h.pool, "HR", "Writer", "delete-writer@example.com", "writer-password", "USER")
-	writer := mustGetIntegrationUserByEmail(t, h.pool, "delete-writer@example.com")
-	grantHRAdminProductAccess(t, h, writer.UserID.String(), "USER")
+	user := createHRIntegrationUserToken(t, h, "delete-writer@example.com", "USER")
 	for _, subject := range []struct{ kind, path, id string }{
 		{"PERSON", "persons", createHRAdminPerson(t, h, "DELETE-PERSON", "Deletion Person")},
 		{"VEHICLE", "vehicles", createHRAdminVehicle(t, h, "DELETE-VEHICLE")},
@@ -647,17 +625,10 @@ func TestHRAdminReminderSchedulerUsesPolicyAndSkipsArchivedSubjects(t *testing.T
 	}
 }
 
-func grantHRAdminProductAccess(t *testing.T, h *integrationHarness, userID, productRole string) {
+func createHRIntegrationUserToken(t *testing.T, h *integrationHarness, email, role string) string {
 	t.Helper()
-
-	access := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/platform/product-access", map[string]any{
-		"user_id":      userID,
-		"product_key":  "HR_ADMIN",
-		"product_role": productRole,
-		"status":       "ACTIVE",
-	}, http.StatusOK))
-	assertField(t, access, "product_key", "HR_ADMIN")
-	assertField(t, access, "product_role", productRole)
+	user := createIntegrationUser(t, h.pool, "HR", "Member", email, "hr-password", "USER", "HR_ADMIN", role)
+	return integrationTokenForUser(t, h.pool, user)
 }
 
 func createHRAdminPerson(t *testing.T, h *integrationHarness, personCode, fullName string) string {

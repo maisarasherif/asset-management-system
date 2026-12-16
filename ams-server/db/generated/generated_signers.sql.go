@@ -14,7 +14,7 @@ import (
 
 const assignAccountSigningCategory = `-- name: AssignAccountSigningCategory :execrows
 INSERT INTO certificate_signing_profiles(user_id, competency_category_id)
-SELECT target.user_id, $1::UUID FROM users target
+SELECT target.user_id, $1::UUID FROM ams_accounts target
 WHERE target.user_id = $2 AND target.role = 'ADMIN'
   AND EXISTS (SELECT 1 FROM users actor WHERE actor.user_id = $3 AND actor.role = 'SUPER_ADMIN' AND actor.status = 'ACTIVE')
   AND ($1::UUID IS NULL OR EXISTS (
@@ -158,7 +158,7 @@ func (q *Queries) GetCompetentSigningProfile(ctx context.Context, competentPerso
 }
 
 const getSigningActor = `-- name: GetSigningActor :one
-SELECT user_id, role, status FROM users WHERE user_id = $1
+SELECT user_id, COALESCE(role, '')::text AS role, status FROM ams_accounts WHERE user_id = $1 AND product_status = 'ACTIVE'
 `
 
 type GetSigningActorRow struct {

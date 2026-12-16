@@ -621,7 +621,7 @@ WITH scoped_asset AS (
           SELECT 1
           FROM projects p
           JOIN user_project_access upa ON upa.project_id = p.project_id
-          JOIN users u ON u.user_id = upa.user_id
+          JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
           WHERE p.project_id = a.assigned_project_id
             AND upa.user_id = $2
             AND upa.status = 'ACTIVE'
@@ -852,7 +852,7 @@ SELECT
     COALESCE(cc.category_name, '') AS competency_category_name,
     COALESCE(cc.description, '') AS competency_category_description
 FROM certificate_upload_audit cua
-LEFT JOIN users u ON u.user_id::text = cua.uploaded_by
+LEFT JOIN ams_accounts u ON u.user_id::text = cua.uploaded_by
 LEFT JOIN competent_persons cp ON cp.competent_person_id = cua.competent_person_id
 LEFT JOIN competency_categories cc ON cc.competency_category_id = cp.competency_category_id
 WHERE cua.certificate_id = $1

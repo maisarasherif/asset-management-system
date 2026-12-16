@@ -1,26 +1,28 @@
 -- name: GetAllUsersPaginated :many
-SELECT
-    user_id,
-    display_id,
-    first_name,
-    last_name,
-    email,
-    role,
-    status,
-    created_at,
-    updated_at
-FROM users
-WHERE strpos(lower(concat_ws(' ', display_id, first_name, last_name, email)), lower(sqlc.arg(search_text)::text)) > 0
-  AND (sqlc.arg(filter_role)::text = '' OR lower(role) = lower(sqlc.arg(filter_role)))
-  AND (sqlc.arg(filter_status)::text = '' OR lower(status) = lower(sqlc.arg(filter_status)))
-ORDER BY created_at DESC, user_id
+SELECT u.user_id, u.display_id, u.first_name, u.last_name, u.email,
+       (CASE WHEN u.role = 'SUPER_ADMIN' THEN u.role ELSE pa.product_role END)::text AS role, u.status, u.created_at, u.updated_at,
+       (CASE WHEN u.role = 'SUPER_ADMIN' THEN 'ACTIVE' ELSE pa.status END)::text AS product_status
+FROM users u
+LEFT JOIN product_access pa ON pa.user_id = u.user_id AND pa.product_key = sqlc.arg(product_key)::text
+WHERE ((pa.user_id IS NOT NULL AND u.role <> 'SUPER_ADMIN') OR (u.role = 'SUPER_ADMIN' AND sqlc.arg(product_key) = 'AMS'))
+  AND strpos(lower(concat_ws(' ', u.display_id, u.first_name, u.last_name, u.email)), lower(sqlc.arg(search_text)::text)) > 0
+  AND (sqlc.arg(filter_role)::text = '' OR (CASE WHEN u.role = 'SUPER_ADMIN' THEN u.role ELSE pa.product_role END) = sqlc.arg(filter_role))
+  AND (sqlc.arg(filter_status)::text = '' OR u.status = sqlc.arg(filter_status))
+ORDER BY u.created_at DESC, u.user_id
 LIMIT $1 OFFSET $2;
 
 -- name: CountUsers :one
-SELECT COUNT(*) FROM users
-WHERE strpos(lower(concat_ws(' ', display_id, first_name, last_name, email)), lower(sqlc.arg(search_text)::text)) > 0
-  AND (sqlc.arg(filter_role)::text = '' OR lower(role) = lower(sqlc.arg(filter_role)))
-  AND (sqlc.arg(filter_status)::text = '' OR lower(status) = lower(sqlc.arg(filter_status)));
+SELECT COUNT(*) FROM users u
+LEFT JOIN product_access pa ON pa.user_id = u.user_id AND pa.product_key = sqlc.arg(product_key)::text
+WHERE ((pa.user_id IS NOT NULL AND u.role <> 'SUPER_ADMIN') OR (u.role = 'SUPER_ADMIN' AND sqlc.arg(product_key) = 'AMS'))
+  AND strpos(lower(concat_ws(' ', u.display_id, u.first_name, u.last_name, u.email)), lower(sqlc.arg(search_text)::text)) > 0
+  AND (sqlc.arg(filter_role)::text = '' OR (CASE WHEN u.role = 'SUPER_ADMIN' THEN u.role ELSE pa.product_role END) = sqlc.arg(filter_role))
+  AND (sqlc.arg(filter_status)::text = '' OR u.status = sqlc.arg(filter_status));
+
+-- name: LockUserManagementAccounts :many
+SELECT user_id FROM users WHERE user_id = ANY(sqlc.arg(user_ids)::uuid[])
+ORDER BY user_id
+FOR UPDATE;
 
 -- name: CountUsersByEmail :one
 SELECT COUNT(*) FROM users WHERE email = $1;
@@ -80,7 +82,7 @@ LIMIT 1;
 SELECT password FROM users WHERE user_id = $1 LIMIT 1;
 
 -- name: GetUserSessionByID :one
-SELECT status, token FROM users WHERE user_id = $1 LIMIT 1;
+SELECT status, token, role, email, first_name, last_name FROM users WHERE user_id = $1 LIMIT 1;
 
 -- name: UpdateUser :execrows
 UPDATE users
@@ -114,9 +116,10 @@ INSERT INTO user_management_audit_logs (
     target_role_before,
     target_role_after,
     details,
-    ip_address
+    ip_address,
+    product_key
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, sqlc.arg(product_key))
 RETURNING
     audit_id,
     actor_user_id,
@@ -144,12 +147,14 @@ SELECT
     ip_address,
     created_at
 FROM user_management_audit_logs
-WHERE strpos(lower(concat_ws(' ', actor_email, target_email, action)), lower(sqlc.arg(search_text)::text)) > 0
+WHERE (product_key = sqlc.arg(product_key)::text OR (sqlc.arg(include_legacy)::boolean AND product_key IS NULL))
+  AND strpos(lower(concat_ws(' ', actor_email, target_email, action)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_action)::text = '' OR lower(action) = lower(sqlc.arg(filter_action)))
 ORDER BY created_at DESC, audit_id
 LIMIT $1 OFFSET $2;
 
 -- name: CountUserManagementAuditLogs :one
 SELECT COUNT(*) FROM user_management_audit_logs
-WHERE strpos(lower(concat_ws(' ', actor_email, target_email, action)), lower(sqlc.arg(search_text)::text)) > 0
+WHERE (product_key = sqlc.arg(product_key)::text OR (sqlc.arg(include_legacy)::boolean AND product_key IS NULL))
+  AND strpos(lower(concat_ws(' ', actor_email, target_email, action)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_action)::text = '' OR lower(action) = lower(sqlc.arg(filter_action)));

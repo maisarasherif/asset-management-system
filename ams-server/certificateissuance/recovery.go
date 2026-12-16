@@ -66,11 +66,15 @@ func (s Issuances) Abandon(ctx context.Context, actor, certificate, id uuid.UUID
 	defer tx.Rollback(context.Background())
 	q := db.New(tx)
 	// Fence role/status changes while the irreversible abandonment is saved.
-	var role, status string
-	if err = tx.QueryRow(ctx, "SELECT role, status FROM users WHERE user_id=$1 FOR SHARE", actor).Scan(&role, &status); err != nil {
+	if _, err = q.LockUserManagementAccounts(ctx, []uuid.UUID{actor}); err != nil {
+		return Issuance{}, err
+	}
+	role, err := q.GetCurrentAMSRole(ctx, actor)
+	if err != nil {
 		return Issuance{}, ErrIssuerForbidden
 	}
-	if status != "ACTIVE" || (role != "SUPER_ADMIN" && (role != "ADMIN" || row.ActorID != actor)) {
+
+	if role != "SUPER_ADMIN" && (role != "ADMIN" || row.ActorID != actor) {
 		return Issuance{}, ErrIssuerForbidden
 	}
 	row, err = q.LockIssuanceForRecovery(ctx, db.LockIssuanceForRecoveryParams{CertificateID: certificate, IssuanceID: id})

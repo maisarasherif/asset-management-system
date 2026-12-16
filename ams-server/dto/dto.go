@@ -63,7 +63,7 @@ type RegisterInput struct {
 	LastName  string `json:"last_name" validate:"required,min=2,max=100"`
 	Email     string `json:"email" validate:"required,email"`
 	Password  string `json:"password" validate:"required,min=6"`
-	Role      string `json:"role" validate:"required,oneof=SUPER_ADMIN ADMIN USER CLIENT"`
+	Role      string `json:"role" validate:"required,oneof=SUPER_ADMIN ADMIN USER CLIENT VIEWER"`
 	Status    string `json:"status" validate:"omitempty,oneof=ACTIVE SUSPENDED"`
 }
 
@@ -76,7 +76,7 @@ type UpdateUserInput struct {
 	FirstName string `json:"first_name" validate:"required,min=2,max=100"`
 	LastName  string `json:"last_name" validate:"required,min=2,max=100"`
 	Email     string `json:"email" validate:"required,email"`
-	Role      string `json:"role" validate:"required,oneof=SUPER_ADMIN ADMIN USER CLIENT"`
+	Role      string `json:"role" validate:"required,oneof=SUPER_ADMIN ADMIN USER CLIENT VIEWER"`
 	Status    string `json:"status" validate:"required,oneof=ACTIVE SUSPENDED"`
 }
 
@@ -84,7 +84,7 @@ type PatchUserInput struct {
 	FirstName *string `json:"first_name" validate:"omitempty,min=2,max=100"`
 	LastName  *string `json:"last_name" validate:"omitempty,min=2,max=100"`
 	Email     *string `json:"email" validate:"omitempty,email"`
-	Role      *string `json:"role" validate:"omitempty,oneof=SUPER_ADMIN ADMIN USER CLIENT"`
+	Role      *string `json:"role" validate:"omitempty,oneof=SUPER_ADMIN ADMIN USER CLIENT VIEWER"`
 	Status    *string `json:"status" validate:"omitempty,oneof=ACTIVE SUSPENDED"`
 }
 
@@ -98,17 +98,19 @@ type AdminUpdateUserPasswordInput struct {
 }
 
 type UserResponse struct {
-	UserID    string    `json:"user_id"`
-	FirstName string    `json:"first_name"`
-	LastName  string    `json:"last_name"`
-	Email     string    `json:"email"`
-	Role      string    `json:"role"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	UserID        string    `json:"user_id"`
+	FirstName     string    `json:"first_name"`
+	LastName      string    `json:"last_name"`
+	Email         string    `json:"email"`
+	Role          string    `json:"role"`
+	Status        string    `json:"status"`
+	ProductStatus string    `json:"product_status"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type LoginResponse struct {
+	ProductKey             string    `json:"product_key,omitempty"`
 	UserID                 string    `json:"user_id"`
 	FirstName              string    `json:"first_name"`
 	LastName               string    `json:"last_name"`

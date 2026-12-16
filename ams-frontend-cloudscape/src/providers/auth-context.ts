@@ -10,7 +10,6 @@ export interface AuthContextValue {
 	isClient: boolean;
 	isAuthenticated: boolean;
 	isSessionLoading: boolean;
-  isProductAccessLoading: boolean;
   getProductRole: (productKey: ProductKey) => ProductRole | null;
   hasProductAccess: (productKey: ProductKey, roles?: ProductRole[]) => boolean;
 	login: (session: AuthSession) => void;

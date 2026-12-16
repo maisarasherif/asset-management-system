@@ -1762,6 +1762,12 @@ bash tests/regression/run-vps-isolated-tests.sh
 - The frontend build and lint on changed files passed. Repository-wide lint still reports an existing `react-hooks/set-state-in-effect` error in `AppDatePicker.tsx`. The isolated runs dropped their test databases and cleaned their test storage.
 - The full Go suite reproduced the reported 230 passes and one failure in `run.LrAf7Y`. `TestCreateComponent` was still submitting a project name and received HTTP 409. Its fixture now creates a project, submits its ID, and asserts the saved assignment. The full Go rerun in `run.OR4726` passed 231 tests with zero failures or skips.
 
+### Fedora VPS verification on 15 December 2026
+
+- The certificate profile passed with 231 Go tests, Newman, and 28 Playwright tests in `run.HWkFcK`. The run deleted 75 journaled objects, dropped its isolated database, and exited with status 0.
+- The five remaining Playwright tests passed in `run.qaAf6F`, for 33 passed across both runs. These cases cover spare parts, shared work orders, AMS overview and equipment showcase. The second run dropped its isolated database and exited with status 0.
+- The successful certificate request timings and per-operation sample counts are in `run.HWkFcK/certificate-latency-summary.json`.
+
 For the broader release check, run the full Go and Newman collections and the maintained certificate browser profile from the repository root:
 
 ```bash
@@ -1792,3 +1798,82 @@ FROM unresolved
 WHERE assigned_project ~ '[^[:space:]]'
 ORDER BY record_kind, assigned_project, record_id;
 ```
+
+## P3 product isolation and HR/Admin user management
+
+Migration 69 makes Product Access authoritative for ordinary accounts. Super Admin can use both products. A product administrator can manage ordinary users in their own product. Run the full gate before enabling the coordinated release.
+
+### Focused regression
+
+Run from the repository root as the Fedora test runner.
+
+```bash
+RUN_GO_REGRESSION=1 \
+GO_TEST_RUN='TestProductUserManagement|TestHRAdminProductAccess|TestHRTrainingMatrix|TestProjectIdentity|TestUserManagementAuditLogs|TestAdminCannot|TestSuperAdminCanChangeUserPassword|TestLogin|TestSession|TestLogout' \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts ../tests/regression/e2e/user-management-permissions.spec.ts ../tests/regression/e2e/auth-cookie-session.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Run the broader gate after the focused gate passes.
+
+```bash
+RUN_GO_REGRESSION=1 E2E_PROFILE=maintenance-final bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The dedicated coverage lives in `ams-server/product_user_management_integration_test.go`, `tests/regression/api/hr-admin-product.postman_collection.json`, and `tests/regression/e2e/hr-admin-product.spec.ts`. The test runner already selects HR/Admin and discovers the Go file. The shared Go fixture assigns Product Access to users it creates directly. The system API smoke collection and whole-app browser spec continue using their existing Super Admin workflows.
+
+Authenticated users who lack permission receive HTTP 403. Check that the session remains usable for other allowed actions. Check both the `ACCOUNT_SUSPENDED` and `PRODUCT_ACCESS_LOST` response codes to distinguish account or product suspension from an ordinary permission denial.
+
+### Local verification on 16 December 2026
+
+- `run.4WmQXx` passed all 236 Go tests. This includes migration from a test schema at version 68, product isolation, concurrent grants, audit rollback and existing AMS sessions after a role change. HR/Admin, system smoke, administration, client portal and generated renewal Newman collections all passed. The runner deleted its journaled test storage and dropped the isolated database.
+- Twelve browser cases passed in `run.4WmQXx`. The new suspension case found that a second navigation to sign-in could clear the displayed reason. The fix keeps the reason available until the next sign-in attempt.
+- The corrected scenario and three cookie-session cases passed in `run.yPmy4e`. The new case covers both whole-account suspension and loss of the sole product, including preservation of the reason after reloading sign-in.
+
+### Cutover from migration 68
+
+Run the read-only report on a restored copy of the pre-cutover database. Set `P3_REHEARSAL_DATABASE_URL` to that copy. Keep the report private because it includes account emails.
+
+```bash
+psql "$P3_REHEARSAL_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN READ ONLY;
+
+WITH assignments AS (
+    SELECT user_id,
+           count(*) AS assignment_count,
+           string_agg(product_key || '/' || product_role || '/' || status, ', ' ORDER BY product_key) AS products,
+           bool_or(product_key = 'AMS' AND product_role NOT IN ('ADMIN', 'USER', 'CLIENT')) AS unsupported_ams_role,
+           bool_or(product_key = 'AMS' AND status = 'ACTIVE') AS active_ams,
+           bool_or(product_key = 'AMS' AND product_role = 'CLIENT') AS ams_client
+    FROM product_access
+    GROUP BY user_id
+)
+SELECT u.user_id, u.email, u.role AS legacy_role, u.status AS account_status,
+       COALESCE(a.products, '') AS assignments,
+       (SELECT count(*) FROM user_project_access p WHERE p.user_id = u.user_id) AS project_grants,
+       CASE
+           WHEN COALESCE(a.assignment_count, 0) > 1 THEN 'BLOCK: multiple products'
+           WHEN a.unsupported_ams_role THEN 'BLOCK: unsupported AMS role'
+           WHEN u.role = 'SUPER_ADMIN' THEN 'Platform Super Admin'
+           WHEN a.user_id IS NULL THEN 'BLOCK: confirm product or preserve revoked access'
+           WHEN u.role = 'CLIENT' AND NOT COALESCE(a.ams_client, false) THEN 'REVIEW: legacy Client role differs from assignment'
+           WHEN a.products LIKE 'HR_ADMIN/%' THEN 'REVIEW: HR/Admin only at cutover'
+           WHEN NOT a.active_ams THEN 'REVIEW: AMS access inactive'
+           WHEN a.products <> 'AMS/' || u.role || '/ACTIVE' THEN 'REVIEW: explicit product role takes precedence'
+           ELSE 'Ready'
+       END AS disposition
+FROM users u
+LEFT JOIN assignments a ON a.user_id = u.user_id
+ORDER BY disposition, u.email;
+
+COMMIT;
+SQL
+```
+
+- **Confirm accounts with missing assignments.** On the migration-68 build, use the existing Super Admin Product Access API, `POST /v1/platform/product-access`, to record the confirmed `user_id`, `product_key`, `product_role` and `status`. For a confirmed legacy AMS account, use its current AMS role. Set the assignment to `SUSPENDED` when the review identifies an account that should have no access. A deleted historical assignment and an account that never had an assignment both appear as missing.
+- **Resolve multiple or unsupported assignments.** Confirm which product the account belongs to. On the migration-68 build, remove the incorrect assignment using the existing Product Access API and correct unsupported product roles. Keep explicit suspensions. Verify the selected product, role and status with the account owner or administrator when the legacy role differs. AMS Clients also need their existing separate project grants.
+- **Rehearse the upgrade.** Start with a restored copy on migration 68. Confirm migration 69 stops when a blocking row still exists. After clearing the blocking rows, migrate a fresh rehearsal copy with the reviewed assignments. Verify an account in each status, a Client with and without a project grant, and a formerly dual-access account. Existing audit entries without a reliably known product remain available in Super Admin's AMS audit view.
+- **Deploy the migration, API and browser together.** Pause account and Product Access writes during the cutover, recheck the production inventory, apply the reviewed corrections, and confirm the report has no blocking rows before migrating. Reopen the products after every instance serves the new checks. Verify both products with Super Admin and the reviewed accounts. If rollout has to pause, keep access restricted until the serving build enforces the reviewed assignments.
+
+For the browser check, open two separate browser sessions. Sign in as an HR/Admin administrator in one and as an ordinary HR/Admin user in the other. Suspend the ordinary account from **HR/Admin → Users**, then return to their tab. The next session check should return them to sign-in with **Your account is suspended.** Reactivate the account and confirm that a fresh sign-in is required. Check that a permission denial while the account remains active leaves the user signed in.

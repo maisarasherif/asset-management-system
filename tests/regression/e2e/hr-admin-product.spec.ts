@@ -111,19 +111,12 @@ async function createHRAdminUser(
   productRole: ProductRole
 ) {
   const password = `HrAdmin-${productRole}-${suffix}!`;
-  const user = await postJson<CreatedUser>(request, token, "/user", {
+  const user = await postJson<CreatedUser>(request, token, "/hr-admin/users", {
     first_name: "HR",
     last_name: productRole,
     email: `pw-hr-admin-${productRole.toLowerCase()}-${suffix}@example.com`,
     password,
-    role: "USER",
-    status: "ACTIVE",
-  });
-
-  await postJson(request, token, "/platform/product-access", {
-    user_id: user.user_id,
-    product_key: "HR_ADMIN",
-    product_role: productRole,
+    role: productRole,
     status: "ACTIVE",
   });
 
@@ -173,7 +166,7 @@ async function loginStaff(page: Page, email: string, password: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/(dashboard|hr-admin)$/);
 }
 
 async function downloadMatrix(
@@ -395,6 +388,103 @@ test.describe("HR/Admin product E2E", () => {
     !ADMIN_EMAIL || !ADMIN_PASSWORD,
     "Set PLAYWRIGHT_ADMIN_EMAIL and PLAYWRIGHT_ADMIN_PASSWORD to run E2E tests."
   );
+
+  test("HR/Admin administrators manage their own users and suspension signs out an open tab", async ({ browser, page }) => {
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const adminEmail = `pw-hr-accounts-admin-${suffix}@example.com`;
+    const memberEmail = `pw-hr-accounts-member-${suffix}@example.com`;
+    const password = `HR-Accounts-${suffix}!`;
+    const adminContext = await browser.newContext();
+    const memberContext = await browser.newContext();
+    const setup = await playwrightRequest.newContext();
+    const created: string[] = [];
+
+    async function createAccount(actor: Page, email: string, administrator: boolean) {
+      await actor.getByRole("button", { name: "Add user" }).click();
+      const dialog = actor.getByRole("dialog", { name: "Create user" });
+      await dialog.getByLabel("First name").fill("Browser");
+      await dialog.getByLabel("Last name").fill("Account");
+      await dialog.getByLabel("Email").fill(email);
+      await dialog.getByLabel("Temporary password").fill(password);
+      await dialog.getByRole("button", { name: /^Role\b/ }).click();
+      if (administrator) {
+        await actor.getByRole("option", { name: "Administrator", exact: true }).click();
+      } else {
+        await expect(actor.getByRole("option", { name: "Administrator", exact: true })).toHaveCount(0);
+        await actor.getByRole("option", { name: "Viewer", exact: true }).click();
+      }
+      const saved = actor.waitForResponse((response) =>
+        response.request().method() === "POST" && response.url().endsWith("/v1/hr-admin/users"),
+      );
+      await dialog.getByRole("button", { name: "Create user" }).click();
+      const response = await saved;
+      expect(response.status()).toBe(201);
+      created.push((await response.json() as CreatedUser).user_id);
+      await expect(actor.getByRole("row").filter({ hasText: email })).toBeVisible();
+    }
+
+    try {
+      await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+      await expect(page.getByRole("button", { name: "Switch product" })).toBeVisible();
+      await page.goto("/hr-admin/users");
+      await createAccount(page, adminEmail, true);
+
+      const admin = await adminContext.newPage();
+      await loginStaff(admin, adminEmail, password);
+      await expect(admin).toHaveURL(/\/hr-admin$/);
+      await expect(admin.getByRole("button", { name: "Switch product" })).toHaveCount(0);
+      await admin.goto("/administration");
+      await expect(admin).toHaveURL(/\/hr-admin$/);
+      await admin.getByRole("link", { name: "Users", exact: true }).click();
+      const adminRow = admin.getByRole("row").filter({ hasText: adminEmail });
+      await expect(adminRow.getByRole("button", { name: "Edit" })).toHaveCount(0);
+      await createAccount(admin, memberEmail, false);
+
+      const member = await memberContext.newPage();
+      await loginStaff(member, memberEmail, password);
+      await expect(member).toHaveURL(/\/hr-admin$/);
+      await member.goto("/hr-admin/users");
+      await expect(member).toHaveURL(/\/hr-admin$/);
+      await expect(member.getByRole("link", { name: "Users", exact: true })).toHaveCount(0);
+
+      await admin.getByRole("row").filter({ hasText: memberEmail }).getByRole("button", { name: "Edit" }).click();
+      const edit = admin.getByRole("dialog", { name: "Edit user" });
+      await edit.getByRole("button", { name: /^Status\b/ }).click();
+      await admin.getByRole("option", { name: "Suspended", exact: true }).click();
+      await edit.getByRole("button", { name: "Save changes" }).click();
+      await expect(admin.getByRole("row").filter({ hasText: memberEmail })).toContainText("Suspended");
+
+      await member.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(member).toHaveURL(/\/login$/);
+      await expect(member.getByText("Your account is suspended.", { exact: true })).toBeVisible();
+      await admin.getByRole("tab", { name: "Audit log" }).click();
+      await expect(admin.getByRole("row").filter({ hasText: memberEmail }).filter({ hasText: "ACTIVE to SUSPENDED" })).toBeVisible();
+
+      await admin.getByRole("tab", { name: "Directory" }).click();
+      const memberRow = admin.getByRole("row").filter({ hasText: memberEmail });
+      await memberRow.getByRole("button", { name: "Edit" }).click();
+      await edit.getByRole("button", { name: /^Status\b/ }).click();
+      await admin.getByRole("option", { name: "Active", exact: true }).click();
+      await edit.getByRole("button", { name: "Save changes" }).click();
+      await expect(memberRow.getByText("Suspended", { exact: true })).toHaveCount(0);
+      await loginStaff(member, memberEmail, password);
+      const productSuspension = await page.request.post(`${API_BASE_URL}/platform/product-access`, {
+        data: { user_id: created[1], product_key: "HR_ADMIN", product_role: "VIEWER", status: "SUSPENDED" },
+      });
+      await expect(productSuspension).toBeOK();
+      await member.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(member).toHaveURL(/\/login$/);
+      await expect(member.getByText("Your HR/Admin access has been suspended.", { exact: true })).toBeVisible();
+      await member.reload();
+      await expect(member.getByText("Your HR/Admin access has been suspended.", { exact: true })).toBeVisible();
+    } finally {
+      if (created.length) {
+        const token = await loginApi(setup);
+        for (const id of created.reverse()) await deleteIfPresent(setup, token, `/hr-admin/users/${id}`);
+      }
+      await Promise.all([adminContext.close(), memberContext.close(), setup.dispose()]);
+    }
+  });
 
   test("@dashboard-browse admin completes the HR/Admin product journey without AMS asset context", async ({
     page,
@@ -967,7 +1057,7 @@ test.describe("HR/Admin product E2E", () => {
       await expect(viewerPage.getByRole("button", { name: "Create person" })).toHaveCount(0);
       await expect(viewerPage.getByRole("link", { name: "Training matrix" })).toHaveCount(0);
       await viewerPage.goto("/hr-admin/persons/training-matrix");
-      await expect(viewerPage).toHaveURL(/\/dashboard$/);
+      await expect(viewerPage).toHaveURL(/\/hr-admin$/);
       await viewerPage.goto("/hr-admin/companies");
       await expect(viewerPage.getByText("Viewer access allows you to inspect and download records")).toBeVisible();
       await expect(viewerPage.getByRole("button", { name: "Create company" })).toHaveCount(0);
@@ -1010,7 +1100,7 @@ test.describe("HR/Admin product E2E", () => {
       }
     } finally {
       for (const user of createdUsers.reverse()) {
-        await deleteIfPresent(setupRequest, token, `/user/${user.user_id}`);
+        await deleteIfPresent(setupRequest, token, `/hr-admin/users/${user.user_id}`);
       }
       await setupRequest.dispose();
     }
@@ -1130,7 +1220,7 @@ test.describe("HR/Admin product E2E", () => {
         ["Passport Number", emirates.type_name, renewedPassport, emiratesNumber]);
     } finally {
       try {
-        await deleteIfPresent(setupRequest, token, `/user/${user.user_id}`);
+        await deleteIfPresent(setupRequest, token, `/hr-admin/users/${user.user_id}`);
       } finally {
         await setupRequest.dispose();
       }

@@ -1,5 +1,5 @@
 import type { WorkOrder } from "./maintenance";
-export type Role = "SUPER_ADMIN" | "ADMIN" | "USER" | "CLIENT";
+export type Role = "SUPER_ADMIN" | ProductRole;
 export type ProductKey = "AMS" | "HR_ADMIN";
 export type ProductRole = "ADMIN" | "USER" | "VIEWER" | "CLIENT";
 export type UserStatus = "ACTIVE" | "SUSPENDED";
@@ -23,6 +23,7 @@ export type ComplianceRenewalBehavior = "RENEWABLE" | "ONE_TIME";
 export type HRAdminRenewalQueueStatus = "EXPIRED" | "DUE_NOW" | "UPCOMING" | "OK";
 
 export interface AuthSession {
+  productKey?: ProductKey;
   userId: string;
   firstName: string;
   lastName: string;
@@ -287,6 +288,7 @@ export type ComplianceRecordVersionInput = Omit<
 >;
 
 export interface LoginResponse {
+  product_key?: ProductKey;
   user_id: string;
   first_name: string;
   last_name: string;
@@ -790,6 +792,7 @@ export interface UpdateUserInput {
 }
 
 export interface UserAccount {
+  product_status?: "ACTIVE" | "SUSPENDED" | "REVOKED";
   user_id: string;
   first_name: string;
   last_name: string;

@@ -291,7 +291,7 @@ func (q *Queries) ListMaintenanceStock(ctx context.Context, arg ListMaintenanceS
 
 const listMaintenanceStockChanges = `-- name: ListMaintenanceStockChanges :many
 SELECT sc.change_id, sc.usage_id, sc.store_id, sc.part_id, sc.previous_quantity, sc.quantity, sc.resulting_usage, sc.reason, sc.changed_by, sc.changed_at, COALESCE(NULLIF(trim(concat(u.first_name,' ',u.last_name)), ''), u.email, '') AS actor_name
-FROM maintenance_stock_changes sc LEFT JOIN users u ON u.user_id = sc.changed_by
+FROM maintenance_stock_changes sc LEFT JOIN ams_accounts u ON u.user_id = sc.changed_by
 WHERE store_id = $1 AND part_id = $2
 ORDER BY changed_at DESC, change_id LIMIT $4 OFFSET $3
 `
@@ -393,7 +393,7 @@ SELECT m.usage_id, m.work_order_id, m.store_id, m.part_id, m.quantity, m.version
 FROM maintenance_part_usage m JOIN maintenance_work_orders w USING (work_order_id)
 JOIN assets a ON a.asset_id = w.asset_id JOIN maintenance_parts p USING (part_id)
 JOIN maintenance_stores s USING (store_id) LEFT JOIN projects pr USING (project_id)
-LEFT JOIN users u ON u.user_id = m.recorded_by
+LEFT JOIN ams_accounts u ON u.user_id = m.recorded_by
 WHERE ($1::uuid IS NULL OR m.work_order_id = $1)
   AND ($2::uuid IS NULL OR w.asset_id = $2)
   AND ($3::uuid IS NULL OR m.store_id = $3)

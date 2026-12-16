@@ -22,10 +22,15 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(
   "",
 );
 
-let unauthorizedHandler: (() => void) | null = null;
+let unauthorizedHandler: ((message?: string) => void) | null = null;
+let permissionDeniedHandler: (() => void) | null = null;
 
-export function configureApiClient(config: { onUnauthorized: () => void }) {
+export function configureApiClient(config: {
+  onUnauthorized: (message?: string) => void;
+  onPermissionDenied: () => void;
+}) {
   unauthorizedHandler = config.onUnauthorized;
+  permissionDeniedHandler = config.onPermissionDenied;
 }
 
 async function parseBody(response: Response): Promise<unknown> {
@@ -93,6 +98,14 @@ export async function apiRequest<T>(
         : null) ||
       fallbackErrorMessage(response.status);
 
+    if (auth && response.status === 403) {
+      const code = errorBody && typeof errorBody === "object" && "code" in errorBody ? errorBody.code : null;
+      if (code === "ACCOUNT_SUSPENDED" || code === "PRODUCT_ACCESS_LOST") {
+        unauthorizedHandler?.(message);
+      } else {
+        permissionDeniedHandler?.();
+      }
+    }
     throw new ApiError(message, response.status, errorBody);
   }
 

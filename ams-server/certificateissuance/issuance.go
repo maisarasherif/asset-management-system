@@ -351,6 +351,10 @@ func (s Issuances) publish(ctx context.Context, row db.CertificateIssuance, atte
 			status = "EXPIRING_SOON"
 		}
 	}
+	// Serialize publication with an administrator role or product-access change.
+	if _, err := q.LockUserManagementAccounts(ctx, []uuid.UUID{row.ActorID}); err != nil {
+		return err
+	}
 	n, err := q.PublishIssuedCertificate(ctx, db.PublishIssuedCertificateParams{FileKey: row.FileKey, IssueDate: &issue, ExpiryDate: expiry, Status: status, CertificateID: row.CertificateID, BaseVersion: row.BaseVersion, ActorID: row.ActorID, Source: row.Source, OwnerKind: snapshot.Signer.OwnerKind, SignerID: snapshot.Signer.SignerID})
 	if err != nil {
 		return err

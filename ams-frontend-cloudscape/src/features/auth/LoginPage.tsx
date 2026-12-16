@@ -13,7 +13,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { login, logoutRequest } from "../../lib/api/ams";
-import { sessionFromLoginResponse } from "../../providers/auth-session";
+import { SESSION_END_REASON, sessionFromLoginResponse, sessionHome } from "../../providers/auth-session";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 
@@ -25,7 +25,7 @@ export function LoginPage() {
   const { clearAll } = useFlashbar();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [errorMessage, setErrorMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState(() => sessionStorage.getItem(SESSION_END_REASON) ?? "");
   const [loginMode, setLoginMode] = useState<LoginMode>("staff");
 
   useEffect(() => {
@@ -47,8 +47,9 @@ export function LoginPage() {
 				return;
 			}
 
-      establishSession(sessionFromLoginResponse(session));
-      navigate(isClientSession ? "/client/assets" : "/dashboard", { replace: true });
+      const nextSession = sessionFromLoginResponse(session);
+      establishSession(nextSession);
+      navigate(sessionHome(nextSession), { replace: true });
     },
     onError: (error: Error) => {
       setErrorMessage(error.message);
@@ -57,6 +58,7 @@ export function LoginPage() {
 
   const handleSubmit = (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
+    sessionStorage.removeItem(SESSION_END_REASON);
     setErrorMessage("");
     loginMutation.mutate({ email, password });
   };

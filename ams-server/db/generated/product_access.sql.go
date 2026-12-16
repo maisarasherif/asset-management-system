@@ -23,17 +23,13 @@ func (q *Queries) CountProductAccess(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const deleteProductAccess = `-- name: DeleteProductAccess :execrows
-DELETE FROM product_access
-WHERE access_id = $1
+const deleteProductAssignmentForUser = `-- name: DeleteProductAssignmentForUser :exec
+DELETE FROM product_access WHERE user_id = $1
 `
 
-func (q *Queries) DeleteProductAccess(ctx context.Context, accessID uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteProductAccess, accessID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeleteProductAssignmentForUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteProductAssignmentForUser, userID)
+	return err
 }
 
 const getActiveProductAccessByUserAndProduct = `-- name: GetActiveProductAccessByUserAndProduct :one
@@ -70,6 +66,42 @@ func (q *Queries) GetActiveProductAccessByUserAndProduct(ctx context.Context, ar
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getCurrentAMSRole = `-- name: GetCurrentAMSRole :one
+SELECT COALESCE(role, '')::text AS role FROM ams_accounts
+WHERE user_id = $1 AND status = 'ACTIVE' AND product_status = 'ACTIVE'
+`
+
+func (q *Queries) GetCurrentAMSRole(ctx context.Context, userID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getCurrentAMSRole, userID)
+	var role string
+	err := row.Scan(&role)
+	return role, err
+}
+
+const getProductAccessByID = `-- name: GetProductAccessByID :one
+SELECT user_id, product_key, product_role, status
+FROM product_access WHERE access_id = $1
+`
+
+type GetProductAccessByIDRow struct {
+	UserID      uuid.UUID `json:"user_id"`
+	ProductKey  string    `json:"product_key"`
+	ProductRole string    `json:"product_role"`
+	Status      string    `json:"status"`
+}
+
+func (q *Queries) GetProductAccessByID(ctx context.Context, accessID uuid.UUID) (GetProductAccessByIDRow, error) {
+	row := q.db.QueryRow(ctx, getProductAccessByID, accessID)
+	var i GetProductAccessByIDRow
+	err := row.Scan(
+		&i.UserID,
+		&i.ProductKey,
+		&i.ProductRole,
+		&i.Status,
 	)
 	return i, err
 }
@@ -231,6 +263,19 @@ func (q *Queries) GetProductNotificationConfiguration(ctx context.Context, produ
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const revokeProductAccess = `-- name: RevokeProductAccess :execrows
+UPDATE product_access SET status = 'REVOKED', updated_at = now()
+WHERE access_id = $1 AND status <> 'REVOKED'
+`
+
+func (q *Queries) RevokeProductAccess(ctx context.Context, accessID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeProductAccess, accessID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertProductAccess = `-- name: UpsertProductAccess :one

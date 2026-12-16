@@ -50,7 +50,7 @@ SELECT * FROM maintenance_stock_changes WHERE change_id = $1;
 
 -- name: ListMaintenanceStockChanges :many
 SELECT sc.*, COALESCE(NULLIF(trim(concat(u.first_name,' ',u.last_name)), ''), u.email, '') AS actor_name
-FROM maintenance_stock_changes sc LEFT JOIN users u ON u.user_id = sc.changed_by
+FROM maintenance_stock_changes sc LEFT JOIN ams_accounts u ON u.user_id = sc.changed_by
 WHERE store_id = $1 AND part_id = $2
 ORDER BY changed_at DESC, change_id LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 
@@ -64,7 +64,7 @@ SELECT m.*, w.display_id AS work_order_number, w.asset_id, a.name AS asset_name,
 FROM maintenance_part_usage m JOIN maintenance_work_orders w USING (work_order_id)
 JOIN assets a ON a.asset_id = w.asset_id JOIN maintenance_parts p USING (part_id)
 JOIN maintenance_stores s USING (store_id) LEFT JOIN projects pr USING (project_id)
-LEFT JOIN users u ON u.user_id = m.recorded_by
+LEFT JOIN ams_accounts u ON u.user_id = m.recorded_by
 WHERE (sqlc.narg(filter_order)::uuid IS NULL OR m.work_order_id = sqlc.narg(filter_order))
   AND (sqlc.narg(filter_asset)::uuid IS NULL OR w.asset_id = sqlc.narg(filter_asset))
   AND (sqlc.narg(filter_store)::uuid IS NULL OR m.store_id = sqlc.narg(filter_store))

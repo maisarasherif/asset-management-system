@@ -1,3 +1,4 @@
+import { sessionHome } from "../providers/auth-session";
 import { Suspense, lazy, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { PageLoading } from "../components/shared/PageStates";
@@ -131,6 +132,12 @@ export const HRTrainingMatrixPage = lazy(() =>
   }))
 );
 
+export const HRAdminUsersPage = lazy(() =>
+  import("../features/hr-admin/HRAdminUsersPage").then((module) => ({
+    default: module.HRAdminUsersPage,
+  })),
+);
+
 export const HRAdminVehiclesPage = lazy(() =>
   import("../features/hr-admin/HRAdminVehiclesPage").then((module) => ({
     default: module.HRAdminVehiclesPage,
@@ -217,7 +224,7 @@ function AuthCheckPage() {
 }
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { isAuthenticated, isClient, isSessionLoading } = useAuth();
+  const { isAuthenticated, isSessionLoading, session } = useAuth();
   const location = useLocation();
 
   if (isSessionLoading) {
@@ -228,8 +235,17 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return <Navigate replace to="/login" />;
   }
 
-  if (isClient && !location.pathname.startsWith("/client") && location.pathname !== "/account") {
-    return <Navigate replace to="/client/assets" />;
+  const home = sessionHome(session);
+  const path = location.pathname;
+  const isHRRoute = path === "/hr-admin" || path.startsWith("/hr-admin/");
+  const isClientRoute = path === "/client" || path.startsWith("/client/");
+  const allowedProductRoute = isHRRoute
+    ? session?.productKey === "HR_ADMIN" || session?.role === "SUPER_ADMIN"
+    : isClientRoute
+      ? session?.role === "CLIENT"
+      : session?.role === "SUPER_ADMIN" || (session?.productKey === "AMS" && session.role !== "CLIENT");
+  if (path === "/" || (path !== "/account" && !allowedProductRoute)) {
+    return <Navigate replace to={home} />;
   }
 
   return children;
@@ -275,9 +291,9 @@ export function RequireProductAccess({ children, roles = ["ADMIN", "USER", "VIEW
   children: ReactNode;
   roles?: ProductRole[];
 }) {
-  const { hasProductAccess, isAuthenticated, isProductAccessLoading, isSessionLoading } = useAuth();
+  const { hasProductAccess, isAuthenticated, isSessionLoading, session } = useAuth();
 
-  if (isSessionLoading || isProductAccessLoading) {
+  if (isSessionLoading) {
     return <AuthCheckPage />;
   }
 
@@ -286,16 +302,16 @@ export function RequireProductAccess({ children, roles = ["ADMIN", "USER", "VIEW
   }
 
   if (!hasProductAccess("HR_ADMIN", roles)) {
-    return <Navigate replace to="/dashboard" />;
+    return <Navigate replace to={sessionHome(session)} />;
   }
 
   return children;
 }
 
 export function RequireHRAdminAdmin({ children }: { children: ReactNode }) {
-  const { hasProductAccess, isAuthenticated, isProductAccessLoading, isSessionLoading } = useAuth();
+  const { hasProductAccess, isAuthenticated, isSessionLoading } = useAuth();
 
-  if (isSessionLoading || isProductAccessLoading) {
+  if (isSessionLoading) {
     return <AuthCheckPage />;
   }
 
@@ -311,14 +327,14 @@ export function RequireHRAdminAdmin({ children }: { children: ReactNode }) {
 }
 
 export function GuestOnly({ children }: { children: ReactNode }) {
-  const { isAuthenticated, isSessionLoading } = useAuth();
+  const { isAuthenticated, isSessionLoading, session } = useAuth();
 
   if (isSessionLoading) {
     return <AuthCheckPage />;
   }
 
   if (isAuthenticated) {
-    return <Navigate replace to="/dashboard" />;
+    return <Navigate replace to={sessionHome(session)} />;
   }
 
   return children;

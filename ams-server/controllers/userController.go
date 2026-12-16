@@ -70,31 +70,7 @@ func actorEmailFromContext(c *gin.Context) string {
 	return ""
 }
 
-func auditUserManagement(ctx context.Context, queries *db.Queries, c *gin.Context, action string, targetUserID *uuid.UUID, targetEmail, targetRoleBefore, targetRoleAfter, details string) {
-	actorID, _ := utils.GetUserIdFromContext(c)
-	var actorUUID *uuid.UUID
-	if actorID != "" {
-		if parsedActorID, err := utils.ParseUUID(actorID, "user_id"); err == nil {
-			actorUUID = &parsedActorID
-		}
-	}
-
-	if _, err := queries.CreateUserManagementAuditLog(ctx, db.CreateUserManagementAuditLogParams{
-		ActorUserID:      actorUUID,
-		ActorEmail:       actorEmailFromContext(c),
-		Action:           action,
-		TargetUserID:     targetUserID,
-		TargetEmail:      targetEmail,
-		TargetRoleBefore: targetRoleBefore,
-		TargetRoleAfter:  targetRoleAfter,
-		Details:          details,
-		IpAddress:        c.ClientIP(),
-	}); err != nil {
-		logger.Log.Error().Err(err).Str("action", action).Msg("failed to write user management audit log")
-	}
-}
-
-func GetUsers(pool *pgxpool.Pool) gin.HandlerFunc {
+func GetUsers(pool *pgxpool.Pool, product string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
@@ -105,14 +81,14 @@ func GetUsers(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		filters := utils.ReadListFilters(c)
 		search := filters.Text("search")
-		filterRole := filters.Enum("role", "SUPER_ADMIN", "ADMIN", "USER", "CLIENT")
+		filterRole := filters.Enum("role", "SUPER_ADMIN", "ADMIN", "USER", "CLIENT", "VIEWER")
 		filterStatus := filters.Enum("status", "ACTIVE", "SUSPENDED")
 		if !filters.Valid() {
 			return
 		}
 
 		users, err := queries.GetAllUsersPaginated(ctx, db.GetAllUsersPaginatedParams{
-			SearchText: search, FilterRole: filterRole, FilterStatus: filterStatus,
+			ProductKey: product, SearchText: search, FilterRole: filterRole, FilterStatus: filterStatus,
 			Limit:  limit,
 			Offset: offset,
 		})
@@ -121,7 +97,7 @@ func GetUsers(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		total, err := queries.CountUsers(ctx, db.CountUsersParams{SearchText: search, FilterRole: filterRole, FilterStatus: filterStatus})
+		total, err := queries.CountUsers(ctx, db.CountUsersParams{ProductKey: product, SearchText: search, FilterRole: filterRole, FilterStatus: filterStatus})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count users"})
 			return
@@ -130,14 +106,15 @@ func GetUsers(pool *pgxpool.Pool) gin.HandlerFunc {
 		response := make([]dto.UserResponse, len(users))
 		for i, u := range users {
 			response[i] = dto.UserResponse{
-				UserID:    u.UserID.String(),
-				FirstName: u.FirstName,
-				LastName:  u.LastName,
-				Email:     u.Email,
-				Role:      u.Role,
-				Status:    u.Status,
-				CreatedAt: u.CreatedAt,
-				UpdatedAt: u.UpdatedAt,
+				UserID:        u.UserID.String(),
+				FirstName:     u.FirstName,
+				LastName:      u.LastName,
+				Email:         u.Email,
+				Role:          u.Role,
+				Status:        u.Status,
+				ProductStatus: u.ProductStatus,
+				CreatedAt:     u.CreatedAt,
+				UpdatedAt:     u.UpdatedAt,
 			}
 		}
 
@@ -148,7 +125,7 @@ func GetUsers(pool *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
-func GetUser(pool *pgxpool.Pool) gin.HandlerFunc {
+func GetUser(pool *pgxpool.Pool, product string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID, ok := utils.ParseUUIDParam(c, "user_id")
 		if !ok {
@@ -160,26 +137,27 @@ func GetUser(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		queries := db.New(pool)
 
-		user, err := queries.GetUserByID(ctx, userID)
+		user, role, productStatus, err := getManagedUser(ctx, queries, userID, product)
 		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			writeUserError(c, err)
 			return
 		}
 
 		c.JSON(http.StatusOK, dto.UserResponse{
-			UserID:    user.UserID.String(),
-			FirstName: user.FirstName,
-			LastName:  user.LastName,
-			Email:     user.Email,
-			Role:      user.Role,
-			Status:    user.Status,
-			CreatedAt: user.CreatedAt,
-			UpdatedAt: user.UpdatedAt,
+			UserID:        user.UserID.String(),
+			FirstName:     user.FirstName,
+			LastName:      user.LastName,
+			Email:         user.Email,
+			Role:          role,
+			ProductStatus: productStatus,
+			Status:        user.Status,
+			CreatedAt:     user.CreatedAt,
+			UpdatedAt:     user.UpdatedAt,
 		})
 	}
 }
 
-func GetUserManagementAuditLogs(pool *pgxpool.Pool) gin.HandlerFunc {
+func GetUserManagementAuditLogs(pool *pgxpool.Pool, product string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
@@ -195,6 +173,7 @@ func GetUserManagementAuditLogs(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		logs, err := queries.GetUserManagementAuditLogsPaginated(ctx, db.GetUserManagementAuditLogsPaginatedParams{
+			ProductKey: product, IncludeLegacy: product == ProductAMS && c.GetString("accountRole") == "SUPER_ADMIN",
 			SearchText: search, FilterAction: filterAction,
 			Limit:  limit,
 			Offset: offset,
@@ -204,7 +183,8 @@ func GetUserManagementAuditLogs(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		total, err := queries.CountUserManagementAuditLogs(ctx, db.CountUserManagementAuditLogsParams{SearchText: search, FilterAction: filterAction})
+		total, err := queries.CountUserManagementAuditLogs(ctx, db.CountUserManagementAuditLogsParams{ProductKey: product, IncludeLegacy: product == ProductAMS && c.GetString("accountRole") == "SUPER_ADMIN",
+			SearchText: search, FilterAction: filterAction})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count user management audit logs"})
 			return
@@ -239,168 +219,6 @@ func GetUserManagementAuditLogs(pool *pgxpool.Pool) gin.HandlerFunc {
 			Data: response,
 			Meta: utils.BuildMeta(query, total),
 		})
-	}
-}
-
-func RegisterUser(pool *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		var input dto.RegisterInput
-
-		if err := c.ShouldBindJSON(&input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input data"})
-			return
-		}
-		if err := validate.Struct(input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
-		defer cancel()
-
-		queries := db.New(pool)
-
-		requestingRole, err := utils.GetRoleFromContext(c)
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-			return
-		}
-		if !canManageRole(requestingRole, input.Role) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "only SUPER ADMIN can create admin users"})
-			return
-		}
-
-		count, err := queries.CountUsersByEmail(ctx, input.Email)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check existing users"})
-			return
-		}
-		if count > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": "email already exists"})
-			return
-		}
-
-		hashedPassword, err := HashPassword(input.Password)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "hashing password failed"})
-			return
-		}
-
-		user, err := queries.CreateUser(ctx, db.CreateUserParams{
-			FirstName: input.FirstName,
-			LastName:  input.LastName,
-			Email:     input.Email,
-			Password:  hashedPassword,
-			Role:      input.Role,
-			Status:    normalizedUserStatus(input.Status),
-		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create user"})
-			return
-		}
-
-		adminID, _ := utils.GetUserIdFromContext(c)
-		logger.Log.Info().
-			Str("new_user_id", user.UserID.String()).
-			Str("email", user.Email).
-			Str("role", user.Role).
-			Str("created_by", adminID).
-			Msg("new user registered")
-		auditUserManagement(ctx, queries, c, "CREATE_USER", &user.UserID, user.Email, "", user.Role, "Created user "+userLabel(user.FirstName, user.LastName, user.Email))
-
-		c.JSON(http.StatusCreated, dto.UserResponse{
-			UserID:    user.UserID.String(),
-			FirstName: user.FirstName,
-			LastName:  user.LastName,
-			Email:     user.Email,
-			Role:      user.Role,
-			Status:    user.Status,
-			CreatedAt: user.CreatedAt,
-			UpdatedAt: user.UpdatedAt,
-		})
-	}
-}
-
-func UpdateUser(pool *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		userID, ok := utils.ParseUUIDParam(c, "user_id")
-		if !ok {
-			return
-		}
-
-		var input dto.UpdateUserInput
-		if err := c.ShouldBindJSON(&input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input"})
-			return
-		}
-		if err := validate.Struct(input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
-		defer cancel()
-
-		queries := db.New(pool)
-
-		existingUser, err := queries.GetUserByID(ctx, userID)
-		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-			return
-		}
-
-		requestingRole, err := utils.GetRoleFromContext(c)
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-			return
-		}
-		if (!canManageRole(requestingRole, existingUser.Role)) || (!canManageRole(requestingRole, input.Role)) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "only SUPER ADMIN can manage admin users"})
-			return
-		}
-
-		count, err := queries.CountUsersByEmailExcluding(ctx, db.CountUsersByEmailExcludingParams{
-			Email:  input.Email,
-			UserID: userID,
-		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate email"})
-			return
-		}
-		if count > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": "email already in use by another user"})
-			return
-		}
-
-		rows, err := queries.UpdateUser(ctx, db.UpdateUserParams{
-			FirstName: input.FirstName,
-			LastName:  input.LastName,
-			Email:     input.Email,
-			Role:      input.Role,
-			Status:    input.Status,
-			UserID:    userID,
-		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update user"})
-			return
-		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-			return
-		}
-
-		if existingUser.Role != input.Role {
-			adminID, _ := utils.GetUserIdFromContext(c)
-			logger.Log.Warn().
-				Str("user_id", userID.String()).
-				Str("old_role", existingUser.Role).
-				Str("new_role", input.Role).
-				Str("changed_by", adminID).
-				Msg("user role changed")
-		}
-		auditUserManagement(ctx, queries, c, "UPDATE_USER", &userID, input.Email, existingUser.Role, input.Role, "Updated user "+userLabel(input.FirstName, input.LastName, input.Email))
-
-		c.JSON(http.StatusOK, gin.H{"message": "user updated successfully"})
 	}
 }
 
@@ -474,267 +292,6 @@ func UpdatePassword(pool *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
-func AdminUpdateUserPassword(pool *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		userID, ok := utils.ParseUUIDParam(c, "user_id")
-		if !ok {
-			return
-		}
-
-		var input dto.AdminUpdateUserPasswordInput
-		if err := c.ShouldBindJSON(&input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input"})
-			return
-		}
-		if err := validate.Struct(input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
-		defer cancel()
-
-		queries := db.New(pool)
-
-		requestingUserID, err := utils.GetUserIdFromContext(c)
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-			return
-		}
-
-		requestingUserUUID, err := utils.ParseUUID(requestingUserID, "user_id")
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-			return
-		}
-
-		requestingUser, err := queries.GetUserByID(ctx, requestingUserUUID)
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-			return
-		}
-
-		if !isSuperAdminRole(requestingUser.Role) {
-			logger.Log.Warn().
-				Str("target_user_id", userID.String()).
-				Str("requested_by", requestingUserID).
-				Msg("blocked non-super-admin password change")
-			c.JSON(http.StatusForbidden, gin.H{"error": "only SUPER ADMIN can change user passwords"})
-			return
-		}
-
-		targetUser, err := queries.GetUserByID(ctx, userID)
-		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-			return
-		}
-
-		hashedPassword, err := HashPassword(input.NewPassword)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "hashing password failed"})
-			return
-		}
-
-		rows, err := queries.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
-			Password: hashedPassword,
-			UserID:   userID,
-		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update password"})
-			return
-		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-			return
-		}
-
-		if err = queries.UpdateUserToken(ctx, db.UpdateUserTokenParams{
-			Token:  "",
-			UserID: userID,
-		}); err != nil {
-			logger.Log.Error().Err(err).Str("target_user_id", userID.String()).Msg("failed to clear tokens after password reset")
-		}
-
-		logger.Log.Warn().
-			Str("target_user_id", userID.String()).
-			Str("target_email", targetUser.Email).
-			Str("changed_by", requestingUserID).
-			Msg("user password changed by super admin")
-		auditUserManagement(ctx, queries, c, "RESET_PASSWORD", &userID, targetUser.Email, targetUser.Role, targetUser.Role, "Password reset by SUPER ADMIN")
-
-		c.JSON(http.StatusOK, gin.H{"message": "password updated successfully"})
-	}
-}
-
-func DeleteUser(pool *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		userID, ok := utils.ParseUUIDParam(c, "user_id")
-		if !ok {
-			return
-		}
-
-		requestingUserID, err := utils.GetUserIdFromContext(c)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "could not identify requesting user"})
-			return
-		}
-		requestingUserUUID, err := uuid.Parse(requestingUserID)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "could not identify requesting user"})
-			return
-		}
-		if requestingUserUUID == userID {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "cannot delete your own account"})
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
-		defer cancel()
-
-		queries := db.New(pool)
-
-		targetUser, err := queries.GetUserByID(ctx, userID)
-		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-			return
-		}
-
-		requestingRole, err := utils.GetRoleFromContext(c)
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-			return
-		}
-		if !canManageRole(requestingRole, targetUser.Role) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "only SUPER ADMIN can delete admin users"})
-			return
-		}
-
-		rows, err := queries.DeleteUser(ctx, userID)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete user"})
-			return
-		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-			return
-		}
-
-		logger.Log.Warn().
-			Str("deleted_user_id", userID.String()).
-			Str("deleted_email", targetUser.Email).
-			Str("deleted_by", requestingUserID).
-			Msg("user deleted")
-		auditUserManagement(ctx, queries, c, "DELETE_USER", &userID, targetUser.Email, targetUser.Role, "", "Deleted user "+userLabel(targetUser.FirstName, targetUser.LastName, targetUser.Email))
-
-		c.JSON(http.StatusOK, gin.H{"message": "user deleted successfully"})
-	}
-}
-
-func PatchUser(pool *pgxpool.Pool) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		userID, ok := utils.ParseUUIDParam(c, "user_id")
-		if !ok {
-			return
-		}
-
-		var input dto.PatchUserInput
-		if err := c.ShouldBindJSON(&input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input"})
-			return
-		}
-		if err := validate.Struct(input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
-		defer cancel()
-
-		queries := db.New(pool)
-
-		existingUser, err := queries.GetUserByID(ctx, userID)
-		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-			return
-		}
-
-		firstName := existingUser.FirstName
-		lastName := existingUser.LastName
-		email := existingUser.Email
-		role := existingUser.Role
-		status := existingUser.Status
-
-		if input.FirstName != nil {
-			firstName = *input.FirstName
-		}
-		if input.LastName != nil {
-			lastName = *input.LastName
-		}
-		if input.Email != nil {
-			email = *input.Email
-		}
-		if input.Role != nil {
-			role = *input.Role
-		}
-		if input.Status != nil {
-			status = *input.Status
-		}
-
-		requestingRole, err := utils.GetRoleFromContext(c)
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-			return
-		}
-		if (!canManageRole(requestingRole, existingUser.Role)) || (!canManageRole(requestingRole, role)) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "only SUPER ADMIN can manage admin users"})
-			return
-		}
-
-		count, err := queries.CountUsersByEmailExcluding(ctx, db.CountUsersByEmailExcludingParams{
-			Email:  email,
-			UserID: userID,
-		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate email"})
-			return
-		}
-		if count > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": "email already in use by another user"})
-			return
-		}
-
-		rows, err := queries.UpdateUser(ctx, db.UpdateUserParams{
-			FirstName: firstName,
-			LastName:  lastName,
-			Email:     email,
-			Role:      role,
-			Status:    status,
-			UserID:    userID,
-		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update user"})
-			return
-		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-			return
-		}
-
-		if existingUser.Role != role {
-			adminID, _ := utils.GetUserIdFromContext(c)
-			logger.Log.Warn().
-				Str("user_id", userID.String()).
-				Str("old_role", existingUser.Role).
-				Str("new_role", role).
-				Str("changed_by", adminID).
-				Msg("user role changed")
-		}
-		auditUserManagement(ctx, queries, c, "UPDATE_USER", &userID, email, existingUser.Role, role, "Patched user "+userLabel(firstName, lastName, email))
-
-		c.JSON(http.StatusOK, gin.H{"message": "user updated successfully"})
-	}
-}
-
 func LoginUser(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var input dto.LoginInput
@@ -767,14 +324,36 @@ func LoginUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 			return
 		}
-		if foundUser.Status != "ACTIVE" {
-			logger.Log.Warn().
-				Str("user_id", foundUser.UserID.String()).
-				Str("email", foundUser.Email).
-				Str("ip", c.ClientIP()).
-				Msg("blocked login attempt for suspended user")
-			c.JSON(http.StatusForbidden, gin.H{"error": "user account is suspended"})
+		// Account edits can happen during password verification. Recheck the
+		// verified credentials and current access before writing a new session.
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			writeUserError(c, err)
 			return
+		}
+		defer tx.Rollback(ctx)
+		queries = db.New(tx)
+		if _, err = queries.LockUserManagementAccounts(ctx, []uuid.UUID{foundUser.UserID}); err != nil {
+			writeUserError(c, err)
+			return
+		}
+		current, err := queries.GetUserByEmail(ctx, input.Email)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			writeUserError(c, err)
+			return
+		}
+		if err != nil || current.UserID != foundUser.UserID || current.Password != foundUser.Password {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
+			return
+		}
+		foundUser = current
+		access, err := utils.AccountProduct(ctx, queries, foundUser.UserID, foundUser.Role)
+		if utils.ReportAccountAccessFailure(c, foundUser.Status, access, err) {
+			return
+		}
+		role := foundUser.Role
+		if access.ProductKey != "" {
+			role = access.ProductRole
 		}
 
 		token, expiresAt, err := utils.GenerateAccessToken(
@@ -789,7 +368,10 @@ func LoginUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		if err = utils.UpdateAccessToken(pool, foundUser.UserID.String(), token); err != nil {
+		if err = queries.UpdateUserToken(ctx, db.UpdateUserTokenParams{UserID: foundUser.UserID, Token: token}); err == nil {
+			err = tx.Commit(ctx)
+		}
+		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update token"})
 			return
 		}
@@ -807,7 +389,8 @@ func LoginUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			FirstName:              foundUser.FirstName,
 			LastName:               foundUser.LastName,
 			Email:                  foundUser.Email,
-			Role:                   foundUser.Role,
+			Role:                   role,
+			ProductKey:             access.ProductKey,
 			Status:                 foundUser.Status,
 			Token:                  token,
 			ExpiresAt:              expiresAt,
@@ -844,7 +427,13 @@ func GetSession() gin.HandlerFunc {
 			return
 		}
 
+		value, _ := c.Get("productAccess")
+		access, _ := value.(db.ProductAccess)
+		if access.ProductKey != "" {
+			role = access.ProductRole
+		}
 		c.JSON(http.StatusOK, dto.LoginResponse{
+			ProductKey:             access.ProductKey,
 			UserID:                 userID,
 			FirstName:              stringFromContext(firstName),
 			LastName:               stringFromContext(lastName),

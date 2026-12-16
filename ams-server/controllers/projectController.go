@@ -139,14 +139,6 @@ func UpsertUserProjectAccess(pool *pgxpool.Pool) gin.HandlerFunc {
 		defer cancel()
 
 		queries := db.New(pool)
-		if _, err := queries.GetUserByID(ctx, userID); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-				return
-			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate user"})
-			return
-		}
 		if _, err := queries.GetProjectByID(ctx, projectID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "project not found"})
@@ -161,6 +153,10 @@ func UpsertUserProjectAccess(pool *pgxpool.Pool) gin.HandlerFunc {
 			ProjectID: projectID,
 			Status:    input.Status,
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			return
+		}
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save project access"})
 			return

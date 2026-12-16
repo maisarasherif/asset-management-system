@@ -80,9 +80,20 @@ RETURNING
     created_at,
     updated_at;
 
--- name: DeleteProductAccess :execrows
-DELETE FROM product_access
-WHERE access_id = $1;
+-- name: GetProductAccessByID :one
+SELECT user_id, product_key, product_role, status
+FROM product_access WHERE access_id = $1;
+
+-- name: RevokeProductAccess :execrows
+UPDATE product_access SET status = 'REVOKED', updated_at = now()
+WHERE access_id = $1 AND status <> 'REVOKED';
+
+-- name: GetCurrentAMSRole :one
+SELECT COALESCE(role, '')::text AS role FROM ams_accounts
+WHERE user_id = $1 AND status = 'ACTIVE' AND product_status = 'ACTIVE';
+
+-- name: DeleteProductAssignmentForUser :exec
+DELETE FROM product_access WHERE user_id = $1;
 
 -- name: GetProductNotificationConfiguration :one
 SELECT

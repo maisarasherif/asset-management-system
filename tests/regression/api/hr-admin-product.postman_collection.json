@@ -191,7 +191,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/user",
+            "url": "{{baseUrl}}/hr-admin/users",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"first_name\": \"HR\",\n  \"last_name\": \"User {{runSuffix}}\",\n  \"email\": \"{{hr_user_email}}\",\n  \"password\": \"{{hr_user_password}}\",\n  \"role\": \"USER\",\n  \"status\": \"ACTIVE\"\n}"
@@ -207,37 +207,6 @@
                   "const body = pm.response.json();",
                   "pm.expect(body.user_id).to.match(/^[0-9a-f-]{36}$/i);",
                   "pm.collectionVariables.set('hr_user_id', body.user_id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Grant HR User Product Access",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/platform/product-access",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"user_id\": \"{{hr_user_id}}\",\n  \"product_key\": \"HR_ADMIN\",\n  \"product_role\": \"USER\",\n  \"status\": \"ACTIVE\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);",
-                  "const body = pm.response.json();",
-                  "pm.expect(body.product_key).to.eql('HR_ADMIN');",
-                  "pm.expect(body.product_role).to.eql('USER');"
                 ]
               }
             }
@@ -482,10 +451,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/user",
+            "url": "{{baseUrl}}/hr-admin/users",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"first_name\": \"HR\",\n  \"last_name\": \"Viewer {{runSuffix}}\",\n  \"email\": \"{{hr_viewer_email}}\",\n  \"password\": \"{{hr_viewer_password}}\",\n  \"role\": \"USER\",\n  \"status\": \"ACTIVE\"\n}"
+              "raw": "{\n  \"first_name\": \"HR\",\n  \"last_name\": \"Viewer {{runSuffix}}\",\n  \"email\": \"{{hr_viewer_email}}\",\n  \"password\": \"{{hr_viewer_password}}\",\n  \"role\": \"VIEWER\",\n  \"status\": \"ACTIVE\"\n}"
             }
           },
           "event": [
@@ -498,37 +467,6 @@
                   "const body = pm.response.json();",
                   "pm.expect(body.user_id).to.match(/^[0-9a-f-]{36}$/i);",
                   "pm.collectionVariables.set('hr_viewer_id', body.user_id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Grant HR Viewer Product Access",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/platform/product-access",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"user_id\": \"{{hr_viewer_id}}\",\n  \"product_key\": \"HR_ADMIN\",\n  \"product_role\": \"VIEWER\",\n  \"status\": \"ACTIVE\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);",
-                  "const body = pm.response.json();",
-                  "pm.expect(body.product_key).to.eql('HR_ADMIN');",
-                  "pm.expect(body.product_role).to.eql('VIEWER');"
                 ]
               }
             }
@@ -4496,6 +4434,947 @@
                   "  pm.expect(rows[0].document_number).to.equal('');",
                   "  pm.expect(rows[0].expiry_date).to.equal('');",
                   "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Product user management and current sessions",
+      "item": [
+        {
+          "name": "Super Admin creates HR administrator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Product\",\n  \"last_name\": \"Access {{runSuffix}}\",\n  \"email\": \"product-hr-admin-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\",\n  \"role\": \"ADMIN\",\n  \"status\": \"ACTIVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(201);",
+                  "pm.collectionVariables.set('delegated_hr_admin_id', pm.response.json().user_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Super Admin creates AMS administrator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/user",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Product\",\n  \"last_name\": \"Access {{runSuffix}}\",\n  \"email\": \"product-ams-admin-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\",\n  \"role\": \"ADMIN\",\n  \"status\": \"ACTIVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(201);",
+                  "pm.collectionVariables.set('scoped_ams_admin_id', pm.response.json().user_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as HR administrator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"product-hr-admin-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().product_key).to.eql('HR_ADMIN');",
+                  "pm.collectionVariables.set('delegated_hr_admin_token', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as AMS administrator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"product-ams-admin-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().product_key).to.eql('AMS');",
+                  "pm.collectionVariables.set('scoped_ams_admin_token', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator discovers only HR/Admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/platform/products",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().products.map(p => p.product_key)).to.eql(['HR_ADMIN']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMS administrator discovers only AMS",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/platform/products",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{scoped_ams_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().products.map(p => p.product_key)).to.eql(['AMS']);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator creates a user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Product\",\n  \"last_name\": \"Access {{runSuffix}}\",\n  \"email\": \"product-delegated-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\",\n  \"role\": \"USER\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(201);",
+                  "pm.collectionVariables.set('delegated_member_id', pm.response.json().user_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator cannot appoint an administrator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Product\",\n  \"last_name\": \"Access {{runSuffix}}\",\n  \"email\": \"blocked-admin-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\",\n  \"role\": \"ADMIN\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(403);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator cannot edit an administrator",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/users/{{delegated_hr_admin_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Blocked\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(403);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMS administrator cannot appoint an administrator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/user",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Product\",\n  \"last_name\": \"Access {{runSuffix}}\",\n  \"email\": \"blocked-ams-admin-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\",\n  \"role\": \"ADMIN\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{scoped_ams_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(403);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator sees no AMS account in search or totals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/hr-admin/users?search=product-ams-admin-",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().data).to.have.lengthOf(0);",
+                  "pm.expect(pm.response.json().meta.total).to.eql(0);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMS administrator sees no HR accounts in search or totals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/users?search=product-delegated-",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{scoped_ams_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().data).to.have.lengthOf(0);",
+                  "pm.expect(pm.response.json().meta.total).to.eql(0);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMS administrator cannot edit an HR user by ID",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/user/{{delegated_member_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUSPENDED\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{scoped_ams_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(404);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator cannot see an AMS user by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/hr-admin/users/{{scoped_ams_admin_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(404);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator cannot access AMS equipment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/assets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(403);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMS administrator cannot access HR records",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/hr-admin/overview",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{scoped_ams_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(403);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as the delegated HR user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"product-delegated-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.collectionVariables.set('delegated_member_token', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator changes User to Viewer",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/users/{{delegated_member_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"VIEWER\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The existing session reports its Viewer role",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/session",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_member_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().role).to.eql('VIEWER');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator suspends the account",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/users/{{delegated_member_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUSPENDED\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The existing bearer session receives the suspension reason",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/session",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_member_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(403);",
+                  "pm.expect(pm.response.json().code).to.eql('ACCOUNT_SUSPENDED');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator reactivates the account",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/users/{{delegated_member_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The old bearer session stays expired",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/session",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_member_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(401);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Super Admin cannot add a second product",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/platform/product-access",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{delegated_member_id}}\",\n  \"product_key\": \"AMS\",\n  \"product_role\": \"USER\",\n  \"status\": \"ACTIVE\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(409);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in again after reactivation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"product-delegated-{{runSuffix}}@example.com\",\n  \"password\": \"ProductAccess-{{runSuffix}}!\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.collectionVariables.set('delegated_member_token', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Super Admin suspends the HR product assignment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/platform/product-access",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{delegated_member_id}}\",\n  \"product_key\": \"HR_ADMIN\",\n  \"product_role\": \"VIEWER\",\n  \"status\": \"SUSPENDED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The existing session receives a product suspension reason",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/session",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_member_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(403);",
+                  "pm.expect(pm.response.json().code).to.eql('PRODUCT_ACCESS_LOST');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator deletes the account",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/hr-admin/users/{{delegated_member_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HR administrator sees audit history for the deleted account",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/hr-admin/user-management-audit-logs?search=product-delegated-",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delegated_hr_admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().data.map(event => event.action)).to.include.members(['CREATE_USER', 'UPDATE_USER', 'DELETE_USER']);"
                 ]
               }
             }

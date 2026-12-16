@@ -34,7 +34,7 @@ func (q *Queries) CountSearchProjects(ctx context.Context, arg CountSearchProjec
 const countSearchUserProjectAccess = `-- name: CountSearchUserProjectAccess :one
 SELECT COUNT(*)
 FROM user_project_access upa
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id
 JOIN projects p ON p.project_id = upa.project_id
 WHERE strpos(lower(concat_ws(' ', u.first_name, u.last_name, u.email, p.project_name)), lower($1::text)) > 0
   AND ($2::uuid = '00000000-0000-0000-0000-000000000000' OR upa.project_id = $2)
@@ -108,6 +108,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 const deleteUserProjectAccess = `-- name: DeleteUserProjectAccess :execrows
 DELETE FROM user_project_access
 WHERE access_id = $1
+  AND EXISTS (SELECT 1 FROM ams_accounts a WHERE a.user_id = user_project_access.user_id)
 `
 
 func (q *Queries) DeleteUserProjectAccess(ctx context.Context, accessID uuid.UUID) (int64, error) {
@@ -217,7 +218,7 @@ SELECT
     upa.user_id,
     COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.email)::text AS user_name,
     u.email AS user_email,
-    u.role AS user_role,
+    COALESCE(u.role, '')::text AS user_role,
     u.status AS user_status,
     upa.project_id,
     p.project_name,
@@ -226,7 +227,7 @@ SELECT
     upa.created_at,
     upa.updated_at
 FROM user_project_access upa
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id
 JOIN projects p ON p.project_id = upa.project_id
 ORDER BY p.project_name ASC, user_name ASC
 `
@@ -395,7 +396,7 @@ SELECT
     upa.user_id,
     COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.email)::text AS user_name,
     u.email AS user_email,
-    u.role AS user_role,
+    COALESCE(u.role, '')::text AS user_role,
     u.status AS user_status,
     upa.project_id,
     p.project_name,
@@ -404,7 +405,7 @@ SELECT
     upa.created_at,
     upa.updated_at
 FROM user_project_access upa
-JOIN users u ON u.user_id = upa.user_id
+JOIN ams_accounts u ON u.user_id = upa.user_id
 JOIN projects p ON p.project_id = upa.project_id
 WHERE strpos(lower(concat_ws(' ', u.first_name, u.last_name, u.email, p.project_name)), lower($1::text)) > 0
   AND ($2::uuid = '00000000-0000-0000-0000-000000000000' OR upa.project_id = $2)
@@ -511,6 +512,7 @@ const updateUserProjectAccessStatus = `-- name: UpdateUserProjectAccessStatus :e
 UPDATE user_project_access
 SET status = $1, updated_at = NOW()
 WHERE access_id = $2
+  AND EXISTS (SELECT 1 FROM ams_accounts a WHERE a.user_id = user_project_access.user_id)
 `
 
 type UpdateUserProjectAccessStatusParams struct {
@@ -534,13 +536,8 @@ INSERT INTO user_project_access (
     created_at,
     updated_at
 )
-VALUES (
-    $1,
-    $2,
-    $3,
-    NOW(),
-    NOW()
-)
+SELECT $1::uuid, $2::uuid, $3::text, now(), now()
+WHERE EXISTS (SELECT 1 FROM ams_accounts WHERE user_id = $1)
 ON CONFLICT (user_id, project_id)
 DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()
 RETURNING

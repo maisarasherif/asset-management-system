@@ -52,7 +52,7 @@ SELECT * FROM certificate_issuances WHERE issuance_id = $1 AND attempt_id = $2 A
 UPDATE certificates SET certificate_file = sqlc.arg(file_key), issue_date = sqlc.arg(issue_date),
  expiry_date = sqlc.narg(expiry_date), status = sqlc.arg(status), updated_at = NOW()
 WHERE certificate_id = sqlc.arg(certificate_id) AND renewal_version = sqlc.arg(base_version)
-AND EXISTS (SELECT 1 FROM users u WHERE u.user_id = sqlc.arg(actor_id) AND u.status = 'ACTIVE'
+AND EXISTS (SELECT 1 FROM ams_accounts u WHERE u.user_id = sqlc.arg(actor_id) AND u.product_status = 'ACTIVE' AND u.status = 'ACTIVE'
  AND (u.role = 'SUPER_ADMIN' OR (u.role = 'ADMIN' AND (sqlc.arg(source)::TEXT = 'EXTERNAL' OR (sqlc.arg(owner_kind)::TEXT = 'ACCOUNT' AND sqlc.arg(signer_id)::UUID = u.user_id)))));
 
 -- name: CompleteCertificateIssuance :execrows

@@ -269,10 +269,9 @@ func TestGeneratedRenewalPreviewHTTPPDFTokenAndRoleBoundaries(t *testing.T) {
 		if role == "USER" {
 			// VIEWER belongs to product_access, not users.role. Product access
 			// must not grant certificate signing authority to an ordinary user.
-			viewer := mustGetIntegrationUserByEmail(t, h.pool, "preview-USER@example.com")
-			grantHRAdminProductAccess(t, h, viewer.UserID.String(), "VIEWER")
-			performJSONRequest(t, h.router, token, http.MethodPost, path, input, http.StatusForbidden)
-			performJSONRequest(t, h.router, token, http.MethodPost, path+"/validate", tokenInput, http.StatusForbidden)
+			viewer := createHRIntegrationUserToken(t, h, "preview-viewer@example.com", "VIEWER")
+			performJSONRequest(t, h.router, viewer, http.MethodPost, path, input, http.StatusForbidden)
+			performJSONRequest(t, h.router, viewer, http.MethodPost, path+"/validate", tokenInput, http.StatusForbidden)
 		}
 	}
 	journalAfter, err := os.ReadFile(os.Getenv("AMS_TEST_STORAGE_MANIFEST"))
@@ -465,7 +464,7 @@ func TestGeneratedRenewalOwnSigningProfileEnforcesAccountAndRoleBoundaries(t *te
 	binary.BigEndian.PutUint32(huge[29:33], crc32.ChecksumIEEE(huge[12:29]))
 	performMultipartRequest(t, h.router, ownerToken, path+"/signature", "file", "huge.png", huge, nil, http.StatusBadRequest)
 	// A token's ADMIN claim cannot override a changed database role.
-	if _, err := h.pool.Exec(context.Background(), "UPDATE users SET role = 'USER' WHERE email = 'own-signing@example.com'"); err != nil {
+	if _, err := h.pool.Exec(context.Background(), "UPDATE product_access SET product_role = 'USER' WHERE user_id = (SELECT user_id FROM users WHERE email = 'own-signing@example.com')"); err != nil {
 		t.Fatal(err)
 	}
 	performJSONRequest(t, h.router, ownerToken, http.MethodGet, path, nil, http.StatusForbidden)
@@ -1373,9 +1372,7 @@ func TestGeneratedRenewalRecoveryScopesRolesAndOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/certificate/"+uuid.NewString()+"/issuances/"+failed.ID.String()+"/retry", nil, http.StatusNotFound)
-	if _, err := h.pool.Exec(ctx, "UPDATE users SET role='ADMIN' WHERE user_id=$1", actor); err != nil {
-		t.Fatal(err)
-	}
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPatch, "/v1/user/"+actor.String(), map[string]any{"role": "ADMIN"}, http.StatusOK)
 	if _, err := service.Retry(ctx, actor, cert, failed.ID, nil); !errors.Is(err, issuance.ErrIssuerForbidden) {
 		t.Fatal("downgraded super admin used competent signer", err)
 	}
@@ -2064,7 +2061,7 @@ func TestGeneratedRenewalExternalHTTPFormatsRolesAndCombinedHistory(t *testing.T
 	fields := map[string]string{"approval_id": input.ApprovalID.String(), "competent_person_id": person.String(), "issue_date": input.IssueDate, "expiry_date": input.ExpiryDate}
 	for _, role := range []string{"USER", "CLIENT"} {
 		token := createIntegrationUserToken(t, h.pool, "External", role, "external-"+role+"@example.com", "external-password", role)
-		performMultipartRequest(t, h.router, token, path+"/external-renewal", "file", "external.pdf", input.Data, fields, 401)
+		performMultipartRequest(t, h.router, token, path+"/external-renewal", "file", "external.pdf", input.Data, fields, http.StatusForbidden)
 		performJSONRequest(t, h.router, token, http.MethodGet, path+"/history", nil, map[string]int{"USER": 200, "CLIENT": 403}[role])
 	}
 	performMultipartRequest(t, h.router, "", path+"/external-renewal", "file", "external.pdf", input.Data, fields, 401)

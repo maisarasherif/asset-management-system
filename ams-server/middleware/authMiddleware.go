@@ -86,8 +86,11 @@ func ActiveUserMiddleware(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		if session.Status != "ACTIVE" {
-			c.JSON(http.StatusForbidden, gin.H{"error": "user account is suspended"})
-			c.Abort()
+			utils.ReportAccountAccessFailure(c, session.Status, db.ProductAccess{}, nil)
+			return
+		}
+		assignment, err := utils.AccountProduct(ctx, db.New(pool), parsedUserID, session.Role)
+		if utils.ReportAccountAccessFailure(c, session.Status, assignment, err) {
 			return
 		}
 		presentedToken, _ := c.Get("accessToken")
@@ -100,6 +103,12 @@ func ActiveUserMiddleware(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		c.Set("role", session.Role)
+		c.Set("accountRole", session.Role)
+		c.Set("email", session.Email)
+		c.Set("firstName", session.FirstName)
+		c.Set("lastName", session.LastName)
+		c.Set("productAccess", assignment)
 		c.Next()
 	}
 }

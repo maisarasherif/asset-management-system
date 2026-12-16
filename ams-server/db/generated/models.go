@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AmsAccount struct {
+	UserID        uuid.UUID   `json:"user_id"`
+	FirstName     string      `json:"first_name"`
+	LastName      string      `json:"last_name"`
+	Email         string      `json:"email"`
+	Status        string      `json:"status"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	Role          interface{} `json:"role"`
+	ProductStatus interface{} `json:"product_status"`
+}
+
 type Asset struct {
 	Name               string     `json:"name"`
 	Photo              string     `json:"photo"`
@@ -709,17 +720,18 @@ type User struct {
 }
 
 type UserManagementAuditLog struct {
-	AuditID          uuid.UUID  `json:"audit_id"`
-	ActorUserID      *uuid.UUID `json:"actor_user_id"`
-	ActorEmail       string     `json:"actor_email"`
-	Action           string     `json:"action"`
-	TargetUserID     *uuid.UUID `json:"target_user_id"`
-	TargetEmail      string     `json:"target_email"`
-	TargetRoleBefore string     `json:"target_role_before"`
-	TargetRoleAfter  string     `json:"target_role_after"`
-	Details          string     `json:"details"`
-	IpAddress        string     `json:"ip_address"`
-	CreatedAt        time.Time  `json:"created_at"`
+	AuditID          uuid.UUID   `json:"audit_id"`
+	ActorUserID      *uuid.UUID  `json:"actor_user_id"`
+	ActorEmail       string      `json:"actor_email"`
+	Action           string      `json:"action"`
+	TargetUserID     *uuid.UUID  `json:"target_user_id"`
+	TargetEmail      string      `json:"target_email"`
+	TargetRoleBefore string      `json:"target_role_before"`
+	TargetRoleAfter  string      `json:"target_role_after"`
+	Details          string      `json:"details"`
+	IpAddress        string      `json:"ip_address"`
+	CreatedAt        time.Time   `json:"created_at"`
+	ProductKey       pgtype.Text `json:"product_key"`
 }
 
 type UserProjectAccess struct {

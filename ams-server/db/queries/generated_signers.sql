@@ -1,5 +1,5 @@
 -- name: GetSigningActor :one
-SELECT user_id, role, status FROM users WHERE user_id = $1;
+SELECT user_id, COALESCE(role, '')::text AS role, status FROM ams_accounts WHERE user_id = $1 AND product_status = 'ACTIVE';
 
 -- name: GetCompetentSigningProfile :one
 SELECT cp.competent_person_id, cp.full_name, cp.organization, cp.active,
@@ -46,7 +46,7 @@ WHERE p.competent_person_id = sqlc.arg(person_id)
 
 -- name: AssignAccountSigningCategory :execrows
 INSERT INTO certificate_signing_profiles(user_id, competency_category_id)
-SELECT target.user_id, sqlc.narg(category_id)::UUID FROM users target
+SELECT target.user_id, sqlc.narg(category_id)::UUID FROM ams_accounts target
 WHERE target.user_id = sqlc.arg(user_id) AND target.role = 'ADMIN'
   AND EXISTS (SELECT 1 FROM users actor WHERE actor.user_id = sqlc.arg(actor_id) AND actor.role = 'SUPER_ADMIN' AND actor.status = 'ACTIVE')
   AND (sqlc.narg(category_id)::UUID IS NULL OR EXISTS (
