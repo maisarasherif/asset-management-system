@@ -2,13 +2,100 @@ package main_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 )
+
+func TestProjectIdentityRejectsBlankProjectNames(t *testing.T) {
+	h := setupIntegrationTest(t)
+	ctx := context.Background()
+	projectID := ensureIntegrationProject(t, h, "Named project")
+	path := "/v1/project/" + projectID
+
+	for _, name := range []string{"", "  ", "\t\r\n", "\u00a0\u2003\u3000"} {
+		input := map[string]string{"project_name": name, "status": "ACTIVE"}
+		created := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/project", input, http.StatusBadRequest))
+		assertField(t, created, "error", "Enter a project name.")
+		renamed := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, input, http.StatusBadRequest))
+		assertField(t, renamed, "error", "Enter a project name.")
+		for _, write := range []struct {
+			statement string
+			args      []any
+		}{
+			{"INSERT INTO projects (project_name) VALUES ($1)", []any{name}},
+			{"UPDATE projects SET project_name = $1 WHERE project_id = $2", []any{name, uuid.MustParse(projectID)}},
+		} {
+			_, err := h.pool.Exec(ctx, write.statement, write.args...)
+			var constraint *pgconn.PgError
+			if !errors.As(err, &constraint) || constraint.Code != "23514" || constraint.ConstraintName != "projects_name_not_blank" {
+				t.Fatalf("expected blank name %q to hit the project constraint, got %v", name, err)
+			}
+		}
+	}
+
+	project, err := db.New(h.pool).GetProjectByID(ctx, uuid.MustParse(projectID))
+	if err != nil || project.ProjectName != "Named project" {
+		t.Fatalf("rejected names changed the project: %q, %v", project.ProjectName, err)
+	}
+	input := map[string]string{"project_name": "\u00a0\tNew project  \n", "status": "ACTIVE"}
+	created := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/project", input, http.StatusCreated))
+	assertField(t, created, "project_name", "New project")
+	input["project_name"] = "\tRenamed project\u3000"
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, input, http.StatusOK)
+	project, err = db.New(h.pool).GetProjectByID(ctx, uuid.MustParse(projectID))
+	if err != nil || project.ProjectName != "Renamed project" {
+		t.Fatalf("rename did not save a trimmed name: %q, %v", project.ProjectName, err)
+	}
+}
+
+func TestProjectIdentityBlankNameUpgradePreservesLegacyProject(t *testing.T) {
+	h := setupIntegrationTest(t)
+	ctx := context.Background()
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+
+	migrate := func(direction string) {
+		t.Helper()
+		sql, err := os.ReadFile("db/migrations/000070_project_name_not_blank." + direction + ".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, string(sql)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrate("down")
+	var projectID uuid.UUID
+	if err := tx.QueryRow(ctx, "INSERT INTO projects (project_name) VALUES ('  ') RETURNING project_id").Scan(&projectID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO assets (display_id, name, status, assigned_project_id) VALUES ('AS-89000', 'Legacy project equipment', 'ACTIVE', $1)", projectID); err != nil {
+		t.Fatal(err)
+	}
+	migrate("up")
+
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT p.project_name FROM projects p
+		JOIN assets a ON a.assigned_project_id = p.project_id
+		WHERE p.project_id = $1 AND a.display_id = 'AS-89000'`, projectID).Scan(&name); err != nil || name != "  " {
+		t.Fatalf("migration changed the legacy name or assignment: %q, %v", name, err)
+	}
+	if _, err := tx.Exec(ctx, "UPDATE projects SET project_name = 'Reviewed name' WHERE project_id = $1", projectID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "ALTER TABLE projects VALIDATE CONSTRAINT projects_name_not_blank"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestProjectIdentitySurvivesRenameAndNameReuse(t *testing.T) {
 	h := setupIntegrationTest(t)

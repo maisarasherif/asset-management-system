@@ -234,7 +234,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"project_name\": \"{{projectName}}\",\n  \"description\": \"Client portal regression project\",\n  \"status\": \"ACTIVE\"\n}"
+          "raw": "{\n  \"project_name\": \"  {{projectName}}  \",\n  \"description\": \"Client portal regression project\",\n  \"status\": \"ACTIVE\"\n}"
         },
         "url": "{{baseUrl}}/project"
       },
@@ -255,6 +255,36 @@
           }
         }
       ]
+    },
+    {
+      "name": "03a Reject a whitespace-only project name on creation",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"project_name\":\"  \",\"status\":\"ACTIVE\"}" },
+        "url": "{{baseUrl}}/project"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('blank create is rejected', () => {",
+        "  pm.response.to.have.status(400);",
+        "  pm.expect(pm.response.json().error).to.eql('Enter a project name.');",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "03b Reject a whitespace-only project name on rename",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"project_name\":\"\\t\\u00a0\",\"status\":\"ACTIVE\"}" },
+        "url": "{{baseUrl}}/project/{{project_id}}"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('blank rename is rejected', () => {",
+        "  pm.response.to.have.status(400);",
+        "  pm.expect(pm.response.json().error).to.eql('Enter a project name.');",
+        "});"
+      ] } }]
     },
     {
       "name": "04 Grant Client Project Access",

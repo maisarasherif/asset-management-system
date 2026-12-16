@@ -1980,3 +1980,35 @@ bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 The [Go recovery tests](../../ams-server/password_recovery_integration_test.go), [Newman recovery collection](./api/password-recovery.postman_collection.json), and [Playwright recovery spec](./e2e/forgot-password.spec.ts) cover the public check and the reset workflow. The existing runner already selects these suites.
+
+## A2 blank project names and warehouse access
+
+Project creation and rename trim the name before validation. A blank result returns HTTP 400. Migration 70 blocks blank names on new inserts and updates, including direct database writes. The constraint uses `NOT VALID` so a legacy row with a blank name can keep its project ID and equipment assignments through the upgrade. Warehouse equipment can still be saved without a project and remains outside client grants.
+
+Run from the Fedora test checkout root.
+
+```bash
+RUN_GO_REGRESSION=1 GO_TEST_RUN='TestProjectIdentity' \
+NEWMAN_COLLECTIONS='tests/regression/api/client-asset-certificates.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/client-asset-certificates.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The [Go project identity tests](../../ams-server/project_identity_integration_test.go), [client portal Newman collection](./api/client-asset-certificates.postman_collection.json), and [client portal browser spec](./e2e/client-asset-certificates.spec.ts) cover project-name rejection and the existing warehouse boundary. The maintained runner profiles already select the focused files. The shared smoke suites need no fixture changes.
+
+Local isolated run `run.ChKbfv` passed five Go tests, 45 Newman assertions, and both Playwright cases. The upgrade test preserved a legacy blank project's ID and asset assignment, then validated the constraint after the project was renamed.
+
+Before or after migration 70, run this read-only query in the target database to identify projects that require review.
+
+```sql
+SELECT project_id, project_name, status
+FROM projects
+WHERE btrim(project_name, U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000') = ''
+ORDER BY project_id;
+```
+
+Give any reported project a confirmed name through **Client access → Projects**. Once the report is empty, PostgreSQL can confirm the constraint against all existing rows.
+
+```sql
+ALTER TABLE projects VALIDATE CONSTRAINT projects_name_not_blank;
+```

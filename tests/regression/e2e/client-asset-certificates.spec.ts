@@ -161,6 +161,20 @@ test.describe("client asset certificates browser flow", () => {
       await page.getByLabel("Password").fill(staffPassword);
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page).toHaveURL(/\/dashboard/);
+      await page.goto("/client-access");
+      await page.getByRole("button", { name: "Create project", exact: true }).click();
+      const projectDialog = page.getByRole("dialog", { name: "Create project" });
+      await projectDialog.getByRole("textbox", { name: "Project name" }).fill("   ");
+      await projectDialog.getByRole("button", { name: "Create project", exact: true }).click();
+      await expect(projectDialog.getByText("Enter a project name.")).toBeVisible();
+      await projectDialog.getByRole("button", { name: "Cancel" }).click();
+
+      const blankRename = await request.put(`${API_BASE_URL}/project/${project.project_id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { project_name: "\t\u00a0", status: "ACTIVE" },
+      });
+      expect(blankRename.status()).toBe(400);
+      await expect(blankRename.json()).resolves.toMatchObject({ error: "Enter a project name." });
       await page.goto(editorPath);
       await expect(page.getByRole("button", { name: "Assigned project" })).toContainText(projectName);
 

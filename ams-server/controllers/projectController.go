@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -29,15 +30,28 @@ func GetProjects(pool *pgxpool.Pool) gin.HandlerFunc {
 	}
 }
 
+func bindProjectInput(c *gin.Context) (dto.ProjectInput, bool) {
+	var input dto.ProjectInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input"})
+		return input, false
+	}
+	input.ProjectName = strings.TrimSpace(input.ProjectName)
+	if input.ProjectName == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Enter a project name."})
+		return input, false
+	}
+	if err := validate.Struct(input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
+		return input, false
+	}
+	return input, true
+}
+
 func AddProject(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		var input dto.ProjectInput
-		if err := c.ShouldBindJSON(&input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input"})
-			return
-		}
-		if err := validate.Struct(input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
+		input, ok := bindProjectInput(c)
+		if !ok {
 			return
 		}
 
@@ -65,13 +79,8 @@ func UpdateProject(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		var input dto.ProjectInput
-		if err := c.ShouldBindJSON(&input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input"})
-			return
-		}
-		if err := validate.Struct(input); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
+		input, ok := bindProjectInput(c)
+		if !ok {
 			return
 		}
 
