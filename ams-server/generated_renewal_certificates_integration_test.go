@@ -57,11 +57,25 @@ func TestGeneratedRenewalPreviewStaleSourcesFailuresAndNoDrafts(t *testing.T) {
 	}
 	service := issuance.Previews{Management: management, Secret: []byte(os.Getenv("SECRET_KEY")), Renderer: previewControlledRenderer{}}
 	input := issuance.PreviewInput{SignerID: &person, IssueDate: "2026-10-04", Remarks: "Examiné — Ω Ж\nTwo lines", Measurements: "10 bar"}
-	original, err := db.New(h.pool).GetCertificateByID(ctx, certificate)
-	if err != nil {
-		t.Fatal(err)
+	certificateSnapshot := func(t *testing.T) []byte {
+		t.Helper()
+		record, err := db.New(h.pool).GetCertificateByID(ctx, certificate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshot, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return snapshot
 	}
-	before, _ := json.Marshal(original)
+	expected := certificateSnapshot(t)
+	assertCertificateUnchanged := func(t *testing.T) {
+		t.Helper()
+		if actual := certificateSnapshot(t); !bytes.Equal(expected, actual) {
+			t.Fatal("preview changed the current certificate outside an intentional fixture write")
+		}
+	}
 	// Count every table, not just dates: preview may not create DB drafts/audit rows.
 	counts := func() map[string]int64 {
 		result := map[string]int64{}
@@ -109,6 +123,7 @@ func TestGeneratedRenewalPreviewStaleSourcesFailuresAndNoDrafts(t *testing.T) {
 	if !bytes.Equal(initialCounts, afterCounts) || objects != len(store.objects) {
 		t.Fatal("preview created a DB or storage draft")
 	}
+	assertCertificateUnchanged(t)
 	for _, change := range []struct {
 		name, sql string
 		id        uuid.UUID
@@ -124,12 +139,16 @@ func TestGeneratedRenewalPreviewStaleSourcesFailuresAndNoDrafts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			assertCertificateUnchanged(t)
 			if _, err := h.pool.Exec(ctx, change.sql, change.id); err != nil {
 				t.Fatal(err)
 			}
+			// Snapshot after the fixture write (including any DB-managed version/timestamp).
+			expected = certificateSnapshot(t)
 			if _, err := service.Validate(ctx, actor, certificate, fresh.Token); !errors.Is(err, issuance.ErrPreviewChanged) {
 				t.Fatal("changed source accepted", err)
 			}
+			assertCertificateUnchanged(t)
 		})
 	}
 	fresh, err := service.Prepare(ctx, actor, certificate, input)
@@ -156,9 +175,11 @@ func TestGeneratedRenewalPreviewStaleSourcesFailuresAndNoDrafts(t *testing.T) {
 		t.Fatal(err)
 	}
 	service.Renderer = previewControlledRenderer{render: func() {
+		assertCertificateUnchanged(t)
 		if _, err := h.pool.Exec(ctx, "UPDATE certificates SET imca_d018=imca_d018||' render race' WHERE certificate_id=$1", certificate); err != nil {
 			t.Fatal(err)
 		}
+		expected = certificateSnapshot(t)
 	}}
 	if _, err := service.Prepare(ctx, actor, certificate, input); !errors.Is(err, issuance.ErrPreviewChanged) {
 		t.Fatal("source changed during render accepted", err)
@@ -170,16 +191,7 @@ func TestGeneratedRenewalPreviewStaleSourcesFailuresAndNoDrafts(t *testing.T) {
 	if _, err := service.Prepare(ctx, actor, certificate, input); !errors.Is(err, issuance.ErrStorage) {
 		t.Fatal("corrupt stored image accepted", err)
 	}
-	current, err := db.New(h.pool).GetCertificateByID(ctx, certificate)
-	if err != nil {
-		t.Fatal(err)
-	}
-	current.ImcaRef = original.ImcaRef
-	current.ImcaD018 = original.ImcaD018
-	after, _ := json.Marshal(current)
-	if !bytes.Equal(before, after) {
-		t.Fatal("preview changed current document, dates, or certificate version")
-	}
+	assertCertificateUnchanged(t)
 }
 
 func TestGeneratedRenewalPreviewHTTPPDFTokenAndRoleBoundaries(t *testing.T) {

@@ -2049,3 +2049,21 @@ The dashboard journey selects regular equipment older than the first Showcase pa
 The first isolated Fedora run stopped in Go before Newman and Playwright: standalone equipment can have a null top-level `equipment_type_id` despite a `SHOWCASE` scope. Its type comes from `GET /asset/:id/single-equipment`, while componentized equipment uses the main asset record. The dashboard and linked-details lookup now use their respective sources. A subsequent Fedora run reached the Showcase certificate edit but received the intended HTTP 409 because its fixture omitted the current renewal version. The Go regression now verifies the rejection, reads the current certificate version and verifies that an edit with that version succeeds. No production certificate behavior changed.
 
 **Verified on a disposable local stack:** run `run.sskNla` ran the focused command above against local PostgreSQL, local S3-compatible test storage, and Chromium. Go passed 7 tests; Newman passed 52 requests and 52 assertions across both collections; Playwright passed all 4 tests, including the real Dashboard journey. Storage cleanup passed, the isolated database was dropped and the runner exited 0. Repeat on the configured Fedora checkout before deploying; the broader `maintenance-final` profile was not run.
+
+### Maintenance-final follow-up: preview and browser regressions
+
+The generated-preview test deliberately writes certificate reference fields twice. Migration 52 advances the certificate version on both writes. Compare the full certificate row across each preview operation, starting from a fresh expected snapshot after deliberate fixture changes; continue checking stale-source rejection and no database or storage drafts. The original assertion failed on unmodified `ams-audit` in isolated baseline run `run.4APUab`, before any workspace routing changes.
+
+The reset form now treats the existing HTTP 204 response as successful query data; the token rules and server API are unchanged. The browser suite checks that an old link is rejected after an administrator changes the email, and that a valid replacement link resets the password. Browser-only fixture fixes wait for filtered asset options, separately assert Showcase and unclassified routes, hold the session response during the loading check, use password field labels, distinguish the inline signature error from its screen-reader announcement, and stage real 10 MB + 1 byte files so the browser upload size-limit flow does not depend on a large DevTools message.
+
+Run the full gate from the root of the configured isolated Fedora checkout:
+
+```bash
+GO_TEST_RUN='' RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_PROFILE=maintenance-final NEWMAN_COLLECTIONS='' E2E_SPECS='' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Use UTF-8 PostgreSQL and an approved test bucket with conditional writes enabled. Do not use production services or weaken conditional-write assertions to accommodate storage emulators.
+
+**Split isolated evidence:** broad run `run.wNz6i5` passed all 248 Go tests, 13 Newman collections (957 requests, 745 assertions), and 42 of 43 Playwright tests. The only timeout was Playwright transferring the buffered oversized upload over DevTools. Whole-app rerun `run.JSG5AV` passed both cases using the temporary-file fixture, including both oversized-upload assertions. Cleanup passed in both runs. This is not a single green broad run on the final diff; repeat the full command on that diff before deployment.

@@ -1000,7 +1000,7 @@ test("ADMIN saves and replaces their own private signing image through Account w
     await expect(page.getByText("choose a valid PNG or JPEG signature image", { exact: true })).toBeVisible();
     expect((await ownProfile()).signature.signature_id).toBe(second.signature_id);
     await file.setInputFiles({ name: "too-large.png", mimeType: "image/png", buffer: Buffer.alloc(2 * 1024 * 1024 + 1) });
-    await expect(page.getByText("Choose a signature image of 2 MB or smaller.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Choose a signature image of 2 MB or smaller.", { exact: true }).and(page.locator(":not([aria-live])"))).toBeVisible();
     await expect(page.getByRole("button", { name: "Save signature", exact: true })).toBeDisabled();
     await file.setInputFiles([]);
 

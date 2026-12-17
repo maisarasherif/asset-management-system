@@ -157,7 +157,7 @@ test.describe("forgot-password public flow", () => {
     await expect(page).toHaveURL(/\/reset-password\?token=fake-token$/);
     await expect(page.getByRole("heading", { name: "Reset link unavailable" })).toBeVisible();
     await expect(page.getByText("This link is invalid or has expired.")).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "New password", exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Request a new link" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Back to login" })).toHaveCount(0);
   });
@@ -324,8 +324,8 @@ test.describe("forgot-password API and reset semantics", () => {
     }
 
     async function submitReset() {
-      await page.getByRole("textbox", { name: "New password", exact: true }).fill(nextPassword);
-      await page.getByRole("textbox", { name: "Confirm new password" }).fill(nextPassword);
+      await page.getByLabel("New password", { exact: true }).fill(nextPassword);
+      await page.getByLabel("Confirm new password", { exact: true }).fill(nextPassword);
       await page.getByRole("button", { name: "Reset password" }).click();
     }
 
@@ -337,10 +337,10 @@ test.describe("forgot-password API and reset semantics", () => {
       const member = await loginApi(api, oldEmail, initialPassword);
       const oldLink = await requestLink(oldEmail);
       await page.goto(oldLink);
-      await page.getByRole("textbox", { name: "New password", exact: true }).fill("short");
+      await page.getByLabel("New password", { exact: true }).fill("short");
       await expect(page.getByText("New password must be at least 12 characters.")).toBeVisible();
-      await page.getByRole("textbox", { name: "New password", exact: true }).fill(nextPassword);
-      await page.getByRole("textbox", { name: "Confirm new password" }).fill("DifferentResetPassword123!");
+      await page.getByLabel("New password", { exact: true }).fill(nextPassword);
+      await page.getByLabel("Confirm new password", { exact: true }).fill("DifferentResetPassword123!");
       await expect(page.getByText("Password confirmation does not match.")).toBeVisible();
       const changed = await api.patch(`${API_BASE_URL}/user/${user.user_id}`, {
         headers: { Authorization: `Bearer ${adminToken}` }, data: { email },
@@ -355,7 +355,7 @@ test.describe("forgot-password API and reset semantics", () => {
       await expect(page.getByRole("heading", { name: "Reset link unavailable" })).toBeVisible();
       await page.reload();
       await expect(page.getByRole("heading", { name: "Reset link unavailable" })).toBeVisible();
-      await expect(page.getByRole("textbox", { name: "New password", exact: true })).toHaveCount(0);
+      await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
       await page.goto(await requestLink(email));
       await submitReset();
       await expect(page).toHaveURL(/\/login$/);

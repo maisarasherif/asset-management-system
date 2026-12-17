@@ -11,7 +11,10 @@ async function selectAsset(page: Page, asset: Equipment) {
   await page.getByRole("button", { name: /Select asset/ }).click();
   const picker = page.getByRole("dialog", { name: /Select asset/ });
   await picker.getByRole("combobox", { name: "Filter options" }).fill(asset.name);
-  await picker.getByRole("option", { name: `${asset.display_id} - ${asset.name}`, exact: true }).click();
+  const optionName = `${asset.display_id} - ${asset.name}`;
+  // The picker keeps its last results while the server-side filter is debounced.
+  await expect(picker.getByRole("option", { name: / - / })).toHaveText([optionName]);
+  await picker.getByRole("option", { name: optionName, exact: true }).click();
   await expect(page.getByRole("heading", { name: asset.name, exact: true })).toBeVisible();
 }
 
@@ -302,7 +305,7 @@ test.describe("AMS Overview", () => {
       await expect(cards).toHaveCount(4);
       await expect(assetRecord.getByRole("heading", { name: other.name, exact: true })).toBeVisible();
       await expect(assetRecord.getByRole("img")).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "Open workspace" })).toHaveAttribute("href", `/assets/${other.asset_id}`);
+      await expect(page.getByRole("link", { name: "Open workspace" })).toHaveAttribute("href", "/equipment-showcase?view=unclassified");
       await expect(statusCard.getByText("No certificates with a validity status")).toBeVisible();
       await expect(hours.getByText("No hour-based service threshold")).toBeVisible();
       await expect(hours.getByText("Workshop test reading")).toHaveCount(0);
@@ -314,6 +317,9 @@ test.describe("AMS Overview", () => {
       await expect(assetRecord).toHaveCount(1);
       await expect(cards).toHaveCount(4);
       await expect(assetPhoto).toBeVisible();
+      await expect(page.getByRole("link", { name: "Open workspace" })).toHaveAttribute(
+        "href", `/equipment-showcase?equipment_type_id=${equipmentType.equipment_type_id}&asset=${asset.asset_id}`,
+      );
       await expect(chart.getByRole("button", { name: "Valid (4)", exact: true })).toBeVisible();
       await expect(hours.getByText("Workshop test reading")).toBeVisible();
       await expect(workOrders.getByRole("link", { name: "View all open work orders" })).toHaveAttribute(

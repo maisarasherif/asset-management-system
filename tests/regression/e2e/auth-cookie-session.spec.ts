@@ -38,17 +38,22 @@ test.describe("HTTP-only cookie session", () => {
   });
 
   test("shows a neutral authentication check before a fresh anonymous login", async ({ page }) => {
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => { releaseSession = resolve; });
     await page.route("**/session", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await sessionGate;
       await route.continue();
     });
 
-    await page.goto("/login");
-
-    await expect(page.getByText("Checking authentication")).toBeVisible();
-    await expect(page.locator(".auth-check-page")).toBeVisible();
-    await expect(page.locator(".login-page")).toHaveCount(0);
-    await expect(page.getByText("Checking your session...")).toHaveCount(0);
+    try {
+      await page.goto("/login");
+      await expect(page.getByText("Checking authentication")).toBeVisible();
+      await expect(page.locator(".auth-check-page")).toBeVisible();
+      await expect(page.locator(".login-page")).toHaveCount(0);
+      await expect(page.getByText("Checking your session...")).toHaveCount(0);
+    } finally {
+      releaseSession();
+    }
 
     await expect(page.getByRole("heading", { name: "Staff login" })).toBeVisible();
     await expect(page.getByText("Checking your session...")).toHaveCount(0);

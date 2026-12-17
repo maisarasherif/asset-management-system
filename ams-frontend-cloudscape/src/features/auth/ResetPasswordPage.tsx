@@ -35,7 +35,11 @@ function ResetPasswordForm({ token }: { token: string }) {
   const [errorMessage, setErrorMessage] = useState("");
   const linkCheck = useQuery({
     queryKey: ["password-reset-link", token],
-    queryFn: ({ signal }) => checkPasswordResetLink(token, signal),
+    queryFn: async ({ signal }) => {
+      // A valid link is HTTP 204; TanStack Query needs a defined success value.
+      await checkPasswordResetLink(token, signal);
+      return true;
+    },
     enabled: Boolean(token),
     retry: false,
     gcTime: 0,

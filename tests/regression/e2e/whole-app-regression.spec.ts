@@ -1,3 +1,5 @@
+import { mkdir, open, unlink } from "node:fs/promises";
+import { dirname } from "node:path";
 import {
   expect,
   request as playwrightRequest,
@@ -536,15 +538,23 @@ async function expectOversizeCertificateUploadGuard(
     await page.getByRole("button", { name: "Upload external document", exact: true }).click();
   }
   const fileInput = options.renewal ? page.getByLabel("Certificate renewal file", { exact: true }) : page.locator('input[type="file"]');
-  await fileInput.setInputFiles({
-    name: fileName,
-    mimeType: "application/pdf",
-    buffer: Buffer.alloc(10 * 1024 * 1024 + 1, 65),
-  });
-
-  await expectVisibleText(page, "Certificate file must be 10 MB or smaller.");
-  if (options.expectFileNameCleared) {
-    await expect(page.getByText(fileName)).toHaveCount(0);
+  // A path keeps the 10 MB fixture out of Playwright's DevTools/trace payload.
+  const filePath = test.info().outputPath(fileName);
+  await mkdir(dirname(filePath), { recursive: true });
+  const file = await open(filePath, "w");
+  try {
+    await file.truncate(10 * 1024 * 1024 + 1);
+  } finally {
+    await file.close();
+  }
+  try {
+    await fileInput.setInputFiles(filePath);
+    await expectVisibleText(page, "Certificate file must be 10 MB or smaller.");
+    if (options.expectFileNameCleared) {
+      await expect(page.getByText(fileName)).toHaveCount(0);
+    }
+  } finally {
+    await unlink(filePath);
   }
 }
 
