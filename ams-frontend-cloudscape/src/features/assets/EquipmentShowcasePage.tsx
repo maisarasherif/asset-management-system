@@ -7,7 +7,7 @@ import { useAuth } from "../../providers/auth-context";
 import { AssetFormPage } from "./AssetFormPage";
 import { EquipmentSerials } from "./EquipmentSerials";
 import type { Asset } from "../../types/ams";
-import { getAsset, getEquipmentShowcaseOverview, listAssets, listEquipmentShowcaseTypes } from "../../lib/api/ams";
+import { getAsset, getAssetShowcaseTypeId, getEquipmentShowcaseOverview, listAssets, listEquipmentShowcaseTypes } from "../../lib/api/ams";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { EquipmentCarousel } from "./EquipmentCarousel";
 import { EquipmentShowcaseDetails } from "./EquipmentShowcaseDetails";
@@ -44,13 +44,16 @@ export function EquipmentShowcasePage() {
   const listedAssets = assetQuery.data?.pages.flatMap(({ data }) => data ?? []) ?? [];
   const listedSelection = listedAssets.find((asset) => asset.asset_id === selectedId);
   const selectedAssetQuery = useQuery({
-    queryKey: ["asset", selectedId],
-    queryFn: () => getAsset(selectedId),
+    queryKey: ["assets", "showcase-linked-asset", selectedId],
+    queryFn: async () => {
+      const asset = await getAsset(selectedId);
+      return { asset, showcaseTypeId: await getAssetShowcaseTypeId(asset) };
+    },
     enabled: Boolean(typeId && typeId === requestedTypeId && selectedId && !listedSelection),
   });
   const linkedAsset = selectedAssetQuery.data;
   const selected = listedSelection ?? (
-    linkedAsset?.register_scope === "SHOWCASE" && linkedAsset.equipment_type_id === typeId ? linkedAsset : undefined
+    linkedAsset && linkedAsset.showcaseTypeId === typeId ? linkedAsset.asset : undefined
   );
   const assets = selected && !listedSelection ? [selected, ...listedAssets] : listedAssets;
   const unclassified = params.get("view") === "unclassified";

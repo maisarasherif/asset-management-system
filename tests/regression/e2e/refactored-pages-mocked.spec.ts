@@ -3135,7 +3135,7 @@ test.describe("mocked refactored page smoke coverage", () => {
 test("dashboard opens Showcase details beyond the first page", async ({ page }) => {
   const state = await installMockApi(page);
   const typeId = "shackle-type";
-  const shackle = { ...state.singleAsset, name: "Shackles", register_scope: "SHOWCASE", equipment_type_id: typeId };
+  const shackle = { ...state.singleAsset, name: "Shackles", register_scope: "SHOWCASE", equipment_type_id: null };
   const spread = { ...state.asset, register_scope: "DIVING_SYSTEMS" };
   await page.route("**/v1/**", async (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
@@ -3146,6 +3146,9 @@ test("dashboard opens Showcase details beyond the first page", async ({ page }) 
     }
     if (pathname === "/v1/asset/" + spread.asset_id) return fulfillJson(route, spread);
     if (pathname === "/v1/asset/" + shackle.asset_id) return fulfillJson(route, shackle);
+    if (pathname === "/v1/asset/" + shackle.asset_id + "/single-equipment") return fulfillJson(route, {
+      asset_id: shackle.asset_id, equipment_type_id: typeId, self_component_id: "component-single",
+    });
     if (pathname === "/v1/equipment-showcase/types") return fulfillJson(route, [
       { equipment_type_id: typeId, equipment_type_name: "Shackles", photo: "" },
     ]);

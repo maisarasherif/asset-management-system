@@ -25,6 +25,7 @@ import { TableCellText } from "../../components/shared/TableCells";
 import {
   getAssetComponentCertificateSheet,
   getAsset,
+  getAssetShowcaseTypeId,
   getAssetCertificateSummary,
   listAssets,
   listCertificatesWithContext,
@@ -185,7 +186,7 @@ function AssetDashboard({ activeAssetId, isAdmin }: { activeAssetId: string; isA
         getAsset(activeAssetId),
         getAssetCertificateSummary(activeAssetId),
       ]);
-      return { asset, summary };
+      return { asset, summary, showcaseTypeId: await getAssetShowcaseTypeId(asset) };
     },
   });
 
@@ -222,13 +223,13 @@ function AssetDashboard({ activeAssetId, isAdmin }: { activeAssetId: string; isA
     );
   }
 
-  const { asset, summary } = dashboardQuery.data;
+  const { asset, summary, showcaseTypeId } = dashboardQuery.data;
   const assetHref = `/assets/${asset.asset_id}`;
   const editHref = `${assetHref}/edit`;
   const workspaceHref = asset.register_scope === "DIVING_SYSTEMS"
     ? assetHref
-    : asset.register_scope === "SHOWCASE" && asset.equipment_type_id
-      ? `/equipment-showcase?${new URLSearchParams({ equipment_type_id: asset.equipment_type_id, asset: asset.asset_id })}`
+    : showcaseTypeId
+      ? `/equipment-showcase?${new URLSearchParams({ equipment_type_id: showcaseTypeId, asset: asset.asset_id })}`
       : "/equipment-showcase?view=unclassified";
   const items = certificates.data?.data ?? [];
   const total = certificates.data?.meta.total;

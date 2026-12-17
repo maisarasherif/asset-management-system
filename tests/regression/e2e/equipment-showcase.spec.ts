@@ -254,7 +254,15 @@ test("opens the selected dashboard equipment in its own workspace", async ({ pag
   const equipmentName = "Dashboard selected shackle " + suffix;
   const divingName = "Dashboard dive spread " + suffix;
   const unknownName = "Dashboard unclassified " + suffix;
-  const equipment = await create(equipmentName, type.equipment_type_id);
+  const testType = await requestMaintenance<{ test_id: string }>(request, token, "/test-type", {
+    method: "POST", status: 201, data: { test_name: "Dashboard equipment test " + suffix, validity_duration: 12, requires_renewal: true },
+  });
+  const equipment = await requestMaintenance<{ asset_id: string }>(request, token, "/asset", {
+    method: "POST", status: 201, data: {
+      name: equipmentName, status: "ACTIVE", asset_kind: "SINGLE_EQUIPMENT",
+      single_equipment: { equipment_type_id: type.equipment_type_id, test_type_ids: [testType.test_id] },
+    },
+  });
   for (let i = 0; i < 18; i++) await create("Later shackle " + suffix + "-" + i, type.equipment_type_id);
   const diving = await create(divingName, systemType.equipment_type_id);
   await create(unknownName);

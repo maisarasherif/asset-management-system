@@ -46,7 +46,9 @@ func TestEquipmentShowcase(t *testing.T) {
 		path := "/asset/" + id
 		record := call(http.MethodGet, path, nil, http.StatusOK)
 		assertField(t, record, "register_scope", "SHOWCASE")
-		assertField(t, record, "equipment_type_id", equipmentType)
+		if id == parentID {
+			assertField(t, record, "equipment_type_id", equipmentType)
+		}
 		bridge := stringField(t, record, "equipment_component_id")
 		payload := map[string]any{"name": record["name"], "status": "ACTIVE", "serial_numbers": " A-01, A-02\tA-03\nB-04 ", "manufacturer": "Porto", "model": "D2"}
 		call(http.MethodPut, path, payload, http.StatusOK)
@@ -147,6 +149,7 @@ func TestEquipmentShowcase(t *testing.T) {
 	}
 
 	self := call(http.MethodGet, "/asset/"+standaloneID+"/single-equipment", nil, http.StatusOK)
+	assertField(t, self, "equipment_type_id", equipmentType)
 	record := createCertificate(t, h, map[string]any{
 		"component_id": stringField(t, self, "self_component_id"), "test_id": testType,
 		"certificate_name": "Showcase dated certificate", "external_number": "CERT-001", "issuing_authority": "Test inspector",

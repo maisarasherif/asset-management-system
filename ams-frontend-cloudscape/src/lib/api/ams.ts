@@ -633,6 +633,15 @@ export function updateAssetWorkingHours(assetId: string, payload: AssetWorkingHo
   });
 }
 
+// Standalone equipment is classified on its equipment record, not the parent asset.
+export async function getAssetShowcaseTypeId(asset: Asset) {
+  if (asset.register_scope !== "SHOWCASE") return null;
+  if (asset.asset_kind === "SINGLE_EQUIPMENT") {
+    return (await getSingleAssetEquipment(asset.asset_id)).equipment_type_id;
+  }
+  return asset.equipment_type_id ?? null;
+}
+
 export function getSingleAssetEquipment(assetId: string) {
   return apiRequest<SingleAssetEquipment>(`/v1/asset/${assetId}/single-equipment`);
 }

@@ -305,6 +305,51 @@
       ]
     },
     {
+      "name": "Standalone asset is classified for Showcase",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/asset/{{standaloneId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Standalone asset is classified for Showcase', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const record = pm.response.json();",
+              "  pm.expect(record.register_scope).to.equal('SHOWCASE');",
+              "  pm.expect(record.asset_kind).to.equal('SINGLE_EQUIPMENT');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Standalone equipment supplies its Showcase type",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/asset/{{standaloneId}}/single-equipment"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Standalone equipment supplies its Showcase type', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const record = pm.response.json();",
+              "  pm.expect(record.equipment_type_id).to.equal(pm.collectionVariables.get('typeId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Find the Directory-only Diving Systems type",
       "request": {
         "method": "GET",
