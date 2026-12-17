@@ -157,7 +157,11 @@ func TestEquipmentShowcase(t *testing.T) {
 	})
 	assertField(t, record, "external_number", "CERT-001")
 	certPath := "/certificate/" + stringField(t, record, "certificate_id")
-	call(http.MethodPatch, certPath, map[string]any{"external_number": "CERT-002"}, http.StatusOK)
+	call(http.MethodPatch, certPath, map[string]any{"external_number": "CERT-002"}, http.StatusConflict)
+	opened := call(http.MethodGet, certPath, nil, http.StatusOK)
+	call(http.MethodPatch, certPath, map[string]any{
+		"external_number": "CERT-002", "expected_renewal_version": opened["renewal_version"],
+	}, http.StatusOK)
 	assertField(t, call(http.MethodGet, certPath, nil, http.StatusOK), "external_number", "CERT-002")
 	createCertificate(t, h, map[string]any{
 		"component_id": componentID, "test_id": testType,
