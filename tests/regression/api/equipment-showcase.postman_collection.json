@@ -218,6 +218,29 @@
       ]
     },
     {
+      "name": "Read the dashboard destination metadata",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/asset/{{assetId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Dashboard can identify its Showcase type from the asset detail', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const asset = pm.response.json();",
+              "  pm.expect(asset.register_scope).to.equal('SHOWCASE');",
+              "  pm.expect(asset.equipment_type_id).to.equal(pm.collectionVariables.get('typeId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Create test type for standalone equipment",
       "request": {
         "method": "POST",

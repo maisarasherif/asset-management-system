@@ -5,8 +5,8 @@ import { assignEquipmentType, listAssets } from "../../lib/api/ams";
 import { useFlashbar } from "../../providers/flashbar-context";
 import { EquipmentTypePicker } from "./EquipmentTypePicker";
 
-export function UnclassifiedAssets() {
-  const [visible, setVisible] = useState(false);
+export function UnclassifiedAssets({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
+  const [visible, setVisible] = useState(initiallyOpen);
   return <>
     <Button onClick={() => setVisible(true)}>View unclassified equipment</Button>
     {visible && <Modal visible header="Unclassified equipment" size="large"

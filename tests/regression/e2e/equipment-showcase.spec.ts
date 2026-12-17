@@ -234,3 +234,54 @@ test("manages equipment and certificates separately from Diving Systems", async 
   await expect(page.getByRole("heading", { name: "No equipment types available" })).toBeVisible();
   await expect(page.getByRole("link", { name: "View in Asset Directory" })).toHaveCount(0);
 });
+
+
+test("opens the selected dashboard equipment in its own workspace", async ({ page, request }) => {
+  const token = await signInForMaintenance(page);
+  const suffix = Date.now();
+  const type = await requestMaintenance<{ equipment_type_id: string }>(request, token, "/equipment-type", {
+    method: "POST", status: 201, data: { equipment_type_name: "Dashboard shackles " + suffix, sort_order: 400 },
+  });
+  const systems = await requestMaintenance<{ data: { equipment_type_id: string; equipment_type_name: string }[] }>(
+    request, token, "/equipment-types?search=Diving%20Systems",
+  );
+  const systemType = systems.data.find((item) => item.equipment_type_name === "Diving Systems")!;
+  async function create(name: string, equipment_type_id?: string) {
+    return requestMaintenance<{ asset_id: string }>(request, token, "/asset", {
+      method: "POST", status: 201, data: { name, status: "ACTIVE", equipment_type_id },
+    });
+  }
+  const equipmentName = "Dashboard selected shackle " + suffix;
+  const divingName = "Dashboard dive spread " + suffix;
+  const unknownName = "Dashboard unclassified " + suffix;
+  const equipment = await create(equipmentName, type.equipment_type_id);
+  for (let i = 0; i < 18; i++) await create("Later shackle " + suffix + "-" + i, type.equipment_type_id);
+  const diving = await create(divingName, systemType.equipment_type_id);
+  await create(unknownName);
+  async function select(name: string) {
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: /Select asset/ }).click();
+    const picker = page.getByRole("dialog", { name: /Select asset/ });
+    await picker.getByRole("combobox", { name: "Filter options" }).fill(name);
+    await picker.getByRole("option", { name: new RegExp(name) }).click();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  await select(equipmentName);
+  await page.getByRole("link", { name: "Open workspace" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/equipment-showcase" &&
+    url.searchParams.get("equipment_type_id") === type.equipment_type_id && url.searchParams.get("asset") === equipment.asset_id);
+  await expect(page.getByRole("tabpanel", { name: "Equipment details" })).toBeVisible();
+
+  await select(equipmentName);
+  await page.getByRole("button", { name: "More asset actions" }).click();
+  await page.getByText("Edit asset", { exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/assets/" + equipment.asset_id + "/edit");
+
+  await select(divingName);
+  await page.getByRole("link", { name: "Open workspace" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/assets/" + diving.asset_id);
+
+  await select(unknownName);
+  await page.getByRole("link", { name: "Open workspace" }).click();
+  await expect(page.getByRole("dialog", { name: "Unclassified equipment" })).toBeVisible();
+});

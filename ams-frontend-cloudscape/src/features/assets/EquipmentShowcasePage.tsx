@@ -7,7 +7,7 @@ import { useAuth } from "../../providers/auth-context";
 import { AssetFormPage } from "./AssetFormPage";
 import { EquipmentSerials } from "./EquipmentSerials";
 import type { Asset } from "../../types/ams";
-import { getEquipmentShowcaseOverview, listAssets, listEquipmentShowcaseTypes } from "../../lib/api/ams";
+import { getAsset, getEquipmentShowcaseOverview, listAssets, listEquipmentShowcaseTypes } from "../../lib/api/ams";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { EquipmentCarousel } from "./EquipmentCarousel";
 import { EquipmentShowcaseDetails } from "./EquipmentShowcaseDetails";
@@ -41,9 +41,26 @@ export function EquipmentShowcasePage() {
     queryFn: ({ pageParam }) => listAssets(pageParam, pageSize, assetFilters),
     getNextPageParam: ({ meta }) => meta.page < meta.total_pages ? meta.page + 1 : undefined,
   });
-  const title = <Header variant="h1" actions={isAdmin && <UnclassifiedAssets />}>Equipment Showcase</Header>;
+  const listedAssets = assetQuery.data?.pages.flatMap(({ data }) => data ?? []) ?? [];
+  const listedSelection = listedAssets.find((asset) => asset.asset_id === selectedId);
+  const selectedAssetQuery = useQuery({
+    queryKey: ["asset", selectedId],
+    queryFn: () => getAsset(selectedId),
+    enabled: Boolean(typeId && typeId === requestedTypeId && selectedId && !listedSelection),
+  });
+  const linkedAsset = selectedAssetQuery.data;
+  const selected = listedSelection ?? (
+    linkedAsset?.register_scope === "SHOWCASE" && linkedAsset.equipment_type_id === typeId ? linkedAsset : undefined
+  );
+  const assets = selected && !listedSelection ? [selected, ...listedAssets] : listedAssets;
+  const unclassified = params.get("view") === "unclassified";
+  const title = <Header variant="h1" actions={isAdmin && <UnclassifiedAssets initiallyOpen={unclassified} />}>Equipment Showcase</Header>;
+  const classificationNotice = unclassified && !isAdmin && <Alert type="info">
+    This equipment is not listed in the Showcase. Ask an administrator to check its classification.
+  </Alert>;
   if (!activeType) {
     return <ContentLayout header={title}>
+      {classificationNotice}
       {typesQuery.isPending && <StatusIndicator type="loading">Loading equipment types</StatusIndicator>}
       {typesQuery.isError && <Alert type="error" action={<Button onClick={() => void typesQuery.refetch()}>Retry equipment types</Button>}>
         The equipment types could not be loaded.
@@ -52,8 +69,6 @@ export function EquipmentShowcasePage() {
         description="Equipment types added in Catalog will appear here." />}
     </ContentLayout>;
   }
-  const assets = assetQuery.data?.pages.flatMap(({ data }) => data ?? []) ?? [];
-  const selected = assets.find((asset) => asset.asset_id === selectedId);
   const scope = activeType.equipment_type_name;
   const activeTab = selected && params.get("view") !== "overview" ? "asset" : "type";
   const count = assetQuery.data?.pages[0]?.meta.total;
@@ -78,6 +93,10 @@ export function EquipmentShowcasePage() {
   return <ContentLayout header={title}>
     <div className="equipment-showcase">
       <SpaceBetween size="l">
+        {classificationNotice}
+        {selectedAssetQuery.isError && !listedSelection && <Alert type="error" action={
+          <Button onClick={() => void selectedAssetQuery.refetch()}>Retry linked equipment</Button>
+        }>The linked equipment could not be loaded.</Alert>}
         <EquipmentCarousel title="Equipment types" label="Equipment types" layout="types" itemCount={types.length}>
           {types.map((type) => <ShowcaseCard key={type.equipment_type_id} name={type.equipment_type_name}
             photo={type.photo} selected={type.equipment_type_id === typeId} onSelect={() => selectType(type.equipment_type_id)} />)}
@@ -117,7 +136,7 @@ export function EquipmentShowcasePage() {
           else next.delete("view");
           setParams(next, { preventScrollReset: true });
         }} tabs={[
-          { id: "type", label: "Type overview", content: <EquipmentOverview typeId={typeId} scope={scope} assets={assets} /> },
+          { id: "type", label: "Type overview", content: <EquipmentOverview typeId={typeId} scope={scope} assets={listedAssets} /> },
           { id: "asset", label: "Equipment details", disabled: !selected,
             content: selected && <EquipmentShowcaseDetails key={selected.asset_id} asset={selected} onEdit={() => setEditor("edit")} /> },
         ]} />

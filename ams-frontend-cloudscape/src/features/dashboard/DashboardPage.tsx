@@ -223,7 +223,13 @@ function AssetDashboard({ activeAssetId, isAdmin }: { activeAssetId: string; isA
   }
 
   const { asset, summary } = dashboardQuery.data;
-  const workspaceHref = `/assets/${asset.asset_id}`;
+  const assetHref = `/assets/${asset.asset_id}`;
+  const editHref = `${assetHref}/edit`;
+  const workspaceHref = asset.register_scope === "DIVING_SYSTEMS"
+    ? assetHref
+    : asset.register_scope === "SHOWCASE" && asset.equipment_type_id
+      ? `/equipment-showcase?${new URLSearchParams({ equipment_type_id: asset.equipment_type_id, asset: asset.asset_id })}`
+      : "/equipment-showcase?view=unclassified";
   const items = certificates.data?.data ?? [];
   const total = certificates.data?.meta.total;
   const queueFilters = (
@@ -311,7 +317,7 @@ function AssetDashboard({ activeAssetId, isAdmin }: { activeAssetId: string; isA
                     { id: "download-tracker", text: "Download tracker" },
                     ...(asset.datasheet ? [{ id: "datasheet", text: "Open datasheet", href: asset.datasheet,
                       external: true, externalIconAriaLabel: "Opens in a new tab" }] : []),
-                    ...(isAdmin ? [{ id: "edit-asset", text: "Edit asset", href: `${workspaceHref}/edit` }] : []),
+                    ...(isAdmin ? [{ id: "edit-asset", text: "Edit asset", href: editHref }] : []),
                   ]}
                   onItemClick={({ detail }) => {
                     if (detail.id === "download-tracker") {
@@ -321,7 +327,7 @@ function AssetDashboard({ activeAssetId, isAdmin }: { activeAssetId: string; isA
                   onItemFollow={(event) => {
                     if (event.detail.id === "edit-asset") {
                       event.preventDefault();
-                      navigate(`${workspaceHref}/edit`);
+                      navigate(editHref);
                     }
                   }}
                 />

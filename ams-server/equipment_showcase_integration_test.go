@@ -45,6 +45,8 @@ func TestEquipmentShowcase(t *testing.T) {
 	for _, id := range []string{parentID, standaloneID} {
 		path := "/asset/" + id
 		record := call(http.MethodGet, path, nil, http.StatusOK)
+		assertField(t, record, "register_scope", "SHOWCASE")
+		assertField(t, record, "equipment_type_id", equipmentType)
 		bridge := stringField(t, record, "equipment_component_id")
 		payload := map[string]any{"name": record["name"], "status": "ACTIVE", "serial_numbers": " A-01, A-02\tA-03\nB-04 ", "manufacturer": "Porto", "model": "D2"}
 		call(http.MethodPut, path, payload, http.StatusOK)
@@ -66,6 +68,7 @@ func TestEquipmentShowcase(t *testing.T) {
 		"photo": "https://example.invalid/complete-dive-spread.jpg", "serial_numbers": "DS-041",
 	})
 	spreadID := stringField(t, spread, "asset_id")
+	assertField(t, call(http.MethodGet, "/asset/"+spreadID, nil, http.StatusOK), "register_scope", "DIVING_SYSTEMS")
 	systems := dataArray(t, call(http.MethodGet, "/assets?scope=DIVING_SYSTEMS", nil, http.StatusOK))
 	if len(systems) != 1 || systems[0]["asset_id"] != spreadID {
 		t.Fatalf("wrong diving systems: %v", systems)

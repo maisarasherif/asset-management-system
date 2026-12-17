@@ -3131,3 +3131,37 @@ test.describe("mocked refactored page smoke coverage", () => {
     await expectNoUnexpectedApi(state);
   });
 });
+
+test("dashboard opens Showcase details beyond the first page", async ({ page }) => {
+  const state = await installMockApi(page);
+  const typeId = "shackle-type";
+  const shackle = { ...state.singleAsset, name: "Shackles", register_scope: "SHOWCASE", equipment_type_id: typeId };
+  const spread = { ...state.asset, register_scope: "DIVING_SYSTEMS" };
+  await page.route("**/v1/**", async (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (route.request().method() !== "GET") return route.fallback();
+    if (pathname === "/v1/assets") {
+      if (searchParams.get("scope") === "SHOWCASE") return fulfillJson(route, paginated([]));
+      return fulfillJson(route, paginated([spread, shackle]));
+    }
+    if (pathname === "/v1/asset/" + spread.asset_id) return fulfillJson(route, spread);
+    if (pathname === "/v1/asset/" + shackle.asset_id) return fulfillJson(route, shackle);
+    if (pathname === "/v1/equipment-showcase/types") return fulfillJson(route, [
+      { equipment_type_id: typeId, equipment_type_name: "Shackles", photo: "" },
+    ]);
+    if (pathname === "/v1/equipment-showcase/overview") return fulfillJson(route, {
+      total: 19, available: 19, quarantined: 0, inactive: 0, certificate_attention: 0,
+    });
+    return route.fallback();
+  });
+  await page.goto("/dashboard");
+  const workspace = page.getByRole("link", { name: "Open workspace" });
+  await expect(workspace).toHaveAttribute("href", "/assets/" + spread.asset_id);
+  await page.getByRole("button", { name: /Select asset/ }).click();
+  await page.getByRole("option", { name: /Shackles/ }).click();
+  await expect(page.getByRole("heading", { name: "Shackles", exact: true })).toBeVisible();
+  await workspace.click();
+  await expect(page).toHaveURL((url) => url.pathname === "/equipment-showcase" && url.searchParams.get("asset") === shackle.asset_id);
+  await expect(page.getByRole("tabpanel", { name: "Equipment details" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Shackles.*AST-003/ })).toHaveAttribute("aria-pressed", "true");
+});

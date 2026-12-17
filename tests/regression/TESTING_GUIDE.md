@@ -2031,3 +2031,19 @@ bash tests/regression/run-vps-isolated-tests.sh
 Local isolated verification passed the migration rehearsal, 27 Go tests, four Newman collections and all three selected Playwright cases across runs. Run `run.6Flv3u` contains the migration, Go, Newman and two browser results. Run `run.IBaosN` passed the expanded maintenance API checks. Run `run.wqhRGO` passed the inline Equipment Showcase browser check after the test was updated to wait for the certificate list to refresh.
 
 Pause certificate and quarantine writes before deploying migration 71 with the API and frontend. Resume writes when every serving instance records red-tag reports and enforces the revised write checks. Forms that were already open may need to be reopened. If a rollback is needed, preserve migration 71 and its report history, and pause the affected writes until a build with the same checks is available.
+
+## Dashboard Open workspace routing
+
+From the repository root in a configured isolated checkout, run the Equipment Showcase focused gate:
+
+```bash
+GO_TEST_RUN='^Test(EquipmentShowcase|SingleAssetEquipmentCreationRegression|TemplateConfigurationAndSpinUpRegression|UpdateAsset|PatchAsset|CreateCertificate|PatchCertificateStatus)$' \
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+NEWMAN_COLLECTIONS='tests/regression/api/single-asset-equipment.postman_collection.json tests/regression/api/equipment-showcase.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts ../tests/regression/e2e/single-asset-equipment.spec.ts ../tests/regression/e2e/shared-work-orders.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The dashboard journey selects regular equipment older than the first Showcase page, checks its selected detail, confirms admin Edit remains separate, and verifies diving and unclassified destinations. The focused API and Go tests verify the classification metadata consumed by the dashboard and its Showcase detail link. This does not change the API or schema. The existing `maintenance-final` profile already includes these suites; run the broader Equipment Showcase release gate before merging.
+
+This checkout's isolated runner stopped before running tests because it had no `ams-server/.env`. Use only a disposable configured test stack. Real-stack verification remains pending.
