@@ -640,8 +640,13 @@ test.describe("whole app regression", () => {
       }
 
       await page.goto(`/assets/${fixture.assetId}`);
-      await page.getByRole("button", { name: "More actions" }).click();
-      await page.getByRole("menuitem", { name: "Edit system", exact: true }).click();
+      await page.getByRole("button", { name: "Back to asset", exact: true }).click();
+      await expect(page).toHaveURL((url) => url.pathname === "/assets" && url.searchParams.get("asset_id") === fixture!.assetId);
+      await expect(page.getByRole("heading", { name: "Diving system details" })).toBeVisible();
+      await expect(editFromList).toBeVisible();
+
+      // The existing edit route remains available independently of the component workspace.
+      await page.goto(`/assets/${fixture.assetId}/edit`);
       await expectSystemEdit();
       await expect(page.getByRole("textbox", { name: "System serial number" })).toHaveValue("DS-" + fixture.assetId);
       await expect(page.getByRole("textbox", { name: "Manufacturer", exact: true })).toHaveValue("Marine Systems");

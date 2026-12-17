@@ -11,10 +11,10 @@ import {
 } from "@cloudscape-design/components";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { PageEmpty, PageError, PageLoading } from "../../components/shared/PageStates";
 import { RouterLink } from "../../components/shared/RouterLink";
-import { deleteAsset, listAssets } from "../../lib/api/ams";
+import { deleteAsset, getAsset, listAssets } from "../../lib/api/ams";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset } from "../../types/ams";
@@ -24,6 +24,8 @@ import { AssetFormPage } from "./AssetFormPage";
 
 export function AssetsDirectoryPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const recordId = searchParams.get("asset_id");
   const queryClient = useQueryClient();
   const { error, success } = useFlashbar();
   const { isAdmin, selectedAssetId, setSelectedAssetId } = useAuth();
@@ -34,9 +36,16 @@ export function AssetsDirectoryPage() {
   const assetsQuery = useQuery({
     queryKey: ["assets", "diving-systems", controls.query],
     queryFn: () => listAssets(controls.page, controls.query.limit, { ...controls.query, scope: "DIVING_SYSTEMS" }),
+    enabled: !recordId,
   });
 
-  const assets = assetsQuery.data?.data ?? [];
+  const recordQuery = useQuery({
+    queryKey: ["asset", recordId],
+    queryFn: () => getAsset(recordId!),
+    enabled: Boolean(recordId),
+  });
+  const record = recordQuery.data?.register_scope === "DIVING_SYSTEMS" ? recordQuery.data : undefined;
+  const assets = recordId ? (record ? [record] : []) : assetsQuery.data?.data ?? [];
 
   const deleteAssetMutation = useMutation({
     mutationFn: deleteAsset,
@@ -48,6 +57,7 @@ export function AssetsDirectoryPage() {
       }
 
       setAssetPendingDelete(null);
+      if (recordId === deletedAssetId) navigate("/assets", { replace: true });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["assets"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
@@ -67,7 +77,9 @@ export function AssetsDirectoryPage() {
         header={
           <Header
             actions={
-              isAdmin ? (
+              recordId ? (
+                <Button onClick={() => navigate("/assets")}>All diving systems</Button>
+              ) : isAdmin ? (
                 <Button variant="primary" onClick={() => navigate("/assets/new")}>
                   Create diving system
                 </Button>
@@ -75,28 +87,38 @@ export function AssetsDirectoryPage() {
             }
             variant="h1"
           >
-            Diving Systems
+            {recordId ? "Diving system details" : "Diving Systems"}
           </Header>
         }
       >
         <SpaceBetween direction="vertical" size="l">
-          <Header
-            counter={`(${assetsQuery.data?.meta.total ?? 0})`}
-            variant="h2"
-          >
-            Systems
-          </Header>
+          {recordId ? (
+            <>
+              {recordQuery.isPending && <PageLoading>Loading diving system…</PageLoading>}
+              {recordQuery.isError && <PageError description="The diving system could not be loaded." onRetry={() => void recordQuery.refetch()} />}
+              {recordQuery.isSuccess && !record && <PageEmpty title="Diving system not found" description="This asset is not in the Diving Systems register." />}
+            </>
+          ) : (
+            <>
+              <Header
+                counter={`(${assetsQuery.data?.meta.total ?? 0})`}
+                variant="h2"
+              >
+                Systems
+              </Header>
 
-          <ListFilters controls={controls} label="Search diving systems" facets={[{ key: "status", label: "Status", options: [
-            { value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" },
-            { value: "QUARANTINED", label: "Quarantined" },
-          ] }]}>
-            <TextFacet key={controls.filters.project} label="Project" value={controls.filters.project}
-              onApply={(project) => controls.setFilters({ project })} />
-          </ListFilters>
-          {assetsQuery.isPending && <PageLoading>Loading diving systemsâ€¦</PageLoading>}
-          {assetsQuery.isError && <PageError description="Diving systems could not be loaded." onRetry={() => void assetsQuery.refetch()} />}
-          {assetsQuery.isSuccess && assets.length === 0 && <PageEmpty title="No diving systems found" description="No diving systems match this view." />}
+              <ListFilters controls={controls} label="Search diving systems" facets={[{ key: "status", label: "Status", options: [
+                { value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" },
+                { value: "QUARANTINED", label: "Quarantined" },
+              ] }]}>
+                <TextFacet key={controls.filters.project} label="Project" value={controls.filters.project}
+                  onApply={(project) => controls.setFilters({ project })} />
+              </ListFilters>
+              {assetsQuery.isPending && <PageLoading>Loading diving systemsâ€¦</PageLoading>}
+              {assetsQuery.isError && <PageError description="Diving systems could not be loaded." onRetry={() => void assetsQuery.refetch()} />}
+              {assetsQuery.isSuccess && assets.length === 0 && <PageEmpty title="No diving systems found" description="No diving systems match this view." />}
+            </>
+          )}
           <div className="asset-directory-list">
             {assets.map((asset) => (
               <Container key={asset.asset_id}>
@@ -195,7 +217,7 @@ export function AssetsDirectoryPage() {
               </Container>
             ))}
           </div>
-          <ListPagination controls={controls} meta={assetsQuery.data?.meta} />
+          {!recordId && <ListPagination controls={controls} meta={assetsQuery.data?.meta} />}
         </SpaceBetween>
 
       </ContentLayout>

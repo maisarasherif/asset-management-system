@@ -53,6 +53,7 @@ type AssetWorkspaceViewProps = {
   equipment: SingleAssetEquipment | undefined;
   isAdmin: boolean;
   isSingleEquipment: boolean;
+  isDivingSystem: boolean;
   navigate: ReturnType<typeof useNavigate>;
   onComponentSelect: (componentId: string) => void;
   onRetryCertificates: () => void;
@@ -249,6 +250,7 @@ export function AssetWorkspacePage() {
       equipment={equipmentQuery.data}
       isAdmin={isAdmin}
       isSingleEquipment={isSingleEquipment}
+      isDivingSystem={assetQuery.data.register_scope === "DIVING_SYSTEMS" && !isSingleEquipment}
       navigate={navigate}
       onComponentSelect={handleComponentSelect}
       onRetryCertificates={() => void certificatesQuery.refetch()}
@@ -288,12 +290,18 @@ function AssetWorkspaceHeader({
   assetId,
   isAdmin,
   isSingleEquipment,
+  isDivingSystem,
   navigate,
 }: AssetWorkspaceViewProps) {
   return (
     <Header
       actions={
         <div className="asset-workspace-actions">
+          {isDivingSystem && (
+            <Button iconName="arrow-left" onClick={() => navigate(`/assets?${new URLSearchParams({ asset_id: assetId })}`)}>
+              Back to asset
+            </Button>
+          )}
           <Button variant="primary" onClick={() => navigate("/dashboard")}>Open dashboard</Button>
           {isAdmin && !isSingleEquipment && (
             <Button onClick={() => navigate(`/assets/${assetId}/components/new`)}>Add component</Button>
@@ -303,8 +311,7 @@ function AssetWorkspaceHeader({
               { id: "work-orders", text: "View work orders", href: `/work-orders?asset_id=${assetId}` },
               { id: "datasheet", text: "Open datasheet", href: asset.datasheet || undefined,
                 external: true, externalIconAriaLabel: "Opens in a new tab", disabled: !asset.datasheet },
-              ...(isAdmin ? [{ id: "edit-asset", text: isSingleEquipment || asset.register_scope === "SHOWCASE" ? "Edit equipment" :
-                asset.register_scope === "DIVING_SYSTEMS" ? "Edit system" : "Edit asset", href: `/assets/${assetId}/edit` }] : []),
+              ...(isAdmin && !isDivingSystem ? [{ id: "edit-asset", text: isSingleEquipment || asset.register_scope === "SHOWCASE" ? "Edit equipment" : "Edit asset", href: `/assets/${assetId}/edit` }] : []),
             ]}
             onItemFollow={(event) => {
               if (event.detail.id === "datasheet" || !event.detail.href) return;
@@ -318,7 +325,12 @@ function AssetWorkspaceHeader({
       }
       variant="h1"
     >
-      {asset.name}
+      {isDivingSystem ? (
+        <span className="asset-workspace-title">
+          <span>{asset.name}</span>
+          <Availability quarantined={asset.quarantined} status={asset.status} />
+        </span>
+      ) : asset.name}
     </Header>
   );
 }
@@ -340,15 +352,6 @@ function AssetContextStrip({ asset }: { asset: Asset }) {
           <Box variant="awsui-key-label">Assigned project</Box>
           <Box>{formatProjectAssignment(asset) || "Not set"}</Box>
         </div>
-        {asset.register_scope === "DIVING_SYSTEMS" && [
-          ["System serial number", asset.serial_numbers],
-          ["Manufacturer", asset.manufacturer],
-          ["Model", asset.model],
-          ["Class", asset.system_class],
-        ].map(([label, value]) => <div className="asset-context-strip__item" key={label}>
-          <Box variant="awsui-key-label">{label}</Box>
-          <Box><span translate={value ? "no" : undefined}>{value || "Not set"}</span></Box>
-        </div>)}
       </div>
     </Container>
   );
@@ -358,7 +361,7 @@ function WorkspaceDetail(props: AssetWorkspaceViewProps) {
   return (
     <div className="asset-workspace-grid__detail">
       <SpaceBetween direction="vertical" size="l">
-        <AssetContextStrip asset={props.asset} />
+        {!props.isDivingSystem && <AssetContextStrip asset={props.asset} />}
         <ComponentDetailPanel {...props} />
         <AssetWorkspaceCertificates
           assetId={props.assetId}
