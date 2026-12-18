@@ -56,8 +56,18 @@ export function EquipmentShowcasePage() {
     linkedAsset && linkedAsset.showcaseTypeId === typeId ? linkedAsset.asset : undefined
   );
   const assets = selected && !listedSelection ? [selected, ...listedAssets] : listedAssets;
-  const unclassified = params.get("view") === "unclassified";
-  const title = <Header variant="h1" actions={isAdmin && <UnclassifiedAssets initiallyOpen={unclassified} />}>Equipment Showcase</Header>;
+  const unclassified = params.get("unclassified") === "true" || params.get("view") === "unclassified";
+  function setUnclassifiedOpen(open: boolean) {
+    const next = new URLSearchParams(params);
+    if (open) next.set("unclassified", "true");
+    else {
+      next.delete("unclassified");
+      if (next.get("view") === "unclassified") next.delete("view");
+    }
+    setParams(next, { replace: !open, preventScrollReset: true });
+  }
+  const title = <Header variant="h1" actions={isAdmin &&
+    <UnclassifiedAssets open={unclassified} onOpenChange={setUnclassifiedOpen} />}>Equipment Showcase</Header>;
   const classificationNotice = unclassified && !isAdmin && <Alert type="info">
     This equipment is not listed in the Showcase. Ask an administrator to check its classification.
   </Alert>;

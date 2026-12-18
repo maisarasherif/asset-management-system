@@ -5,12 +5,11 @@ import { assignEquipmentType, listAssets } from "../../lib/api/ams";
 import { useFlashbar } from "../../providers/flashbar-context";
 import { EquipmentTypePicker } from "./EquipmentTypePicker";
 
-export function UnclassifiedAssets({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
-  const [visible, setVisible] = useState(initiallyOpen);
+export function UnclassifiedAssets({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return <>
-    <Button onClick={() => setVisible(true)}>View unclassified equipment</Button>
-    {visible && <Modal visible header="Unclassified equipment" size="large"
-      closeAriaLabel="Close unclassified equipment" onDismiss={() => setVisible(false)}>
+    <Button onClick={() => onOpenChange(true)}>View unclassified equipment</Button>
+    {open && <Modal visible header="Unclassified equipment" size="large"
+      closeAriaLabel="Close unclassified equipment" onDismiss={() => onOpenChange(false)}>
       <AssignmentList />
     </Modal>}
   </>;
@@ -30,7 +29,11 @@ function AssignmentList() {
     mutationFn: (id: string) => assignEquipmentType(id, choices[id]),
     onSuccess: async (_, id) => {
       if (page > 1 && records.data?.data.length === 1) setPage(page - 1);
-      await Promise.all([cache.invalidateQueries({ queryKey: ["assets"] }), cache.invalidateQueries({ queryKey: ["asset", id] })]);
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["assets"] }),
+        cache.invalidateQueries({ queryKey: ["asset", id] }),
+        cache.invalidateQueries({ queryKey: ["dashboard", id] }),
+      ]);
       success("Classification saved", "The record is now in its assigned workspace.");
     },
   });

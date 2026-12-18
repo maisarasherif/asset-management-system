@@ -186,8 +186,16 @@ function AssetDashboard({ activeAssetId, isAdmin }: { activeAssetId: string; isA
         getAsset(activeAssetId),
         getAssetCertificateSummary(activeAssetId),
       ]);
-      return { asset, summary, showcaseTypeId: await getAssetShowcaseTypeId(asset) };
+      return { asset, summary };
     },
+  });
+  const dashboardAsset = dashboardQuery.data?.asset;
+  const needsShowcaseType = dashboardAsset?.register_scope === "SHOWCASE" &&
+    dashboardAsset.asset_kind === "SINGLE_EQUIPMENT";
+  const showcaseTypeQuery = useQuery({
+    queryKey: ["asset", activeAssetId, "showcase-type"],
+    queryFn: () => getAssetShowcaseTypeId(dashboardAsset!),
+    enabled: needsShowcaseType,
   });
 
   const certificateControls = useListControls("certificates", ["status", "test_id", "component_id", "category_id"], 5);
@@ -223,7 +231,9 @@ function AssetDashboard({ activeAssetId, isAdmin }: { activeAssetId: string; isA
     );
   }
 
-  const { asset, summary, showcaseTypeId } = dashboardQuery.data;
+  const { asset, summary } = dashboardQuery.data;
+  const showcaseTypeId = needsShowcaseType ? showcaseTypeQuery.data :
+    asset.register_scope === "SHOWCASE" ? asset.equipment_type_id : null;
   const assetHref = `/assets/${asset.asset_id}`;
   const editHref = `${assetHref}/edit`;
   const workspaceHref = asset.register_scope === "DIVING_SYSTEMS"
@@ -306,10 +316,16 @@ function AssetDashboard({ activeAssetId, isAdmin }: { activeAssetId: string; isA
             variant="h1"
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button href={workspaceHref} iconName="arrow-right" iconAlign="right"
-                  onFollow={(event) => { event.preventDefault(); navigate(workspaceHref); }}>
-                  Open workspace
-                </Button>
+                {needsShowcaseType && (showcaseTypeQuery.isPending || showcaseTypeQuery.isFetching) ? (
+                  <Button loading>Open workspace</Button>
+                ) : needsShowcaseType && showcaseTypeQuery.isError ? (
+                  <Button onClick={() => void showcaseTypeQuery.refetch()}>Retry workspace</Button>
+                ) : (
+                  <Button href={workspaceHref} iconName="arrow-right" iconAlign="right"
+                    onFollow={(event) => { event.preventDefault(); navigate(workspaceHref); }}>
+                    Open workspace
+                  </Button>
+                )}
                 <ButtonDropdown
                   variant="icon"
                   ariaLabel="More asset actions"

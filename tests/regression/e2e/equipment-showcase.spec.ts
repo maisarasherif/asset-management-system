@@ -265,7 +265,7 @@ test("opens the selected dashboard equipment in its own workspace", async ({ pag
   });
   for (let i = 0; i < 18; i++) await create("Later shackle " + suffix + "-" + i, type.equipment_type_id);
   const diving = await create(divingName, systemType.equipment_type_id);
-  await create(unknownName);
+  const unclassifiedAsset = await create(unknownName);
   async function select(name: string) {
     await page.goto("/dashboard");
     await page.getByRole("button", { name: /Select asset/ }).click();
@@ -274,7 +274,19 @@ test("opens the selected dashboard equipment in its own workspace", async ({ pag
     await picker.getByRole("option", { name: new RegExp(name) }).click();
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
+  const singleEquipmentEndpoint = "**/v1/asset/" + equipment.asset_id + "/single-equipment";
+  await page.route(singleEquipmentEndpoint, (route) => route.fulfill({
+    status: 503, json: { error: "Temporary equipment lookup failure" },
+  }));
   await select(equipmentName);
+  const retryWorkspace = page.getByRole("button", { name: "Retry workspace" });
+  await expect(retryWorkspace).toBeVisible();
+  await expect(page.getByRole("heading", { name: equipmentName, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "More asset actions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Certificate status" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open workspace" })).toHaveCount(0);
+  await page.unroute(singleEquipmentEndpoint);
+  await retryWorkspace.click();
   await page.getByRole("link", { name: "Open workspace" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/equipment-showcase" &&
     url.searchParams.get("equipment_type_id") === type.equipment_type_id && url.searchParams.get("asset") === equipment.asset_id);
@@ -291,5 +303,32 @@ test("opens the selected dashboard equipment in its own workspace", async ({ pag
 
   await select(unknownName);
   await page.getByRole("link", { name: "Open workspace" }).click();
-  await expect(page.getByRole("dialog", { name: "Unclassified equipment" })).toBeVisible();
+  const assignment = page.getByRole("dialog", { name: "Unclassified equipment" });
+  await assignment.getByRole("searchbox", { name: "Search unclassified assets" }).fill(unknownName);
+  const unclassifiedRow = assignment.getByRole("row").filter({ hasText: unknownName });
+  await unclassifiedRow.getByRole("button", { name: /Equipment type|Choose a type/ }).click();
+  await page.getByRole("combobox", { name: "Filter options" }).fill("Dashboard shackles " + suffix);
+  await page.getByRole("option", { name: "Dashboard shackles " + suffix, exact: true }).click();
+  await unclassifiedRow.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(page.getByText("Classification saved", { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL((url) => url.pathname === "/dashboard");
+  await page.getByRole("link", { name: "Open workspace" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/equipment-showcase" &&
+    url.searchParams.get("equipment_type_id") === type.equipment_type_id && url.searchParams.get("asset") === unclassifiedAsset.asset_id);
+  await expect(assignment).toBeHidden();
+  await expect(page.getByRole("tabpanel", { name: "Equipment details" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Type overview" }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("view") === "overview");
+  await page.getByRole("button", { name: "View unclassified equipment" }).click();
+  await expect(assignment).toBeVisible();
+  await page.goBack();
+  await expect(assignment).toBeHidden();
+  await page.goForward();
+  await expect(assignment).toBeVisible();
+  await assignment.getByRole("button", { name: "Close unclassified equipment" }).click();
+  await expect(assignment).toBeHidden();
+  await expect(page).toHaveURL((url) => !url.searchParams.has("unclassified") &&
+    url.searchParams.get("view") === "overview" && url.searchParams.get("asset") === unclassifiedAsset.asset_id);
 });

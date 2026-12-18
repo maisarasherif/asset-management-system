@@ -82,6 +82,8 @@ The maintenance-final profile also runs the AMS Overview browser tests. [AMS Ove
 
 Equipment Showcase is covered by its dedicated Go, Newman, and Playwright suites. The browser spec is included in `maintenance-final`. [Equipment Showcase verification](./TESTING_GUIDE.md#equipment-showcase)
 
+Dashboard workspace routing and the diving component workspace are also included in `maintenance-final`. [Focused workspace verification](./TESTING_GUIDE.md#dashboard-routing-and-diving-component-workspace-follow-up)
+
 Go regression is off unless enabled; the full command above enables it explicitly. The runner isolates PostgreSQL and journals uniquely prefixed test uploads in the configured R2 bucket. Cleanup removes only that run's recorded objects and fails the run if deletion fails. Use approved storage configuration; for generated certificates the user authorized the existing configured bucket and will run the suites on their VPS. Clean up only test-created objects. See the authoritative guide for defaults, feature-step handoffs, reporting, and cleanup.
 
 The runner injects:

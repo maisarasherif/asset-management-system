@@ -48,7 +48,7 @@ The regression role must connect to the maintenance database (`postgres`), creat
 | `KEEP_DB` | `0` | Set `1` to retain the last database state at exit. |
 | `NEWMAN_COLLECTIONS` | Thirteen below | Space-separated repository-relative paths. |
 | `E2E_SPECS` | Four below | Space-separated spec paths relative to the frontend directory. |
-| `E2E_PROFILE` | `default` | `certificates-final` selects 12 browser specs. `maintenance-final` adds spare parts inventory, shared work orders, AMS Overview, and Equipment Showcase. Explicit `E2E_SPECS` overrides either profile. |
+| `E2E_PROFILE` | `default` | `certificates-final` selects 12 browser specs. `maintenance-final` adds spare parts inventory, shared work orders, AMS Overview, Equipment Showcase, and the diving component workspace. Explicit `E2E_SPECS` overrides either profile. |
 | `VERIFY_MAINTENANCE_UPGRADE` | `0` | Set `1` to rehearse the upgrade from migration 000056 before the fresh install. |
 
 The runner still builds/starts the API and checks login for a Go-only invocation; it checks both test ports even with Playwright disabled. Flags select test layers, not a minimal infrastructure mode.
@@ -2067,3 +2067,19 @@ bash tests/regression/run-vps-isolated-tests.sh
 Use UTF-8 PostgreSQL and an approved test bucket with conditional writes enabled. Do not use production services or weaken conditional-write assertions to accommodate storage emulators.
 
 **Split isolated evidence:** broad run `run.wNz6i5` passed all 248 Go tests, 13 Newman collections (957 requests, 745 assertions), and 42 of 43 Playwright tests. The only timeout was Playwright transferring the buffered oversized upload over DevTools. Whole-app rerun `run.JSG5AV` passed both cases using the temporary-file fixture, including both oversized-upload assertions. Cleanup passed in both runs. This is not a single green broad run on the final diff; repeat the full command on that diff before deployment.
+
+## Dashboard routing and diving component workspace follow-up
+
+Run from the root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='^Test(EquipmentShowcase|DivingComponentWorkspaceRecord)$' \
+NEWMAN_COLLECTIONS='tests/regression/api/equipment-showcase.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts ../tests/regression/e2e/diving-component-workspace.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- The Dashboard browser check returns HTTP 503 from the standalone equipment lookup and verifies the Dashboard remains available. It then retries the lookup, classifies an asset, and confirms that returning to the Dashboard opens the newly classified record. Browser Back and Forward restore the classification dialog while preserving the selected Showcase tab.
+- The diving component browser check covers staff direct entry, return to the exact system record, reload, and register exclusion. Go verifies the record returned to a staff account and the scope of an unclassified warehouse record. Newman checks exact record fields for a project-backed diving system and verifies that a warehouse Showcase record has a different scope.
+- The `maintenance-final` profile includes both browser specs. Run the full gate above on the final branch before deployment.

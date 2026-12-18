@@ -35,7 +35,7 @@ case "$E2E_PROFILE" in
   certificates-final|maintenance-final)
     DEFAULT_E2E_SPECS+=" ../tests/regression/e2e/client-asset-certificates.spec.ts ../tests/regression/e2e/single-asset-equipment.spec.ts ../tests/regression/e2e/routine-maintenance.spec.ts ../tests/regression/e2e/template-catalog.spec.ts ../tests/regression/e2e/user-management-permissions.spec.ts ../tests/regression/e2e/scheduler-management.spec.ts ../tests/regression/e2e/auth-cookie-session.spec.ts ../tests/regression/e2e/api-auth-smoke.spec.ts"
     if [[ "$E2E_PROFILE" == "maintenance-final" ]]; then
-      DEFAULT_E2E_SPECS+=" ../tests/regression/e2e/spare-parts-inventory.spec.ts ../tests/regression/e2e/shared-work-orders.spec.ts ../tests/regression/e2e/ams-overview.spec.ts ../tests/regression/e2e/equipment-showcase.spec.ts"
+      DEFAULT_E2E_SPECS+=" ../tests/regression/e2e/spare-parts-inventory.spec.ts ../tests/regression/e2e/shared-work-orders.spec.ts ../tests/regression/e2e/ams-overview.spec.ts ../tests/regression/e2e/equipment-showcase.spec.ts ../tests/regression/e2e/diving-component-workspace.spec.ts"
     fi
     ;;
   *) echo "ERROR: unknown E2E_PROFILE: $E2E_PROFILE" >&2; exit 2 ;;

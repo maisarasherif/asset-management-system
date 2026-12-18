@@ -385,7 +385,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Complete dive spread {{suffix}}\",\n  \"status\": \"ACTIVE\",\n  \"equipment_type_id\": \"{{diveSystemTypeId}}\"\n}"
+          "raw": "{\n  \"name\": \"Complete dive spread {{suffix}}\",\n  \"status\": \"ACTIVE\",\n  \"equipment_type_id\": \"{{diveSystemTypeId}}\",\n  \"assigned_project_id\": \"{{showcase_project_id}}\",\n  \"location\": \"Wet workshop\",\n  \"serial_numbers\": \"WS-101\",\n  \"manufacturer\": \"Test Marine\",\n  \"model\": \"DS 100\",\n  \"system_class\": \"Class A\",\n  \"datasheet\": \"https://example.invalid/workspace-datasheet.pdf\"\n}"
         }
       },
       "event": [
@@ -398,6 +398,56 @@
               "  pm.response.to.have.status(201);",
               "  pm.expect(pm.response.json().equipment_type_id).to.equal(pm.collectionVariables.get('diveSystemTypeId'));",
               "  pm.collectionVariables.set('diveSpreadId', pm.response.json().asset_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read exact diving asset record for the component workspace",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/asset/{{diveSpreadId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"The project-backed diving asset exposes its record details\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.include({",
+              "    asset_id: pm.collectionVariables.get('diveSpreadId'), register_scope: 'DIVING_SYSTEMS',",
+              "    assigned_project_id: pm.collectionVariables.get('showcase_project_id'), location: 'Wet workshop',",
+              "    serial_numbers: 'WS-101', manufacturer: 'Test Marine', model: 'DS 100', system_class: 'Class A',",
+              "    datasheet: 'https://example.invalid/workspace-datasheet.pdf'",
+              "  });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Identify the warehouse Showcase record outside the Diving Systems register",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/asset/{{standaloneId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"The warehouse record has a different register scope\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const asset = pm.response.json();",
+              "  pm.expect(asset.asset_id).to.equal(pm.collectionVariables.get('standaloneId'));",
+              "  pm.expect(asset.register_scope).to.equal('SHOWCASE');",
+              "  pm.expect(asset.assigned_project).to.equal('');",
               "});"
             ]
           }

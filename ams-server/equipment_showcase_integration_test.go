@@ -7,6 +7,35 @@ import (
 	"time"
 )
 
+func TestDivingComponentWorkspaceRecord(t *testing.T) {
+	h := setupIntegrationTest(t)
+	divingType := createEquipmentType(t, h, "Diving Systems", 30)
+	project := ensureIntegrationProject(t, h, "Diving component workspace project")
+	spread := createAsset(t, h, map[string]any{
+		"name": "Workspace diving spread", "status": "ACTIVE", "equipment_type_id": divingType,
+		"assigned_project_id": project, "location": "Wet workshop", "serial_numbers": "WS-101",
+		"manufacturer": "Test Marine", "model": "DS 100", "system_class": "Class A",
+		"datasheet": "https://example.invalid/workspace-datasheet.pdf",
+	})
+	warehouse := createAsset(t, h, map[string]any{"name": "Workspace warehouse asset", "status": "ACTIVE"})
+	staff := createIntegrationUserToken(t, h.pool, "Workspace", "Staff", "workspace-record@example.test", "staff-password", "USER")
+	getRecord := func(id string) map[string]any {
+		return decodeObject(t, performJSONRequest(t, h.router, staff, http.MethodGet, "/v1/asset/"+id, nil, http.StatusOK))
+	}
+	spreadID := stringField(t, spread, "asset_id")
+	record := getRecord(spreadID)
+	for field, expected := range map[string]string{
+		"asset_id": spreadID, "register_scope": "DIVING_SYSTEMS", "assigned_project_id": project,
+		"assigned_project": "Diving component workspace project", "location": "Wet workshop", "serial_numbers": "WS-101",
+		"manufacturer": "Test Marine", "model": "DS 100", "system_class": "Class A",
+		"datasheet": "https://example.invalid/workspace-datasheet.pdf",
+	} {
+		assertField(t, record, field, expected)
+	}
+	warehouseRecord := getRecord(stringField(t, warehouse, "asset_id"))
+	assertField(t, warehouseRecord, "register_scope", "UNCLASSIFIED")
+}
+
 func TestEquipmentShowcase(t *testing.T) {
 	h := setupIntegrationTest(t)
 	call := func(method, path string, payload any, status int) map[string]any {
