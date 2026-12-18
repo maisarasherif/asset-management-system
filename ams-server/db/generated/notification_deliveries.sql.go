@@ -234,7 +234,7 @@ SELECT COUNT(*)
 FROM notification_deliveries
 WHERE source_type = $1
   AND source_id = $2
-  AND status != 'SENT'
+  AND status IN ('PENDING', 'FAILED')
   AND error_message != ''
 `
 
@@ -792,6 +792,17 @@ func (q *Queries) GetHRAdminNotificationDeliveryFailuresPaginated(ctx context.Co
 		return nil, err
 	}
 	return items, nil
+}
+
+const markArchivedCertificateReminderSkipped = `-- name: MarkArchivedCertificateReminderSkipped :exec
+UPDATE notification_deliveries
+SET status = 'SKIPPED', error_message = 'Certificate is archived or no longer exists', updated_at = NOW()
+WHERE delivery_id = $1 AND status <> 'SENT'
+`
+
+func (q *Queries) MarkArchivedCertificateReminderSkipped(ctx context.Context, deliveryID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markArchivedCertificateReminderSkipped, deliveryID)
+	return err
 }
 
 const markNotificationDeliveryAttemptFailure = `-- name: MarkNotificationDeliveryAttemptFailure :exec

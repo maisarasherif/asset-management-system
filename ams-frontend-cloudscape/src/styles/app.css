@@ -1424,3 +1424,7 @@ body {
 .list-filter-facets > * {
   min-width: min(100%, 152px);
 }
+
+.archived-certificate-name :is(a, button) {
+  color: var(--color-text-body-secondary-active, #5f6b7a);
+}

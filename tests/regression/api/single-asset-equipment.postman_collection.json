@@ -190,7 +190,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"equipment_type_name\": \"{{equipmentTypeName}}\",\n  \"sort_order\": 10,\n  \"description\": \"Created by Newman for single-asset equipment regression.\"\n}"
+          "raw": "{\n  \"equipment_type_name\": \"{{equipmentTypeName}}\",\n  \"sort_order\": 97301,\n  \"description\": \"Created by Newman for single-asset equipment regression.\"\n}"
         },
         "url": "{{baseUrl}}/equipment-type"
       },
@@ -748,7 +748,7 @@
       ]
     },
     {
-      "name": "21 Delete Project Single Equipment Asset",
+      "name": "21 Reject deletion of project equipment with an inspection",
       "request": {
         "method": "DELETE",
         "header": [],
@@ -760,14 +760,14 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('asset cleanup succeeds', function () { pm.response.to.have.status(200); });"
+              "pm.test('asset cleanup succeeds', function () { pm.response.to.have.status(409); });"
             ]
           }
         }
       ]
     },
     {
-      "name": "22 Delete Warehouse Single Equipment Asset",
+      "name": "22 Reject deletion of warehouse equipment with an inspection",
       "request": {
         "method": "DELETE",
         "header": [],
@@ -779,7 +779,7 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('warehouse asset cleanup succeeds', function () { pm.response.to.have.status(200); });"
+              "pm.test('warehouse asset cleanup succeeds', function () { pm.response.to.have.status(409); });"
             ]
           }
         }
@@ -866,7 +866,7 @@
       ]
     },
     {
-      "name": "23 Delete Equipment Type",
+      "name": "23 Reject deleting the retained equipment type",
       "request": {
         "method": "DELETE",
         "header": [],
@@ -878,14 +878,14 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('equipment type cleanup succeeds', function () { pm.response.to.have.status(200); });"
+              "pm.test('equipment type cleanup succeeds', function () { pm.response.to.have.status(409); });"
             ]
           }
         }
       ]
     },
     {
-      "name": "24 Delete Visual Test Type",
+      "name": "24 Reject deleting the retained visual test type",
       "request": {
         "method": "DELETE",
         "header": [],
@@ -897,14 +897,14 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('visual test cleanup succeeds', function () { pm.response.to.have.status(200); });"
+              "pm.test('visual test cleanup succeeds', function () { pm.response.to.have.status(409); });"
             ]
           }
         }
       ]
     },
     {
-      "name": "25 Delete Load Test Type",
+      "name": "25 Reject deleting the retained load test type",
       "request": {
         "method": "DELETE",
         "header": [],
@@ -916,7 +916,7 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('load test cleanup succeeds', function () { pm.response.to.have.status(200); });"
+              "pm.test('load test cleanup succeeds', function () { pm.response.to.have.status(409); });"
             ]
           }
         }

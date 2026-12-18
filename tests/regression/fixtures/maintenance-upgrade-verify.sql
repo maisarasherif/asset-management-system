@@ -40,3 +40,28 @@ BEGIN
     END IF;
 END $$;
 SELECT 'Maintenance upgrade rehearsal passed' AS result;
+
+DO $$
+DECLARE
+    cert uuid := 'ed000000-0000-4000-8000-000000000005';
+    work_id uuid;
+BEGIN
+    SELECT work_order_id INTO STRICT work_id FROM inspection_work_orders
+    WHERE certificate_id = cert AND status = 'OPEN';
+
+    UPDATE certificates SET archived_at = clock_timestamp(),
+        archived_by = 'ed000000-0000-4000-8000-000000000006', archive_reason = 'Upgrade rehearsal'
+    WHERE certificate_id = cert;
+
+    PERFORM refresh_inspection_work_orders(cert);
+    IF NOT EXISTS (
+        SELECT 1 FROM shared_work_orders
+        WHERE work_order_id = work_id AND component_name = 'Original upgrade component'
+          AND status = 'CANCELLED' AND completion_notes = 'Upgrade rehearsal'
+    ) OR EXISTS (
+        SELECT 1 FROM inspection_work_orders WHERE certificate_id = cert AND status IN ('OPEN', 'IN_PROGRESS')
+    ) THEN
+        RAISE EXCEPTION 'Certificate archive did not retain the existing inspection through the upgrade';
+    END IF;
+END $$;
+SELECT 'Certificate archive upgrade rehearsal passed' AS result;

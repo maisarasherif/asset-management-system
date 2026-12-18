@@ -2091,3 +2091,28 @@ RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
 E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts ../tests/regression/e2e/diving-component-workspace.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
+
+
+## W4 certificate archive and C3 approval protection
+
+Run this from the configured isolated Fedora checkout. Migration 72 adds certificate archive and inspection cancellation metadata. The upgrade rehearsal crosses schema 71 with an existing inspection and verifies that the same work-order ID is retained after archive.
+
+```bash
+VERIFY_MAINTENANCE_UPGRADE=1 RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestCertificateArchive|TestInspection|TestDeleteCertificate|TestDeleteComponentCascades|TestSingleAssetEquipmentCreationRegression|TestGeneratedRenewalBaseline' \
+NEWMAN_COLLECTIONS='tests/regression/api/shared-work-orders.postman_collection.json tests/regression/api/system-api-smoke.postman_collection.json tests/regression/api/generated-renewal-certificates.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/shared-work-orders.spec.ts ../tests/regression/e2e/generated-renewal-certificates.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- Go and PostgreSQL verify fixed component assignment, durable inspection identity, unfinished approvals and failed cleanup, active-summary exclusion, archive and approval ordering, and skipped Email and ClickUp jobs already queued.
+- Newman verifies archive and retained cancellation history, Dashboard exclusion, archived rows in the equipment workspace and the failed approval identified in the archive conflict.
+- Playwright verifies the dimmed certificate on its original component and walks through the recovery and archive controls.
+- The isolated runner drops retained fixture records with the test database and removes scoped test objects from storage. Dependent test fixtures use distinct category sort orders because protected certificate history and its parents stay in the database until cleanup.
+- The certificate UI uses Archive. Legacy Delete calls can still remove unused rows that pass the existing dependency checks. Calls that would erase evidence, approvals or inspection history return a conflict.
+
+Local run `run.mKOdtF` passed the populated upgrade rehearsal, nine focused Go tests and all three focused Newman collections. The four certificate browser cases passed in `run.erDCHy`. The shared work-order case passed in `run.k672EW` after correcting its link locator to include the work-order number.
+
+Local run `run.lRBE4n` passed the upgrade rehearsal and the three certificate archive Go tests after the final lifecycle guard and race coverage updates. The broader `maintenance-final` run `run.tULbZh` passed 252 Go tests, 13 Newman collections and 41 of 44 Playwright cases. The other three browser cases reached fixture cleanup and received the expected deletion conflict for protected history. Their fixtures now rely on the isolated database cleanup. All three corrected cases passed in `run.TH5yEq`, so the browser coverage is green across the two runs.
+
+Use `E2E_PROFILE=maintenance-final` with empty `E2E_SPECS` and `NEWMAN_COLLECTIONS` for the full release check. Deploy migration 72, the API, reminder workers and frontend together. Keep migration 72 in place for fallback after the first archive. Pause the affected writes and reminder processing until the serving build enforces archived state.

@@ -535,7 +535,7 @@ func DeleteAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		rows, err := queries.DeleteAsset(ctx, assetID)
 		if err != nil {
-			if !maintenanceRelatedConflict(c, err, true) {
+			if !certificateLifecycleConflict(c, err) && !maintenanceRelatedConflict(c, err, true) {
 				logger.Log.Error().Err(err).Str("asset_id", assetID.String()).Msg("Asset deletion failed")
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete asset"})
 			}

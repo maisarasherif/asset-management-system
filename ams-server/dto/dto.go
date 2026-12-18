@@ -482,6 +482,8 @@ type CompetencyCategoryRuleResponse struct {
 }
 
 type CertificateResponse struct {
+	ArchivedAt                  *time.Time                       `json:"archived_at,omitempty"`
+	ArchiveReason               string                           `json:"archive_reason,omitempty"`
 	RenewalVersion              int64                            `json:"renewal_version"`
 	ExternalNumber              string                           `json:"external_number"`
 	CertificateID               string                           `json:"certificate_id"`

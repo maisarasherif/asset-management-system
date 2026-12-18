@@ -56,6 +56,7 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	admin.PUT("/certificate/:certificate_id", controller.UpdateCertificate(pool))
 	admin.PATCH("/certificate/:certificate_id", controller.PatchCertificate(pool))
 	admin.DELETE("/certificate/:certificate_id", controller.DeleteCertificate(pool))
+	admin.POST("/certificate/:certificate_id/archive", controller.ArchiveCertificate(pool))
 	admin.POST("/certificate/:certificate_id/file", controller.UploadCertificateFile(pool))
 	admin.POST("/certificate/:certificate_id/external-renewal", controller.RenewExternalCertificate(pool))
 

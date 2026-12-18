@@ -44,7 +44,7 @@ The owner chose to clear the selected external file when switching renewal metho
 
 #### Effect on other decisions
 
-The [certificate write decision](./03-certificate-write.md) still protects the current document and allows only the agreed legacy attachments. The [archive decision](./04-inspection-history.md) keeps previously issued evidence and recorded approvals reachable. Report unlinked attachment objects through the [upload detection decision](./19-recovery-storage.md).
+The [certificate write decision](./03-certificate-write.md) still protects the current document and allows only the agreed legacy attachments. The [inspection history decision](./04-inspection-history.md) keeps previously issued evidence and recorded approvals reachable. Report unlinked attachment objects through the [upload detection decision](./19-recovery-storage.md).
 
 ### 14 December 2026 · Renewal retry verification
 

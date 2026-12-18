@@ -26,7 +26,7 @@ FROM certificates c
 JOIN components p ON p.component_id = c.component_id
 JOIN assets a ON a.asset_id = p.asset_id
 JOIN test_types t ON t.test_id = c.test_id
-WHERE c.certificate_id = $1
+WHERE c.certificate_id = $1 AND c.archived_at IS NULL
 `
 
 type GetCertificatePreviewSourceRow struct {

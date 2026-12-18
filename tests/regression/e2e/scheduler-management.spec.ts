@@ -91,15 +91,6 @@ async function getJson<T>(request: APIRequestContext, token: string, path: strin
   return (await response.json()) as T;
 }
 
-async function deleteIfPresent(request: APIRequestContext, token: string, path: string) {
-  const response = await request.delete(`${API_BASE_URL}${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
-    timeout: 10_000,
-  });
-
-  expect([200, 404]).toContain(response.status());
-}
-
 test.describe("scheduler management flow", () => {
   test.skip(
     !ADMIN_EMAIL || !ADMIN_PASSWORD,
@@ -121,14 +112,6 @@ test.describe("scheduler management flow", () => {
     const expiryDate = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString();
     const setupRequest = await playwrightRequest.newContext();
     let token = await loginApi(setupRequest);
-    let failed = false;
-    let projectId: string | null = null;
-    let assetId: string | null = null;
-    let mainCategoryId: string | null = null;
-    let categoryId: string | null = null;
-    let scopeMainCategoryId: string | null = null;
-    let scopeCategoryId: string | null = null;
-    let testTypeId: string | null = null;
 
     try {
       const mainCategory = await postJson<CreatedMainCategory>(
@@ -141,7 +124,6 @@ test.describe("scheduler management flow", () => {
           sort_order: sortOrderBase,
         }
       );
-      mainCategoryId = mainCategory.main_category_id;
 
       const category = await postJson<CreatedCategory>(setupRequest, token, "/category", {
         main_category_id: mainCategory.main_category_id,
@@ -149,7 +131,6 @@ test.describe("scheduler management flow", () => {
         description: "Created by Playwright for scheduler management.",
         sort_order: sortOrderBase + 1,
       });
-      categoryId = category.category_id;
 
       const defaultScope = await getJson<CatalogScope>(
         setupRequest,
@@ -157,7 +138,7 @@ test.describe("scheduler management flow", () => {
         "/catalog-scopes/default"
       );
 
-      const scopeMainCategory = await postJson<CreatedScopeMainCategory>(
+      await postJson<CreatedScopeMainCategory>(
         setupRequest,
         token,
         `/catalog-scope/${defaultScope.scope_id}/main-category`,
@@ -167,7 +148,6 @@ test.describe("scheduler management flow", () => {
           sort_order: sortOrderBase + 2,
         }
       );
-      scopeMainCategoryId = scopeMainCategory.scope_main_category_id;
 
       const scopeCategory = await postJson<CreatedScopeCategory>(
         setupRequest,
@@ -181,21 +161,18 @@ test.describe("scheduler management flow", () => {
         }
       );
       expect(scopeCategory.category_id).toBe(category.category_id);
-      scopeCategoryId = scopeCategory.scope_category_id;
 
       const testType = await postJson<CreatedTestType>(setupRequest, token, "/test-type", {
         test_name: testName,
         validity_duration: 6,
         description: "Created by Playwright for scheduler management.",
       });
-      testTypeId = testType.test_id;
 
       const project = await postJson<{ project_id: string; project_name: string }>(setupRequest, token, "/project", {
         project_name: `PW Scheduler Project ${suffix}`,
         description: "Created by Playwright for scheduler management.",
         status: "ACTIVE",
       });
-      projectId = project.project_id;
       const asset = await postJson<CreatedAsset>(setupRequest, token, "/asset", {
         name: assetName,
         photo: "",
@@ -206,7 +183,6 @@ test.describe("scheduler management flow", () => {
         assigned_project_id: project.project_id,
         maintenance_interval_hours: 0,
       });
-      assetId = asset.asset_id;
 
       const component = await postJson<CreatedComponent>(setupRequest, token, "/component", {
         asset_id: asset.asset_id,
@@ -226,7 +202,7 @@ test.describe("scheduler management flow", () => {
         safety_critical: "YES",
       });
 
-      await postJson<CreatedCertificate>(setupRequest, token, "/certificate", {
+      const certificate = await postJson<CreatedCertificate>(setupRequest, token, "/certificate", {
         component_id: component.component_id,
         certificate_name: certificateName,
         issue_date: issueDate,
@@ -257,39 +233,16 @@ test.describe("scheduler management flow", () => {
 
       await page.getByRole("button", { name: "Run scheduler now" }).click();
       await expect(page.getByText("Scheduler run completed")).toBeVisible();
-    } catch (failure) {
-      failed = true; throw failure;
+      await postJson(setupRequest, token, `/certificate/${certificate.certificate_id}/archive`, {
+        reason: "Retired scheduler fixture",
+      });
+      const rerun = page.waitForResponse((response) => response.url() === `${API_BASE_URL}/scheduler/run` &&
+        response.request().method() === "POST");
+      await page.getByRole("button", { name: "Run scheduler now" }).click();
+      expect((await rerun).status()).toBe(200);
     } finally {
-      try {
-        if (assetId) {
-          await deleteIfPresent(setupRequest, token, `/asset/${assetId}`);
-        }
-        if (scopeCategoryId) {
-          await deleteIfPresent(setupRequest, token, `/catalog-scope-category/${scopeCategoryId}`);
-        }
-        if (categoryId) {
-          await deleteIfPresent(setupRequest, token, `/category/${categoryId}`);
-        }
-        if (scopeMainCategoryId) {
-          await deleteIfPresent(
-            setupRequest,
-            token,
-            `/catalog-scope-main-category/${scopeMainCategoryId}`
-          );
-        }
-        if (mainCategoryId) {
-          await deleteIfPresent(setupRequest, token, `/main-category/${mainCategoryId}`);
-        }
-        if (testTypeId) {
-          await deleteIfPresent(setupRequest, token, `/test-type/${testTypeId}`);
-        }
-        if (projectId) {
-          await deleteIfPresent(setupRequest, token, `/project/${projectId}`);
-        }
-      } catch (failure) {
-        await test.info().attach("fixture-cleanup-error", { body: String(failure), contentType: "text/plain" });
-        if (!failed) throw failure;
-      } finally { await setupRequest.dispose(); }
+      // The isolated runner drops certificate and equipment history with the test database.
+      await setupRequest.dispose();
     }
   });
 });

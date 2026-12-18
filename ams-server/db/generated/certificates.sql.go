@@ -10,10 +10,39 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const archiveCertificate = `-- name: ArchiveCertificate :exec
+UPDATE certificates SET archived_at = clock_timestamp(), archived_by = $1,
+    archive_reason = $2, updated_at = NOW()
+WHERE certificate_id = $3 AND archived_at IS NULL
+`
+
+type ArchiveCertificateParams struct {
+	ActorID       *uuid.UUID  `json:"actor_id"`
+	Reason        pgtype.Text `json:"reason"`
+	CertificateID uuid.UUID   `json:"certificate_id"`
+}
+
+func (q *Queries) ArchiveCertificate(ctx context.Context, arg ArchiveCertificateParams) error {
+	_, err := q.db.Exec(ctx, archiveCertificate, arg.ActorID, arg.Reason, arg.CertificateID)
+	return err
+}
+
+const certificateReminderIsActive = `-- name: CertificateReminderIsActive :one
+SELECT EXISTS (SELECT 1 FROM certificates WHERE certificate_id = $1 AND archived_at IS NULL)
+`
+
+func (q *Queries) CertificateReminderIsActive(ctx context.Context, certificateID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, certificateReminderIsActive, certificateID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const countAllCertificatesWithContext = `-- name: CountAllCertificatesWithContext :one
-SELECT COUNT(*) FROM certificates
+SELECT COUNT(*) FROM certificates WHERE archived_at IS NULL
 `
 
 func (q *Queries) CountAllCertificatesWithContext(ctx context.Context) (int64, error) {
@@ -37,7 +66,7 @@ func (q *Queries) CountCertificateUploadAuditByCertificateID(ctx context.Context
 }
 
 const countCertificates = `-- name: CountCertificates :one
-SELECT COUNT(*) FROM certificates
+SELECT COUNT(*) FROM certificates WHERE archived_at IS NULL
 `
 
 func (q *Queries) CountCertificates(ctx context.Context) (int64, error) {
@@ -78,20 +107,23 @@ SELECT COUNT(*)
 FROM certificates cert
 JOIN components comp ON comp.component_id = cert.component_id
 JOIN assets asset ON asset.asset_id = comp.asset_id
-WHERE strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, cert.imca_ref, comp.name, asset.name)), lower($1::text)) > 0
-  AND ($2::text = '' OR $2 = CASE
+WHERE (cert.archived_at IS NULL OR $1::boolean)
+  AND strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, cert.imca_ref, comp.name, asset.name)), lower($2::text)) > 0
+  AND ($3::text = '' OR $3 = CASE
+      WHEN cert.archived_at IS NOT NULL THEN 'ARCHIVED'
       WHEN cert.expiry_date IS NULL THEN COALESCE(NULLIF(cert.status, ''), 'PENDING')
-      WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date < $3::text::date THEN 'EXPIRED'
-      WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date <= $3::text::date + 30 THEN 'EXPIRING_SOON'
+      WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date < $4::text::date THEN 'EXPIRED'
+      WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date <= $4::text::date + 30 THEN 'EXPIRING_SOON'
       ELSE 'VALID'
   END)
-  AND ($4::uuid = '00000000-0000-0000-0000-000000000000' OR cert.test_id = $4)
-  AND ($5::uuid = '00000000-0000-0000-0000-000000000000' OR asset.asset_id = $5)
-  AND ($6::uuid = '00000000-0000-0000-0000-000000000000' OR comp.component_id = $6)
-  AND ($7::uuid = '00000000-0000-0000-0000-000000000000' OR comp.category_id = $7 OR comp.scope_category_id = $7)
+  AND ($5::uuid = '00000000-0000-0000-0000-000000000000' OR cert.test_id = $5)
+  AND ($6::uuid = '00000000-0000-0000-0000-000000000000' OR asset.asset_id = $6)
+  AND ($7::uuid = '00000000-0000-0000-0000-000000000000' OR comp.component_id = $7)
+  AND ($8::uuid = '00000000-0000-0000-0000-000000000000' OR comp.category_id = $8 OR comp.scope_category_id = $8)
 `
 
 type CountSearchCertificatesWithContextParams struct {
+	IncludeArchived bool      `json:"include_archived"`
 	SearchText      string    `json:"search_text"`
 	FilterStatus    string    `json:"filter_status"`
 	AsOf            string    `json:"as_of"`
@@ -103,6 +135,7 @@ type CountSearchCertificatesWithContextParams struct {
 
 func (q *Queries) CountSearchCertificatesWithContext(ctx context.Context, arg CountSearchCertificatesWithContextParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countSearchCertificatesWithContext,
+		arg.IncludeArchived,
 		arg.SearchText,
 		arg.FilterStatus,
 		arg.AsOf,
@@ -122,6 +155,7 @@ FROM certificates
 WHERE component_id = $1
   AND strpos(lower(concat_ws(' ', display_id, certificate_name, issuing_authority, imca_ref)), lower($2::text)) > 0
   AND ($3::text = '' OR $3 = CASE
+      WHEN archived_at IS NOT NULL THEN 'ARCHIVED'
       WHEN expiry_date IS NULL THEN COALESCE(NULLIF(status, ''), 'PENDING')
       WHEN (expiry_date AT TIME ZONE 'UTC')::date < $4::text::date THEN 'EXPIRED'
       WHEN (expiry_date AT TIME ZONE 'UTC')::date <= $4::text::date + 30 THEN 'EXPIRING_SOON'
@@ -411,7 +445,7 @@ UPDATE certificates
 SET issue_date = $1, expiry_date = $2, issuing_authority = $3,
     imca_ref = $4, imca_d018 = $5, maintenance_notes = $6,
     status = $7, updated_at = NOW()
-WHERE certificate_id = $8
+WHERE archived_at IS NULL AND certificate_id = $8
 `
 
 type FillPendingCertificateParams struct {
@@ -459,7 +493,7 @@ SELECT
     maintenance_notes,
     created_at,
     updated_at
-FROM certificates
+FROM certificates WHERE archived_at IS NULL
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2
 `
@@ -546,6 +580,7 @@ SELECT
 FROM certificates cert
 JOIN components comp ON comp.component_id = cert.component_id
 JOIN assets asset ON asset.asset_id = comp.asset_id
+WHERE cert.archived_at IS NULL
 ORDER BY cert.expiry_date ASC
 LIMIT $1 OFFSET $2
 `
@@ -644,6 +679,7 @@ WITH scoped_asset AS (
     END AS status
     FROM scoped_asset a JOIN components c USING (asset_id)
     JOIN certificates cert USING (component_id)
+    WHERE cert.archived_at IS NULL
 )
 SELECT
     CASE WHEN a.asset_kind = 'SINGLE_EQUIPMENT' THEN 1 ELSE cc.components END::bigint AS component_count,
@@ -706,7 +742,7 @@ JOIN assets asset ON asset.asset_id = comp.asset_id
 LEFT JOIN categories cat ON cat.category_id = comp.category_id
 LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
 LEFT JOIN template_components tc ON tc.template_component_id = comp.template_component_id
-LEFT JOIN certificates cert ON cert.component_id = comp.component_id
+LEFT JOIN certificates cert ON cert.component_id = comp.component_id AND cert.archived_at IS NULL
 LEFT JOIN test_types test ON test.test_id = cert.test_id
 LEFT JOIN template_component_tests tct ON tct.template_component_test_id = cert.template_component_test_id
 WHERE comp.asset_id = $1
@@ -773,6 +809,27 @@ func (q *Queries) GetAssetComponentCertificateSheetRows(ctx context.Context, ass
 	return items, nil
 }
 
+const getCertificateArchiveBlocker = `-- name: GetCertificateArchiveBlocker :one
+SELECT issuance_id, state, cleanup_state FROM certificate_issuances
+WHERE certificate_id = $1
+  AND (state IN ('APPROVED', 'PROCESSING', 'FAILED')
+    OR (state = 'ABANDONED' AND cleanup_state IN ('PENDING', 'FAILED')))
+ORDER BY approved_at, issuance_id LIMIT 1
+`
+
+type GetCertificateArchiveBlockerRow struct {
+	IssuanceID   uuid.UUID `json:"issuance_id"`
+	State        string    `json:"state"`
+	CleanupState string    `json:"cleanup_state"`
+}
+
+func (q *Queries) GetCertificateArchiveBlocker(ctx context.Context, certificateID uuid.UUID) (GetCertificateArchiveBlockerRow, error) {
+	row := q.db.QueryRow(ctx, getCertificateArchiveBlocker, certificateID)
+	var i GetCertificateArchiveBlockerRow
+	err := row.Scan(&i.IssuanceID, &i.State, &i.CleanupState)
+	return i, err
+}
+
 const getCertificateByID = `-- name: GetCertificateByID :one
 SELECT
     certificate_id,
@@ -791,30 +848,33 @@ SELECT
     maintenance_notes,
     created_at,
     updated_at,
-    renewal_version
+    renewal_version,
+    archived_at, archive_reason
 FROM certificates
 WHERE certificate_id = $1
 LIMIT 1
 `
 
 type GetCertificateByIDRow struct {
-	CertificateID    uuid.UUID  `json:"certificate_id"`
-	DisplayID        string     `json:"display_id"`
-	ComponentID      uuid.UUID  `json:"component_id"`
-	CertificateName  string     `json:"certificate_name"`
-	ExternalNumber   string     `json:"external_number"`
-	IssueDate        *time.Time `json:"issue_date"`
-	ExpiryDate       *time.Time `json:"expiry_date"`
-	CertificateFile  string     `json:"certificate_file"`
-	IssuingAuthority string     `json:"issuing_authority"`
-	Status           string     `json:"status"`
-	TestID           uuid.UUID  `json:"test_id"`
-	ImcaRef          string     `json:"imca_ref"`
-	ImcaD018         string     `json:"imca_d018"`
-	MaintenanceNotes string     `json:"maintenance_notes"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	RenewalVersion   int64      `json:"renewal_version"`
+	CertificateID    uuid.UUID   `json:"certificate_id"`
+	DisplayID        string      `json:"display_id"`
+	ComponentID      uuid.UUID   `json:"component_id"`
+	CertificateName  string      `json:"certificate_name"`
+	ExternalNumber   string      `json:"external_number"`
+	IssueDate        *time.Time  `json:"issue_date"`
+	ExpiryDate       *time.Time  `json:"expiry_date"`
+	CertificateFile  string      `json:"certificate_file"`
+	IssuingAuthority string      `json:"issuing_authority"`
+	Status           string      `json:"status"`
+	TestID           uuid.UUID   `json:"test_id"`
+	ImcaRef          string      `json:"imca_ref"`
+	ImcaD018         string      `json:"imca_d018"`
+	MaintenanceNotes string      `json:"maintenance_notes"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+	RenewalVersion   int64       `json:"renewal_version"`
+	ArchivedAt       *time.Time  `json:"archived_at"`
+	ArchiveReason    pgtype.Text `json:"archive_reason"`
 }
 
 func (q *Queries) GetCertificateByID(ctx context.Context, certificateID uuid.UUID) (GetCertificateByIDRow, error) {
@@ -838,6 +898,8 @@ func (q *Queries) GetCertificateByID(ctx context.Context, certificateID uuid.UUI
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.RenewalVersion,
+		&i.ArchivedAt,
+		&i.ArchiveReason,
 	)
 	return i, err
 }
@@ -963,7 +1025,8 @@ SELECT
     imca_d018,
     maintenance_notes,
     created_at,
-    updated_at
+    updated_at,
+    archived_at
 FROM certificates
 WHERE component_id = $1
 ORDER BY created_at DESC
@@ -992,6 +1055,7 @@ type GetCertificatesByComponentIDPaginatedRow struct {
 	MaintenanceNotes string     `json:"maintenance_notes"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
+	ArchivedAt       *time.Time `json:"archived_at"`
 }
 
 func (q *Queries) GetCertificatesByComponentIDPaginated(ctx context.Context, arg GetCertificatesByComponentIDPaginatedParams) ([]GetCertificatesByComponentIDPaginatedRow, error) {
@@ -1019,6 +1083,7 @@ func (q *Queries) GetCertificatesByComponentIDPaginated(ctx context.Context, arg
 			&i.MaintenanceNotes,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1048,7 +1113,7 @@ SELECT
     created_at,
     updated_at
 FROM certificates
-WHERE expiry_date <= $1 AND expiry_date >= NOW()
+WHERE archived_at IS NULL AND expiry_date <= $1 AND expiry_date >= NOW()
 ORDER BY expiry_date ASC
 `
 
@@ -1122,7 +1187,7 @@ SELECT
 FROM certificates cert
 JOIN components comp ON comp.component_id = cert.component_id
 JOIN assets asset ON asset.asset_id = comp.asset_id
-WHERE cert.expiry_date <= $1
+WHERE cert.archived_at IS NULL AND cert.expiry_date <= $1
 ORDER BY cert.expiry_date ASC
 `
 
@@ -1183,6 +1248,17 @@ func (q *Queries) HasPublishedCertificateIssuance(ctx context.Context, certifica
 	return exists, err
 }
 
+const lockCertificateForArchive = `-- name: LockCertificateForArchive :one
+SELECT archived_at FROM certificates WHERE certificate_id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockCertificateForArchive(ctx context.Context, certificateID uuid.UUID) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, lockCertificateForArchive, certificateID)
+	var archived_at *time.Time
+	err := row.Scan(&archived_at)
+	return archived_at, err
+}
+
 const searchCertificatesWithContext = `-- name: SearchCertificatesWithContext :many
 SELECT
     cert.certificate_id AS certificate_id,
@@ -1191,6 +1267,7 @@ SELECT
     cert.issue_date,
     cert.expiry_date,
     cert.status,
+    cert.archived_at,
     cert.issuing_authority,
     cert.test_id AS test_id,
     cert.imca_ref,
@@ -1206,22 +1283,25 @@ SELECT
 FROM certificates cert
 JOIN components comp ON comp.component_id = cert.component_id
 JOIN assets asset ON asset.asset_id = comp.asset_id
-WHERE strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, cert.imca_ref, comp.name, asset.name)), lower($1::text)) > 0
-  AND ($2::text = '' OR $2 = CASE
+WHERE (cert.archived_at IS NULL OR $1::boolean)
+  AND strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, cert.imca_ref, comp.name, asset.name)), lower($2::text)) > 0
+  AND ($3::text = '' OR $3 = CASE
+      WHEN cert.archived_at IS NOT NULL THEN 'ARCHIVED'
       WHEN cert.expiry_date IS NULL THEN COALESCE(NULLIF(cert.status, ''), 'PENDING')
-      WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date < $3::text::date THEN 'EXPIRED'
-      WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date <= $3::text::date + 30 THEN 'EXPIRING_SOON'
+      WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date < $4::text::date THEN 'EXPIRED'
+      WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date <= $4::text::date + 30 THEN 'EXPIRING_SOON'
       ELSE 'VALID'
   END)
-  AND ($4::uuid = '00000000-0000-0000-0000-000000000000' OR cert.test_id = $4)
-  AND ($5::uuid = '00000000-0000-0000-0000-000000000000' OR asset.asset_id = $5)
-  AND ($6::uuid = '00000000-0000-0000-0000-000000000000' OR comp.component_id = $6)
-  AND ($7::uuid = '00000000-0000-0000-0000-000000000000' OR comp.category_id = $7 OR comp.scope_category_id = $7)
+  AND ($5::uuid = '00000000-0000-0000-0000-000000000000' OR cert.test_id = $5)
+  AND ($6::uuid = '00000000-0000-0000-0000-000000000000' OR asset.asset_id = $6)
+  AND ($7::uuid = '00000000-0000-0000-0000-000000000000' OR comp.component_id = $7)
+  AND ($8::uuid = '00000000-0000-0000-0000-000000000000' OR comp.category_id = $8 OR comp.scope_category_id = $8)
 ORDER BY cert.expiry_date ASC, cert.certificate_id
-LIMIT $9 OFFSET $8
+LIMIT $10 OFFSET $9
 `
 
 type SearchCertificatesWithContextParams struct {
+	IncludeArchived bool      `json:"include_archived"`
 	SearchText      string    `json:"search_text"`
 	FilterStatus    string    `json:"filter_status"`
 	AsOf            string    `json:"as_of"`
@@ -1240,6 +1320,7 @@ type SearchCertificatesWithContextRow struct {
 	IssueDate            *time.Time `json:"issue_date"`
 	ExpiryDate           *time.Time `json:"expiry_date"`
 	Status               string     `json:"status"`
+	ArchivedAt           *time.Time `json:"archived_at"`
 	IssuingAuthority     string     `json:"issuing_authority"`
 	TestID               uuid.UUID  `json:"test_id"`
 	ImcaRef              string     `json:"imca_ref"`
@@ -1256,6 +1337,7 @@ type SearchCertificatesWithContextRow struct {
 
 func (q *Queries) SearchCertificatesWithContext(ctx context.Context, arg SearchCertificatesWithContextParams) ([]SearchCertificatesWithContextRow, error) {
 	rows, err := q.db.Query(ctx, searchCertificatesWithContext,
+		arg.IncludeArchived,
 		arg.SearchText,
 		arg.FilterStatus,
 		arg.AsOf,
@@ -1280,6 +1362,7 @@ func (q *Queries) SearchCertificatesWithContext(ctx context.Context, arg SearchC
 			&i.IssueDate,
 			&i.ExpiryDate,
 			&i.Status,
+			&i.ArchivedAt,
 			&i.IssuingAuthority,
 			&i.TestID,
 			&i.ImcaRef,
@@ -1319,18 +1402,20 @@ SELECT
     imca_d018,
     maintenance_notes,
     created_at,
-    updated_at
+    updated_at,
+    archived_at
 FROM certificates
 WHERE component_id = $1
   AND strpos(lower(concat_ws(' ', display_id, certificate_name, issuing_authority, imca_ref)), lower($2::text)) > 0
   AND ($3::text = '' OR $3 = CASE
+      WHEN archived_at IS NOT NULL THEN 'ARCHIVED'
       WHEN expiry_date IS NULL THEN COALESCE(NULLIF(status, ''), 'PENDING')
       WHEN (expiry_date AT TIME ZONE 'UTC')::date < $4::text::date THEN 'EXPIRED'
       WHEN (expiry_date AT TIME ZONE 'UTC')::date <= $4::text::date + 30 THEN 'EXPIRING_SOON'
       ELSE 'VALID'
   END)
   AND ($5::uuid = '00000000-0000-0000-0000-000000000000' OR test_id = $5)
-ORDER BY
+ORDER BY archived_at IS NOT NULL,
     CASE WHEN $6::boolean THEN CASE
         WHEN expiry_date IS NOT NULL AND (expiry_date AT TIME ZONE 'UTC')::date < $4::text::date THEN 0
         WHEN expiry_date IS NOT NULL AND (expiry_date AT TIME ZONE 'UTC')::date <= $4::text::date + 30 THEN 1
@@ -1371,6 +1456,7 @@ type SearchComponentCertificatesRow struct {
 	MaintenanceNotes string     `json:"maintenance_notes"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
+	ArchivedAt       *time.Time `json:"archived_at"`
 }
 
 func (q *Queries) SearchComponentCertificates(ctx context.Context, arg SearchComponentCertificatesParams) ([]SearchComponentCertificatesRow, error) {
@@ -1407,6 +1493,7 @@ func (q *Queries) SearchComponentCertificates(ctx context.Context, arg SearchCom
 			&i.MaintenanceNotes,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1432,7 +1519,7 @@ SET component_id = $1,
     imca_d018 = $10,
     maintenance_notes = $11,
     updated_at = NOW()
-WHERE certificates.certificate_id = $12
+WHERE archived_at IS NULL AND certificates.certificate_id = $12
   AND renewal_version = $13
   AND NOT EXISTS (SELECT 1 FROM certificate_issuances ci
                   WHERE ci.certificate_id = certificates.certificate_id AND ci.state = 'COMPLETED')
@@ -1479,7 +1566,7 @@ func (q *Queries) UpdateCertificate(ctx context.Context, arg UpdateCertificatePa
 const updateCertificateFile = `-- name: UpdateCertificateFile :execrows
 UPDATE certificates
 SET certificate_file = $1, updated_at = NOW()
-WHERE certificates.certificate_id = $2
+WHERE archived_at IS NULL AND certificates.certificate_id = $2
   AND renewal_version = $3
   AND NOT EXISTS (SELECT 1 FROM certificate_issuances ci
                   WHERE ci.certificate_id = certificates.certificate_id AND ci.state = 'COMPLETED')
@@ -1510,7 +1597,7 @@ SET component_id = $1,
     imca_d018 = $7,
     maintenance_notes = $8,
     updated_at = NOW()
-WHERE certificates.certificate_id = $9
+WHERE archived_at IS NULL AND certificates.certificate_id = $9
   AND renewal_version = $10
   AND (component_id, certificate_name, external_number, issuing_authority, test_id, imca_ref, imca_d018, maintenance_notes)
       IS DISTINCT FROM ($1, $2, $3,

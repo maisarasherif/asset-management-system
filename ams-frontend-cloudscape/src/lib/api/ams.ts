@@ -1102,6 +1102,13 @@ export function getCertificate(certificateId: string) {
   return apiRequest<Certificate & { renewal_version: number }>(`/v1/certificate/${certificateId}`);
 }
 
+export function archiveCertificate(certificateId: string, reason: string) {
+  return apiRequest<MessageResponse>(`/v1/certificate/${certificateId}/archive`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export function createCertificate(payload: CertificateInput) {
   return apiRequest<Certificate & { renewal_version: number }>("/v1/certificate", {
     method: "POST",

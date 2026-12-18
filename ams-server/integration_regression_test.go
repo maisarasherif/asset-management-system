@@ -302,8 +302,8 @@ func TestSingleAssetEquipmentCreationRegression(t *testing.T) {
 	body = decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/equipment-type/"+equipmentTypeID, nil, http.StatusConflict))
 	assertField(t, body, "error", "equipment type is assigned to single-asset equipment")
 
-	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/asset/"+assetID, nil, http.StatusOK)
-	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/equipment-type/"+equipmentTypeID, nil, http.StatusOK)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/asset/"+assetID, nil, http.StatusConflict)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/equipment-type/"+equipmentTypeID, nil, http.StatusConflict)
 }
 
 func TestSingleAssetEquipmentCreationRejectsTemplate(t *testing.T) {
@@ -1086,7 +1086,7 @@ func TestGetCertificateSignedURL(t *testing.T) {
 	}
 }
 
-func TestDeleteCertificate(t *testing.T) {
+func TestDeleteCertificateRetainsUploadAudit(t *testing.T) {
 	h := setupIntegrationTest(t)
 	componentID, testID := createComponentFixture(t, h, "Delete Certificate Component")
 	certificateID := stringField(t, createCertificate(t, h, certificatePayload(componentID, testID, 90)), "certificate_id")
@@ -1106,14 +1106,14 @@ func TestDeleteCertificate(t *testing.T) {
 		t.Fatalf("failed to seed certificate upload audit: %v", err)
 	}
 
-	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/certificate/"+certificateID, nil, http.StatusOK)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/certificate/"+certificateID, nil, http.StatusConflict)
 
 	count, err := queries.CountCertificateUploadAuditByCertificateID(context.Background(), parsedCertificateID)
 	if err != nil {
 		t.Fatalf("failed to count certificate upload audit after delete: %v", err)
 	}
-	if count != 0 {
-		t.Fatalf("expected certificate upload audit to cascade delete, got %d rows", count)
+	if count != 1 {
+		t.Fatalf("expected certificate upload audit to survive blocked delete, got %d rows", count)
 	}
 }
 

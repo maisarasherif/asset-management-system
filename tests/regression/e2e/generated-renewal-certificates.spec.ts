@@ -65,12 +65,12 @@ test("saved approvals recover through history without replacing approved details
   };
   try {
     await login(rootEmail, rootPassword);
-    const main = await post("/main-category", { main_category_name: suffix, description: "Recovery", sort_order: 100 }); cleanup.push(`/main-category/${main.main_category_id}`);
-    const category = await post("/category", { main_category_id: main.main_category_id, category_name: suffix, description: "Recovery", sort_order: 100 }); cleanup.push(`/category/${category.category_id}`);
+    const main = await post("/main-category", { main_category_name: suffix, description: "Recovery", sort_order: 97204 });
+    const category = await post("/category", { main_category_id: main.main_category_id, category_name: suffix, description: "Recovery", sort_order: 97204 });
     const scope = await (await page.request.get(`${api}/catalog-scopes/default`)).json();
-    const scopedMain = await post(`/catalog-scope/${scope.scope_id}/main-category`, { main_category_name: suffix, description: "Recovery", sort_order: 100 }); cleanup.push(`/catalog-scope-main-category/${scopedMain.scope_main_category_id}`);
-    const scopedCategory = await post(`/catalog-scope/${scope.scope_id}/category`, { main_category_id: main.main_category_id, category_name: suffix, description: "Recovery", sort_order: 100 }); cleanup.push(`/catalog-scope-category/${scopedCategory.scope_category_id}`);
-    const type = await post("/test-type", { test_name: suffix, validity_duration: 12, description: "Recovery" }); cleanup.push(`/test-type/${type.test_id}`);
+    await post(`/catalog-scope/${scope.scope_id}/main-category`, { main_category_name: suffix, description: "Recovery", sort_order: 97204 });
+    const scopedCategory = await post(`/catalog-scope/${scope.scope_id}/category`, { main_category_id: main.main_category_id, category_name: suffix, description: "Recovery", sort_order: 97204 });
+    const type = await post("/test-type", { test_name: suffix, validity_duration: 12, description: "Recovery" });
     const signingCategory = await post("/competency-category", { category_code: suffix, category_name: suffix, description: "Recovery", active: true });
     const personInput = { full_name: suffix, organization: "Porto Marine", person_type: "Internal", competency_category_id: signingCategory.competency_category_id, active: true };
     const person = await post("/competent-person", personInput);
@@ -79,10 +79,10 @@ test("saved approvals recover through history without replacing approved details
     const owner = await post("/user", { first_name: "Own", last_name: "Recovery", email: ownerEmail, password, role: "ADMIN", status: "ACTIVE" }); cleanup.push(`/user/${owner.user_id}`);
     const other = await post("/user", { first_name: "Other", last_name: "Recovery", email: otherEmail, password, role: "ADMIN", status: "ACTIVE" }); cleanup.push(`/user/${other.user_id}`);
     expect((await page.request.put(`${api}/user/${owner.user_id}/signing-profile`, { data: { competency_category_id: signingCategory.competency_category_id } })).status()).toBe(200);
-    const asset = await post("/asset", { name: suffix, description: "Recovery", photo: "", datasheet: "", status: "ACTIVE", asset_kind: "COMPONENTIZED", location: "Warehouse", assigned_project: "" }); cleanup.push(`/asset/${asset.asset_id}`);
-    const component = await post("/component", { asset_id: asset.asset_id, category_id: category.category_id, scope_category_id: scopedCategory.scope_category_id, name: suffix, serial_number: suffix, manufacturer: "PMS", model: "Recovery", location: "Warehouse", assigned_project: "", equipment_type: "Equipment", structure: "Fixed", class: "A", class_code: "A1", safety_critical: "YES", description: "Recovery" }); cleanup.push(`/component/${component.component_id}`);
+    const asset = await post("/asset", { name: suffix, description: "Recovery", photo: "", datasheet: "", status: "ACTIVE", asset_kind: "COMPONENTIZED", location: "Warehouse", assigned_project: "" });
+    const component = await post("/component", { asset_id: asset.asset_id, category_id: category.category_id, scope_category_id: scopedCategory.scope_category_id, name: suffix, serial_number: suffix, manufacturer: "PMS", model: "Recovery", location: "Warehouse", assigned_project: "", equipment_type: "Equipment", structure: "Fixed", class: "A", class_code: "A1", safety_critical: "YES", description: "Recovery" });
     const certificateInput = { component_id: component.component_id, certificate_name: suffix, test_id: type.test_id, issue_date: "2026-01-02T00:00:00Z", expiry_date: "2027-01-02T00:00:00Z", certificate_file: "", issuing_authority: "PMS", imca_ref: "D018", imca_d018: "Recovery", maintenance_notes: "", competency_category_ids: [signingCategory.competency_category_id] };
-    const cert = await post("/certificate", certificateInput); cleanup.push(`/certificate/${cert.certificate_id}`);
+    const cert = await post("/certificate", certificateInput);
     const certificateAPI = `${api}/certificate/${cert.certificate_id}`;
     const certificateURL = `/assets/${asset.asset_id}/components/${component.component_id}/certificates/${cert.certificate_id}`;
     const region = page.getByRole("region", { name: "Certificate issuance history", exact: true });
@@ -145,6 +145,17 @@ test("saved approvals recover through history without replacing approved details
     await expect(page.getByRole("region", { name: "Examination certificate PDF review", exact: true })).toHaveCount(0);
     const abandoned = await approveFailure("after-write", false, true);
     const beforeAbandon = await (await page.request.get(certificateAPI)).json();
+    const archiveReason = "Retired after reviewing the approval history";
+    const archiveModal = page.getByRole("dialog", { name: "Archive certificate" });
+    const openArchive = async () => {
+      await page.getByRole("button", { name: "Archive certificate", exact: true }).click();
+      await archiveModal.getByRole("textbox", { name: "Archive reason" }).fill(archiveReason);
+      await archiveModal.getByRole("button", { name: "Archive", exact: true }).click();
+    };
+    await openArchive();
+    await expect(archiveModal.getByText(/Finish or abandon the renewal/)).toBeVisible();
+    await expect(archiveModal.getByText(`Approval ${abandoned.issuance.issuance_id}. Use Issuance history to resolve it.`)).toBeVisible();
+    await archiveModal.getByRole("button", { name: "Cancel", exact: true }).click();
     await rowFor(abandoned.issuance.document_number).getByRole("button", { name: "Abandon approval", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "Abandon this approval?", exact: true }); await expect(modal).toBeVisible();
     await modal.getByRole("button", { name: "Cancel", exact: true }).click(); await expect(rowFor(abandoned.issuance.document_number).getByText("Failed", { exact: true })).toBeVisible();
@@ -154,6 +165,9 @@ test("saved approvals recover through history without replacing approved details
     const abandonPromise = page.waitForResponse(r => r.url() === abandonPath);
     await modal.getByRole("button", { name: "Abandon approval", exact: true }).click(); expect((await abandonPromise).status()).toBe(503);
     await expect(rowFor(abandoned.issuance.document_number).getByText("Abandoned; file deletion failed.", { exact: true })).toBeVisible();
+    await openArchive();
+    await expect(archiveModal.getByText(/complete any required file cleanup before archiving/)).toBeVisible();
+    await archiveModal.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByText(`Approval ${abandoned.issuance.document_number} was abandoned. Its reserved number remains in history. Prepare a new preview to issue a certificate.`, { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Examination certificate PDF review", exact: true })).toHaveCount(0);
     await expect(rowFor(abandoned.issuance.document_number).getByRole("button", { name: "Retry issuance", exact: true })).toHaveCount(0);
@@ -194,6 +208,13 @@ test("saved approvals recover through history without replacing approved details
       await page.setViewportSize({ width, height: 900 }); const close = page.getByRole("button", { name: "Close primary navigation", exact: true }); if (width < 1101 && await close.isVisible()) await close.click();
       await expect(region.getByRole("table")).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
     }
+    await openArchive();
+    await expect(archiveModal).toBeHidden();
+    await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+    await expect(rowFor(completed.document_number).getByText("Completed", { exact: true })).toBeVisible();
+    const archivedFile = await page.request.get(`${certificateAPI}/issuances/${completed.issuance_id}/file`);
+    expect(archivedFile.status()).toBe(200);
+    expect(await (await request.get((await archivedFile.json()).url)).body()).toEqual(originalBytes);
     expect(await (await request.get(savedURL)).body()).toEqual(originalBytes);
     await test.info().attach("recovered-issued-examination.pdf", { body: originalBytes, contentType: "application/pdf" });
   } catch (error) { failed = true; throw error; }
@@ -228,33 +249,32 @@ test("external renewal publishes dates and original bytes in one request and pre
     return body;
   };
   try {
-    const main = await post("/main-category", { main_category_name: suffix, description: "Renewal baseline", sort_order: 100 }, "main_category_id");
-    cleanup.push(`/main-category/${main.main_category_id}`);
-    const category = await post("/category", { main_category_id: main.main_category_id, category_name: suffix, description: "Renewal baseline", sort_order: 100 }, "category_id");
-    cleanup.push(`/category/${category.category_id}`);
+    const main = await post("/main-category", { main_category_name: suffix, description: "Renewal baseline", sort_order: 97205 }, "main_category_id");
+
+    const category = await post("/category", { main_category_id: main.main_category_id, category_name: suffix, description: "Renewal baseline", sort_order: 97205 }, "category_id");
+
     const scopeResponse = await request.get(`${api}/catalog-scopes/default`, { headers });
     expect(scopeResponse.status()).toBe(200);
     const scope = await scopeResponse.json();
-    const scopedMain = await post(`/catalog-scope/${scope.scope_id}/main-category`, { main_category_name: suffix, description: "Renewal baseline", sort_order: 100 }, "scope_main_category_id");
-    cleanup.push(`/catalog-scope-main-category/${scopedMain.scope_main_category_id}`);
-    const scopedCategory = await post(`/catalog-scope/${scope.scope_id}/category`, { main_category_id: main.main_category_id, category_name: suffix, description: "Renewal baseline", sort_order: 100 }, "scope_category_id");
-    cleanup.push(`/catalog-scope-category/${scopedCategory.scope_category_id}`);
+    await post(`/catalog-scope/${scope.scope_id}/main-category`, { main_category_name: suffix, description: "Renewal baseline", sort_order: 97205 }, "scope_main_category_id");
+
+    const scopedCategory = await post(`/catalog-scope/${scope.scope_id}/category`, { main_category_id: main.main_category_id, category_name: suffix, description: "Renewal baseline", sort_order: 97205 }, "scope_category_id");
+
     const type = await post("/test-type", { test_name: suffix, validity_duration: 12, description: "Renewal baseline" }, "test_id");
-    cleanup.push(`/test-type/${type.test_id}`);
+
     const signerCategory = await post("/competency-category", { category_code: suffix, category_name: suffix, description: "Renewal baseline", active: true }, "competency_category_id");
     // These profiles have no delete API; the disposable database owns cleanup.
     const signer = await post("/competent-person", { full_name: suffix, person_type: "Internal", organization: "Porto Marine", competency_category_id: signerCategory.competency_category_id, active: true }, "competent_person_id");
     const asset = await post("/asset", { name: suffix, description: "Renewal baseline", photo: "", datasheet: "", status: "ACTIVE", asset_kind: "COMPONENTIZED", location: "Warehouse", assigned_project: "" }, "asset_id");
-    cleanup.push(`/asset/${asset.asset_id}`);
+
     const component = await post("/component", { asset_id: asset.asset_id, category_id: category.category_id, scope_category_id: scopedCategory.scope_category_id, name: suffix, serial_number: suffix, manufacturer: "PMS", model: "Baseline", location: "Warehouse", assigned_project: "", equipment_type: "Equipment", structure: "Fixed", class: "A", class_code: "A1", safety_critical: "YES", description: "Renewal baseline" }, "component_id");
-    cleanup.push(`/component/${component.component_id}`);
+
     const certificate = await post("/certificate", { component_id: component.component_id, certificate_name: suffix, test_id: type.test_id, issue_date: "2026-01-02T00:00:00Z", expiry_date: "2027-01-02T00:00:00Z", certificate_file: "", issuing_authority: "PMS", imca_ref: "D018", imca_d018: "Baseline", maintenance_notes: "", competency_category_ids: [signerCategory.competency_category_id] }, "certificate_id");
     const certificatePath = `/certificate/${certificate.certificate_id}`;
-    cleanup.push(certificatePath);
     const noExpiryType = await post("/test-type", { test_name: `External no expiry ${suffix}`, validity_duration: null, requires_renewal: false, description: "External non-expiring renewal" }, "test_id");
-    cleanup.push(`/test-type/${noExpiryType.test_id}`);
+
     const noExpiry = await post("/certificate", { component_id:component.component_id, certificate_name:`No expiry ${suffix}`, test_id:noExpiryType.test_id, issue_date:"2026-01-02T00:00:00Z", expiry_date:null, certificate_file:"", issuing_authority:"PMS", imca_ref:"D018", imca_d018:"No expiry", maintenance_notes:"", competency_category_ids:[signerCategory.competency_category_id] }, "certificate_id");
-    cleanup.push(`/certificate/${noExpiry.certificate_id}`);
+
     const adminEmail = `${suffix}@example.com`;
     const adminPassword = "external-renewal-password";
     const admin = await post("/user", { first_name: "External", last_name: "Administrator", email: adminEmail, password: adminPassword, role: "ADMIN", status: "ACTIVE" }, "user_id");
@@ -390,8 +410,7 @@ test("external renewal publishes dates and original bytes in one request and pre
     const noExpiryHistory = await page.request.get(`${api}/certificate/${noExpiry.certificate_id}/history`);
     expect((await noExpiryHistory.json()).data[0].signer_name).toBe(signer.full_name);
   } finally {
-    // Ordered API cleanup supplements the runner's DB/R2 cleanup on failures.
-    // The componentized asset cascades component/certificate rows as well.
+    // Leave retained certificate and equipment records for the isolated runner to remove with the database.
     const rootLogin = await request.post(`${api}/login`, { data:{ email,password } });
     expect(rootLogin.status()).toBe(200);
     const cleanupHeaders = { Authorization:`Bearer ${(await rootLogin.json()).token}` };
@@ -441,21 +460,21 @@ test("SUPER_ADMIN manages signers and approves stored certificates; ADMIN issues
   };
   try {
     await loginUI(rootEmail!, rootPassword!);
-    const main = await post("/main-category", { main_category_name: suffix, description: "Signer selection", sort_order: 100 }, "main_category_id");
-    cleanup.push(`/main-category/${main.main_category_id}`);
-    const category = await post("/category", { main_category_id: main.main_category_id, category_name: suffix, description: "Signer selection", sort_order: 100 }, "category_id");
-    cleanup.push(`/category/${category.category_id}`);
+    const main = await post("/main-category", { main_category_name: suffix, description: "Signer selection", sort_order: 97206 }, "main_category_id");
+
+    const category = await post("/category", { main_category_id: main.main_category_id, category_name: suffix, description: "Signer selection", sort_order: 97206 }, "category_id");
+
     const scopeResponse = await page.request.get(`${api}/catalog-scopes/default`);
     expect(scopeResponse.status()).toBe(200);
     const scope = await scopeResponse.json();
-    const scopedMain = await post(`/catalog-scope/${scope.scope_id}/main-category`, { main_category_name: suffix, description: "Signer selection", sort_order: 100 }, "scope_main_category_id");
-    cleanup.push(`/catalog-scope-main-category/${scopedMain.scope_main_category_id}`);
-    const scopedCategory = await post(`/catalog-scope/${scope.scope_id}/category`, { main_category_id: main.main_category_id, category_name: suffix, description: "Signer selection", sort_order: 100 }, "scope_category_id");
-    cleanup.push(`/catalog-scope-category/${scopedCategory.scope_category_id}`);
+    await post(`/catalog-scope/${scope.scope_id}/main-category`, { main_category_name: suffix, description: "Signer selection", sort_order: 97206 }, "scope_main_category_id");
+
+    const scopedCategory = await post(`/catalog-scope/${scope.scope_id}/category`, { main_category_id: main.main_category_id, category_name: suffix, description: "Signer selection", sort_order: 97206 }, "scope_category_id");
+
     const type = await post("/test-type", { test_name: suffix, validity_duration: 12, description: "Signer selection" }, "test_id");
-    cleanup.push(`/test-type/${type.test_id}`);
+
     const noExpiryType = await post("/test-type", { test_name: `No expiry ${suffix}`, validity_duration: null, requires_renewal: false, description: "Non-expiring examination" }, "test_id");
-    cleanup.push(`/test-type/${noExpiryType.test_id}`);
+
     const allowedCategory = await post("/competency-category", { category_code: suffix, category_name: suffix, description: "Allowed signer", active: true }, "competency_category_id");
     const otherCategory = await post("/competency-category", { category_code: `other-${suffix}`, category_name: `Other ${suffix}`, description: "Other signer", active: true }, "competency_category_id");
     const personInput = { full_name: `Eligible ${suffix}`, person_type: "Internal", organization: "SYNERGY INNOVATIVE DIVING EQUIPMENT TRADING LLC", competency_category_id: allowedCategory.competency_category_id, active: true };
@@ -467,18 +486,18 @@ test("SUPER_ADMIN manages signers and approves stored certificates; ADMIN issues
     const admin = await post("/user", { first_name: "Managed", last_name: "Examiner", email: adminEmail, password: adminPassword, role: "ADMIN", status: "ACTIVE" }, "user_id");
     cleanup.push(`/user/${admin.user_id}`);
     const asset = await post("/asset", { name: suffix, description: "Signer selection", photo: "", datasheet: "", status: "ACTIVE", asset_kind: "COMPONENTIZED", location: "Warehouse", assigned_project: "" }, "asset_id");
-    cleanup.push(`/asset/${asset.asset_id}`);
+
     const component = await post("/component", { asset_id: asset.asset_id, category_id: category.category_id, scope_category_id: scopedCategory.scope_category_id, name: suffix, serial_number: suffix, manufacturer: "PMS", model: "Signer", location: "Warehouse", assigned_project: "", equipment_type: "Equipment", structure: "Fixed", class: "A", class_code: "A1", safety_critical: "YES", description: "Signer selection" }, "component_id");
-    cleanup.push(`/component/${component.component_id}`);
+
     const certificateInput = { component_id: component.component_id, certificate_name: suffix, test_id: type.test_id, issue_date: "2026-01-02T00:00:00Z", expiry_date: "2027-01-02T00:00:00Z", certificate_file: "", issuing_authority: "PMS", imca_ref: "D018", imca_d018: "Signer selection", maintenance_notes: "", competency_category_ids: [allowedCategory.competency_category_id] };
     const certificate = await post("/certificate", certificateInput, "certificate_id");
-    cleanup.push(`/certificate/${certificate.certificate_id}`);
+
     expect(certificate.competency_category_ids).toEqual([allowedCategory.competency_category_id]);
     const unrestricted = await post("/certificate", { ...certificateInput, certificate_name: `Unrestricted ${suffix}`, competency_category_ids: [] }, "certificate_id");
-    cleanup.push(`/certificate/${unrestricted.certificate_id}`);
+
     expect(unrestricted.competency_category_ids).toEqual([]);
     const noExpiryCertificate = await post("/certificate", { ...certificateInput, certificate_name: `No expiry ${suffix}`, test_id: noExpiryType.test_id, expiry_date: null }, "certificate_id");
-    cleanup.push(`/certificate/${noExpiryCertificate.certificate_id}`);
+
     const certificateURL = `/assets/${asset.asset_id}/components/${component.component_id}/certificates/${certificate.certificate_id}`;
     const certificateAPI = `${api}/certificate/${certificate.certificate_id}`;
     const unrestrictedURL = `/assets/${asset.asset_id}/components/${component.component_id}/certificates/${unrestricted.certificate_id}`;

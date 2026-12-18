@@ -370,6 +370,8 @@ export interface ComponentRecord {
 }
 
 export interface Certificate {
+  archived_at?: string | null;
+  archive_reason?: string;
   external_number?: string;
   certificate_id: string;
   display_id: string;
@@ -391,6 +393,7 @@ export interface Certificate {
 }
 
 export interface CertificateWithContext {
+  archived_at?: string | null;
   certificate_id: string;
   certificate_display_id: string;
   certificate_name: string;
@@ -414,7 +417,7 @@ export interface CertificateWithContext {
 export type NotificationChannel = "EMAIL" | "CLICKUP";
 export type NotificationSourceType = "certificate_expiry" | "routine_maintenance" | "hr_admin_compliance_expiry";
 export type NotificationTier = "" | "expired" | "1d" | "7d" | "30d";
-export type NotificationStatus = "PENDING" | "SENT" | "FAILED";
+export type NotificationStatus = "PENDING" | "SENT" | "FAILED" | "SKIPPED";
 
 export interface CertificateNotificationTask {
   task_id: string;

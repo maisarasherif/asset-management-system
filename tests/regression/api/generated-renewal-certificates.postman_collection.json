@@ -90,7 +90,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"main_category_name\": \"Main {{runSuffix}}\",\n  \"description\": \"Main category for smoke test\",\n  \"sort_order\": 100\n}"
+          "raw": "{\n  \"main_category_name\": \"Main {{runSuffix}}\",\n  \"description\": \"Main category for smoke test\",\n  \"sort_order\": 97201\n}"
         },
         "url": "{{baseUrl}}/main-category"
       },
@@ -173,7 +173,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"main_category_name\": \"Main {{runSuffix}}\",\n  \"description\": \"Scoped main category for smoke test\",\n  \"sort_order\": 901\n}"
+          "raw": "{\n  \"main_category_name\": \"Main {{runSuffix}}\",\n  \"description\": \"Scoped main category for smoke test\",\n  \"sort_order\": 97201\n}"
         },
         "url": "{{baseUrl}}/catalog-scope/{{catalog_scope_id}}/main-category"
       },
@@ -590,136 +590,20 @@
       ]
     },
     {
-      "name": "Delete Certificate",
+      "name": "Archive Certificate",
       "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/certificate/{{certificate_id}}"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.response.to.have.status(200);"
-            ]
+        "method": "POST",
+        "url": "{{baseUrl}}/certificate/{{certificate_id}}/archive",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Isolated fixture finished\"\n}"
         }
-      ]
-    },
-    {
-      "name": "Delete Component",
-      "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/component/{{component_id}}"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.response.to.have.status(200);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Delete Manual Asset",
-      "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/asset/{{asset_id}}"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.response.to.have.status(200);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Delete Catalog Scope Category",
-      "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/catalog-scope-category/{{scope_category_id}}"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.response.to.have.status(200);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Delete Category",
-      "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/category/{{category_id}}"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.response.to.have.status(200);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Delete Catalog Scope Main Category",
-      "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/catalog-scope-main-category/{{scope_main_category_id}}"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.response.to.have.status(200);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Delete Main Category",
-      "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/main-category/{{main_category_id}}"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.response.to.have.status(200);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Delete Test Type",
-      "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/test-type/{{test_id}}"
       },
       "event": [
         {
@@ -2309,7 +2193,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"main_category_name\": \"Main management-{{runSuffix}}\",\n  \"description\": \"Main category for smoke test\",\n  \"sort_order\": 100\n}"
+              "raw": "{\n  \"main_category_name\": \"Main management-{{runSuffix}}\",\n  \"description\": \"Main category for smoke test\",\n  \"sort_order\": 97202\n}"
             },
             "url": "{{baseUrl}}/main-category",
             "auth": {
@@ -2422,7 +2306,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"main_category_name\": \"Main management-{{runSuffix}}\",\n  \"description\": \"Scoped main category for smoke test\",\n  \"sort_order\": 901\n}"
+              "raw": "{\n  \"main_category_name\": \"Main management-{{runSuffix}}\",\n  \"description\": \"Scoped main category for smoke test\",\n  \"sort_order\": 97202\n}"
             },
             "url": "{{baseUrl}}/catalog-scope/{{catalog_scope_id}}/main-category",
             "auth": {
@@ -9077,7 +8961,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"test_name\": \"Non-expiring preview {{runSuffix}}\",\n  \"requires_renewal\": false,\n  \"validity_duration\": null,\n  \"description\": \"No expiry preview\"\n}"
+                  "raw": "{\n  \"test_name\": \"Non-expiring preview issuance-{{runSuffix}}\",\n  \"requires_renewal\": false,\n  \"validity_duration\": null,\n  \"description\": \"No expiry preview\"\n}"
                 }
               },
               "event": [
@@ -9250,10 +9134,10 @@
               ]
             },
             {
-              "name": "Issuance cleanup: Delete non-expiring preview certificate",
+              "name": "Issuance cleanup: Archive non-expiring preview certificate",
               "request": {
-                "method": "DELETE",
-                "url": "{{baseUrl}}/certificate/{{previewNonexpiringCertificateId}}",
+                "method": "POST",
+                "url": "{{baseUrl}}/certificate/{{previewNonexpiringCertificateId}}/archive",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -9263,34 +9147,16 @@
                       "type": "string"
                     }
                   ]
-                }
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test(\"Delete non-expiring preview certificate: status 200\", () => pm.response.to.have.status(200));"
-                    ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
                   }
-                }
-              ]
-            },
-            {
-              "name": "Issuance cleanup: Delete non-expiring preview test",
-              "request": {
-                "method": "DELETE",
-                "url": "{{baseUrl}}/test-type/{{previewNonexpiringTestId}}",
-                "auth": {
-                  "type": "bearer",
-                  "bearer": [
-                    {
-                      "key": "token",
-                      "value": "{{adminToken}}",
-                      "type": "string"
-                    }
-                  ]
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Isolated fixture finished\"\n}"
                 }
               },
               "event": [
@@ -9299,7 +9165,7 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"Delete non-expiring preview test: status 200\", () => pm.response.to.have.status(200));"
+                      "pm.test(\"Archive non-expiring preview certificate: status 200\", () => pm.response.to.have.status(200));"
                     ]
                   }
                 }
@@ -12161,10 +12027,10 @@
               ]
             },
             {
-              "name": "External Issuance cleanup: Delete non-expiring preview certificate",
+              "name": "External Issuance cleanup: Archive non-expiring preview certificate",
               "request": {
-                "method": "DELETE",
-                "url": "{{baseUrl}}/certificate/{{previewNonexpiringCertificateId}}",
+                "method": "POST",
+                "url": "{{baseUrl}}/certificate/{{previewNonexpiringCertificateId}}/archive",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -12174,34 +12040,16 @@
                       "type": "string"
                     }
                   ]
-                }
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test(\"Delete non-expiring preview certificate: status 200\", () => pm.response.to.have.status(200));"
-                    ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
                   }
-                }
-              ]
-            },
-            {
-              "name": "External Issuance cleanup: Delete non-expiring preview test",
-              "request": {
-                "method": "DELETE",
-                "url": "{{baseUrl}}/test-type/{{previewNonexpiringTestId}}",
-                "auth": {
-                  "type": "bearer",
-                  "bearer": [
-                    {
-                      "key": "token",
-                      "value": "{{adminToken}}",
-                      "type": "string"
-                    }
-                  ]
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Isolated fixture finished\"\n}"
                 }
               },
               "event": [
@@ -12210,7 +12058,7 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"Delete non-expiring preview test: status 200\", () => pm.response.to.have.status(200));"
+                      "pm.test(\"Archive non-expiring preview certificate: status 200\", () => pm.response.to.have.status(200));"
                     ]
                   }
                 }
@@ -12392,6 +12240,49 @@
               "protocolProfileBehavior": {
                 "disableCookies": true
               }
+            },
+            {
+              "name": "Archive reports the unfinished approval",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/certificate/{{recoveryCert}}/archive",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Retiring the certificate\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Archive is blocked by the exact unfinished approval\", () => {",
+                      "  pm.response.to.have.status(409);",
+                      "  pm.expect(pm.response.json()).to.include({",
+                      "    issuance_id: pm.collectionVariables.get('recoveryId'), state: 'FAILED'",
+                      "  });",
+                      "});"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Failed approval leaves current certificate unchanged",
@@ -14511,10 +14402,10 @@
               }
             },
             {
-              "name": "Recovery cleanup: delete independent certificate",
+              "name": "Recovery cleanup: archive independent certificate",
               "request": {
-                "method": "DELETE",
-                "url": "{{baseUrl}}/certificate/{{recoveryCert}}",
+                "method": "POST",
+                "url": "{{baseUrl}}/certificate/{{recoveryCert}}/archive",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -14524,6 +14415,16 @@
                       "type": "string"
                     }
                   ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Isolated fixture finished\"\n}"
                 }
               },
               "event": [
@@ -14532,7 +14433,7 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"Recovery cleanup: delete independent certificate: status 200\", () => pm.response.to.have.status(200));"
+                      "pm.test(\"Recovery cleanup: archive independent certificate: status 200\", () => pm.response.to.have.status(200));"
                     ]
                   }
                 }
@@ -14572,10 +14473,10 @@
           ]
         },
         {
-          "name": "Management cleanup: Delete Certificate",
+          "name": "Management cleanup: Archive Certificate",
           "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/certificate/{{certificate_id}}",
+            "method": "POST",
+            "url": "{{baseUrl}}/certificate/{{certificate_id}}/archive",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -14585,202 +14486,16 @@
                   "type": "string"
                 }
               ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
-            }
-          ]
-        },
-        {
-          "name": "Management cleanup: Delete Component",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/component/{{component_id}}",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{adminToken}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Management cleanup: Delete Manual Asset",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/asset/{{asset_id}}",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{adminToken}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Management cleanup: Delete Catalog Scope Category",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/catalog-scope-category/{{scope_category_id}}",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{adminToken}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Management cleanup: Delete Category",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/category/{{category_id}}",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{adminToken}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Management cleanup: Delete Catalog Scope Main Category",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/catalog-scope-main-category/{{scope_main_category_id}}",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{adminToken}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Management cleanup: Delete Main Category",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/main-category/{{main_category_id}}",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{adminToken}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Management cleanup: Delete Test Type",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/test-type/{{test_id}}",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{adminToken}}",
-                  "type": "string"
-                }
-              ]
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Isolated fixture finished\"\n}"
             }
           },
           "event": [

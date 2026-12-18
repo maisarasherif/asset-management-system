@@ -137,8 +137,6 @@ test.describe("single-asset equipment flow", () => {
     let failed = false;
     let assetId: string | null = null;
     let equipmentType: CreatedEquipmentType | null = null;
-    let visualTest: CreatedTestType | null = null;
-    let loadTest: CreatedTestType | null = null;
     let mainCategory: CreatedMainCategory | null = null;
     let category: CreatedCategory | null = null;
     let scopeMainCategory: CreatedScopeMainCategory | null = null;
@@ -156,13 +154,13 @@ test.describe("single-asset equipment flow", () => {
         }
       );
 
-      visualTest = await postJson<CreatedTestType>(setupRequest, token, "/test-type", {
+      await postJson<CreatedTestType>(setupRequest, token, "/test-type", {
         test_name: visualTestName,
         validity_duration: 12,
         description: "Created by Playwright for single-asset equipment.",
       });
 
-      loadTest = await postJson<CreatedTestType>(setupRequest, token, "/test-type", {
+      await postJson<CreatedTestType>(setupRequest, token, "/test-type", {
         test_name: loadTestName,
         validity_duration: 6,
         description: "Created by Playwright for single-asset equipment.",
@@ -309,9 +307,7 @@ test.describe("single-asset equipment flow", () => {
       failed = true; throw failure;
     } finally {
       try {
-        if (assetId) {
-          await deleteIfPresent(setupRequest, token, `/asset/${assetId}`);
-        }
+        // The runner drops the retained equipment, inspection and type fixtures with the database.
         if (scopeCategory) {
           await deleteIfPresent(
             setupRequest,
@@ -331,15 +327,6 @@ test.describe("single-asset equipment flow", () => {
         }
         if (mainCategory) {
           await deleteIfPresent(setupRequest, token, `/main-category/${mainCategory.main_category_id}`);
-        }
-        if (equipmentType) {
-          await deleteIfPresent(setupRequest, token, `/equipment-type/${equipmentType.equipment_type_id}`);
-        }
-        if (visualTest) {
-          await deleteIfPresent(setupRequest, token, `/test-type/${visualTest.test_id}`);
-        }
-        if (loadTest) {
-          await deleteIfPresent(setupRequest, token, `/test-type/${loadTest.test_id}`);
         }
       } catch (failure) {
         await test.info().attach("fixture-cleanup-error", { body: String(failure), contentType: "text/plain" });

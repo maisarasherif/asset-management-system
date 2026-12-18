@@ -404,10 +404,11 @@ func TestGeneratedRenewalBaselinePreservesExternalDocumentsAndHistory(t *testing
 	assertField(t, current, "certificate_file", key)
 	assertField(t, current, "issue_date", "2026-10-02T00:00:00Z")
 	assertField(t, current, "expiry_date", "2027-10-02T00:00:00Z")
-	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, path, nil, http.StatusOK)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, path, nil, http.StatusConflict)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPost, path+"/archive", map[string]string{"reason": "Document replaced"}, http.StatusOK)
 	journal, err := os.ReadFile(os.Getenv("AMS_TEST_STORAGE_MANIFEST"))
 	if err != nil || !bytes.Contains(journal, []byte(key+"\n")) {
-		t.Fatal("cleanup lost the object after certificate deletion")
+		t.Fatal("cleanup lost the object after certificate archive")
 	}
 }
 

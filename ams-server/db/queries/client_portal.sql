@@ -139,7 +139,7 @@ SELECT
 FROM certificates cert
 JOIN components c ON c.component_id = cert.component_id
 LEFT JOIN test_types test ON test.test_id = cert.test_id
-WHERE c.asset_id = sqlc.arg(asset_id)
+WHERE cert.archived_at IS NULL AND c.asset_id = sqlc.arg(asset_id)
   AND EXISTS (
       SELECT 1
       FROM assets a
@@ -162,7 +162,7 @@ JOIN assets a ON a.asset_id = c.asset_id
 JOIN projects p ON p.project_id = a.assigned_project_id
 JOIN user_project_access upa ON upa.project_id = p.project_id
 JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-WHERE cert.certificate_id = sqlc.arg(certificate_id)
+WHERE cert.archived_at IS NULL AND cert.certificate_id = sqlc.arg(certificate_id)
   AND upa.user_id = sqlc.arg(user_id)
   AND upa.status = 'ACTIVE'
   AND p.status = 'ACTIVE'
@@ -193,7 +193,7 @@ SELECT
 FROM certificates cert
 JOIN components c ON c.component_id = cert.component_id
 LEFT JOIN test_types test ON test.test_id = cert.test_id
-WHERE c.asset_id = sqlc.arg(asset_id)
+WHERE cert.archived_at IS NULL AND c.asset_id = sqlc.arg(asset_id)
   AND EXISTS (
       SELECT 1
       FROM assets a
@@ -224,7 +224,7 @@ SELECT COUNT(*)
 FROM certificates cert
 JOIN components c ON c.component_id = cert.component_id
 LEFT JOIN test_types test ON test.test_id = cert.test_id
-WHERE c.asset_id = sqlc.arg(asset_id)
+WHERE cert.archived_at IS NULL AND c.asset_id = sqlc.arg(asset_id)
   AND EXISTS (
       SELECT 1
       FROM assets a
@@ -322,7 +322,7 @@ SELECT DISTINCT test.test_id, test.test_name
 FROM test_types test
 JOIN certificates cert ON cert.test_id = test.test_id
 JOIN components c ON c.component_id = cert.component_id
-WHERE c.asset_id = sqlc.arg(asset_id)
+WHERE cert.archived_at IS NULL AND c.asset_id = sqlc.arg(asset_id)
   AND EXISTS (
       SELECT 1
       FROM assets a
@@ -344,7 +344,7 @@ SELECT COUNT(DISTINCT test.test_id)
 FROM test_types test
 JOIN certificates cert ON cert.test_id = test.test_id
 JOIN components c ON c.component_id = cert.component_id
-WHERE c.asset_id = sqlc.arg(asset_id)
+WHERE cert.archived_at IS NULL AND c.asset_id = sqlc.arg(asset_id)
   AND EXISTS (
       SELECT 1
       FROM assets a

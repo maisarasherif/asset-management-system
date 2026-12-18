@@ -62,7 +62,7 @@ SELECT COUNT(*)
 FROM notification_deliveries
 WHERE source_type = sqlc.arg(source_type)
   AND source_id = sqlc.arg(source_id)
-  AND status != 'SENT'
+  AND status IN ('PENDING', 'FAILED')
   AND error_message != '';
 
 -- name: GetCertificateNotificationDeliveriesPaginated :many
@@ -344,3 +344,8 @@ WHERE nd.source_type = 'hr_admin_compliance_expiry'
   AND (sqlc.arg(filter_source)::text = '' OR lower(nd.source_type) = lower(sqlc.arg(filter_source)))
   AND (sqlc.arg(filter_channel)::text = '' OR lower(nd.channel) = lower(sqlc.arg(filter_channel)))
   AND (sqlc.arg(filter_status)::text = '' OR lower(nd.status) = lower(sqlc.arg(filter_status)));
+
+-- name: MarkArchivedCertificateReminderSkipped :exec
+UPDATE notification_deliveries
+SET status = 'SKIPPED', error_message = 'Certificate is archived or no longer exists', updated_at = NOW()
+WHERE delivery_id = $1 AND status <> 'SENT';

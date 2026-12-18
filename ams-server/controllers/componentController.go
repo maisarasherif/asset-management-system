@@ -324,7 +324,7 @@ func DeleteComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		rows, err := queries.DeleteComponent(ctx, componentID)
 		if err != nil {
-			if !maintenanceRelatedConflict(c, err, true) {
+			if !certificateLifecycleConflict(c, err) && !maintenanceRelatedConflict(c, err, true) {
 				logger.Log.Error().Err(err).Str("component_id", componentID.String()).Msg("Component deletion failed")
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete component"})
 			}

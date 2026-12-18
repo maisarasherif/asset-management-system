@@ -74,21 +74,24 @@ export function AssetWorkspaceCertificates({
     const renewalLabel = renewal === "No renewal" ? renewal : renewal === "Not set" ? "Renewal not set" : `Renews every ${renewal}`;
     return (
       <TableCellText title={item.certificate_name}>
-        <RouterLink to={`/assets/${assetId}/components/${componentId}/certificates/${item.certificate_id}`}>
-          {item.certificate_name}
-        </RouterLink>
-        <Box fontSize="body-s" color="text-body-secondary">{renewalLabel}</Box>
+        <div className={item.archived_at ? "archived-certificate-name" : undefined}>
+          <RouterLink to={`/assets/${assetId}/components/${componentId}/certificates/${item.certificate_id}`}>
+            {item.certificate_name}
+          </RouterLink>
+        </div>
+        {!item.archived_at && <Box fontSize="body-s" color="text-body-secondary">{renewalLabel}</Box>}
       </TableCellText>
     );
   };
   const validityCell = (item: Certificate) => (
-    <StatusIndicator type={certificateStatusType(item.status)}>{humanizeEnum(item.status)}</StatusIndicator>
+    item.archived_at ? <StatusIndicator type="stopped">Archived</StatusIndicator> :
+      <StatusIndicator type={certificateStatusType(item.status)}>{humanizeEnum(item.status)}</StatusIndicator>
   );
   const expiryCell = (item: Certificate) => {
     const date = formatDate(item.expiry_date);
     return <>
       <Box>{date}</Box>
-      {date !== "Not set" && item.expiry_date && (
+      {date !== "Not set" && item.expiry_date && !item.archived_at && (
         <Box fontSize="body-s" color={item.status === "EXPIRED" ? "text-status-error" : "text-body-secondary"}>
           {certificateTimingLabel(item.expiry_date)}
         </Box>

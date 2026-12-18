@@ -223,6 +223,8 @@ func GetCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		response.ArchivedAt = certificate.ArchivedAt
+		response.ArchiveReason = certificate.ArchiveReason.String
 		c.JSON(http.StatusOK, response)
 	}
 }
@@ -268,7 +270,7 @@ func GetCertificatesByComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		filters := utils.ReadListFilters(c)
-		status := filters.Enum("status", "VALID", "EXPIRING_SOON", "EXPIRED", "PENDING")
+		status := filters.Enum("status", "VALID", "EXPIRING_SOON", "EXPIRED", "PENDING", "ARCHIVED")
 		sortBy := filters.Enum("sort", "RISK")
 		testID := filters.UUID("test_id")
 		search := filters.Text("search")
@@ -523,6 +525,10 @@ func UpdateCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "certificate not found"})
 			return
 		}
+		if existing.ArchivedAt != nil {
+			certificateConflict(c, archivedCertificateMessage)
+			return
+		}
 		if input.ExpectedRenewalVersion == nil || existing.RenewalVersion != *input.ExpectedRenewalVersion {
 			certificateConflict(c, staleCertificateMessage)
 			return
@@ -531,6 +537,11 @@ func UpdateCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 		componentID, err := utils.ParseUUID(input.ComponentID, "component_id")
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		if componentID != existing.ComponentID {
+			certificateConflict(c, fixedCertificateComponentMessage)
 			return
 		}
 
@@ -614,6 +625,9 @@ func DeleteCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		rows, err := queries.DeleteCertificate(ctx, certificateID)
 		if err != nil {
+			if certificateLifecycleConflict(c, err) {
+				return
+			}
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete certificate"})
 			return
 		}
@@ -686,6 +700,10 @@ func PatchCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "certificate not found"})
 			return
 		}
+		if existing.ArchivedAt != nil {
+			certificateConflict(c, archivedCertificateMessage)
+			return
+		}
 		if input.ExpectedRenewalVersion == nil || existing.RenewalVersion != *input.ExpectedRenewalVersion {
 			certificateConflict(c, staleCertificateMessage)
 			return
@@ -707,7 +725,10 @@ func PatchCertificate(pool *pgxpool.Pool) gin.HandlerFunc {
 				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 				return
 			}
-			componentID = parsedComponentID
+			if parsedComponentID != componentID {
+				certificateConflict(c, fixedCertificateComponentMessage)
+				return
+			}
 		}
 		if input.CertificateName != nil {
 			certificateName = *input.CertificateName
@@ -818,6 +839,11 @@ func UploadCertificateFile(pool *pgxpool.Pool) gin.HandlerFunc {
 				return
 			}
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch certificate"})
+			return
+		}
+
+		if existing.ArchivedAt != nil {
+			certificateConflict(c, archivedCertificateMessage)
 			return
 		}
 
@@ -1128,7 +1154,7 @@ func GetCertificatesWithContext(pool *pgxpool.Pool) gin.HandlerFunc {
 		queries := db.New(pool)
 
 		filters := utils.ReadListFilters(c)
-		status := filters.Enum("status", "VALID", "EXPIRING_SOON", "EXPIRED", "PENDING")
+		status := filters.Enum("status", "VALID", "EXPIRING_SOON", "EXPIRED", "PENDING", "ARCHIVED")
 		testID := filters.UUID("test_id")
 		search := filters.Text("search")
 		asset := filters.UUID("asset_id")
@@ -1138,8 +1164,9 @@ func GetCertificatesWithContext(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		now := time.Now()
+		includeArchived := asset != uuid.Nil && c.Query("include_archived") == "true"
 		certificates, err := queries.SearchCertificatesWithContext(ctx, db.SearchCertificatesWithContextParams{
-			FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: now.Format(time.DateOnly), FilterAsset: asset, FilterComponent: component, FilterCategory: category, PageLimit: limit, PageOffset: offset,
+			IncludeArchived: includeArchived, FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: now.Format(time.DateOnly), FilterAsset: asset, FilterComponent: component, FilterCategory: category, PageLimit: limit, PageOffset: offset,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch certificates"})
@@ -1149,7 +1176,7 @@ func GetCertificatesWithContext(pool *pgxpool.Pool) gin.HandlerFunc {
 			certificates[i].Status = currentCertificateStatusAt(certificates[i].Status, certificates[i].ExpiryDate, now)
 		}
 
-		total, err := queries.CountSearchCertificatesWithContext(ctx, db.CountSearchCertificatesWithContextParams{FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: now.Format(time.DateOnly), FilterAsset: asset, FilterComponent: component, FilterCategory: category})
+		total, err := queries.CountSearchCertificatesWithContext(ctx, db.CountSearchCertificatesWithContextParams{IncludeArchived: includeArchived, FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: now.Format(time.DateOnly), FilterAsset: asset, FilterComponent: component, FilterCategory: category})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count certificates"})
 			return

@@ -29,7 +29,7 @@ SELECT COUNT(*)::bigint AS total,
     COUNT(*) FILTER (WHERE status = 'INACTIVE' AND NOT quarantined)::bigint AS inactive,
     COUNT(*) FILTER (WHERE EXISTS (
         SELECT 1
-        FROM components c JOIN certificates cert USING (component_id)
+        FROM components c JOIN certificates cert ON c.component_id = cert.component_id AND cert.archived_at IS NULL
         WHERE c.asset_id = scoped_assets.asset_id
           AND (cert.expiry_date AT TIME ZONE 'UTC')::date <= $1::text::date + 30
     ))::bigint AS certificate_attention

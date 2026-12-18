@@ -85,6 +85,7 @@ const channelFacet = { key: "channel", label: "Channel", options: [
 ] };
 const statusFacet = { key: "status", label: "Status", options: [
   { value: "PENDING", label: "Pending" }, { value: "SENT", label: "Sent" },
+  { value: "SKIPPED", label: "Skipped" },
   { value: "FAILED", label: "Failed" },
 ] };
 const sourceFacet = { key: "source_type", label: "Source", options: [

@@ -26,6 +26,7 @@ import {
 import { ApiError } from "../../lib/api/client";
 import { PageError, PageLoading } from "../../components/shared/PageStates";
 import { CertificateIssuanceHistory } from "./CertificateIssuanceHistory";
+import { CertificateArchiveAction } from "./CertificateArchiveAction";
 import { GeneratedCertificateSigner } from "./GeneratedCertificateSigner";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
@@ -120,7 +121,7 @@ export function CertificateDetailPage({ inline }: {
   const competentPersonsQuery = useQuery({
     queryKey: ["competent-persons", "active"],
     queryFn: listActiveCompetentPersons,
-    enabled: isAdmin,
+    enabled: isAdmin && !certificateQuery.data?.archived_at,
   });
 
   const testTypeName = !certificateQuery.data?.test_id
@@ -393,6 +394,7 @@ function renderCertificateDetailPage({
   testTypeName,
   uploadPending,
 }: CertificateDetailPageViewProps) {
+  const canManage = isAdmin && !certificate.archived_at;
   return (
     <ContentLayout
       header={
@@ -406,7 +408,7 @@ function renderCertificateDetailPage({
               >
                 Back to asset
               </Button>}
-              {isAdmin && !embedded ? (
+              {canManage && !embedded ? (
                 <Button
                   onClick={() =>
                     navigate(
@@ -420,6 +422,7 @@ function renderCertificateDetailPage({
                   Edit certificate
                 </Button>
               ) : null}
+              {canManage && <CertificateArchiveAction certificateId={certificateId} />}
               <Button
                 disabled={downloadDisabled}
                 loading={downloadPending}
@@ -442,8 +445,8 @@ function renderCertificateDetailPage({
           <ColumnLayout columns={4} variant="text-grid">
             <div className="summary-row">
               <Box variant="awsui-key-label">Status</Box>
-              <StatusIndicator type={certificateStatusType(certificate.status)}>
-                {humanizeEnum(certificate.status)}
+              <StatusIndicator type={certificate.archived_at ? "stopped" : certificateStatusType(certificate.status)}>
+                {certificate.archived_at ? "Archived" : humanizeEnum(certificate.status)}
               </StatusIndicator>
             </div>
             <div className="summary-row">
@@ -459,6 +462,9 @@ function renderCertificateDetailPage({
               <Box>{certificate.issuing_authority || "Not set"}</Box>
             </div>
           </ColumnLayout>
+          {certificate.archived_at && <Box margin={{ top: "s" }} color="text-body-secondary">
+            Archived {formatDate(certificate.archived_at)}{certificate.archive_reason ? ` · ${certificate.archive_reason}` : ""}
+          </Box>}
         </Container>
 
         <ColumnLayout columns={2} variant="text-grid">
@@ -503,13 +509,13 @@ function renderCertificateDetailPage({
           </Container>
         </ColumnLayout>
 
-        {isAdmin ? <SegmentedControl label="Renewal document source" selectedId={renewalSource} onChange={({detail})=>onRenewalSourceChange(detail.selectedId)} options={[{id:"GENERATED",text:"Generate examination certificate",disabled:uploadPending || generatedIssuing},{id:"EXTERNAL",text:"Upload external document",disabled:uploadPending || generatedIssuing}]} /> : null}
+        {canManage ? <SegmentedControl label="Renewal document source" selectedId={renewalSource} onChange={({detail})=>onRenewalSourceChange(detail.selectedId)} options={[{id:"GENERATED",text:"Generate examination certificate",disabled:uploadPending || generatedIssuing},{id:"EXTERNAL",text:"Upload external document",disabled:uploadPending || generatedIssuing}]} /> : null}
 
-        {isAdmin && renewalSource === "GENERATED" ? (
+        {canManage && renewalSource === "GENERATED" ? (
           <GeneratedCertificateSigner key={certificateId} certificateId={certificateId} onIssuingChange={onGeneratedIssuingChange} issueDate={toDateInputValue(certificate.issue_date)} expiryDate={toDateInputValue(certificate.expiry_date)} validityMonths={selectedTestType?.validity_duration ?? null} requiresRenewal={selectedTypeRequiresExpiry} />
         ) : null}
 
-        {isAdmin && renewalSource === "EXTERNAL" ? (
+        {canManage && renewalSource === "EXTERNAL" ? (
           <Container
             header={<Header variant="h2">{selectedTypeRequiresExpiry ? "Renew/change certificate" : "Upload/change certificate"}</Header>}
           >

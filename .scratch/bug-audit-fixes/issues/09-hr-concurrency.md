@@ -43,4 +43,4 @@ If another person saves first, HR/Admin cancels the stale save and tells the ope
 
 #### Effect on other decisions
 
-This uses the same cancel-and-reopen behavior as the [certificate edit decision](./03-certificate-write.md) and applies it to the HR/Admin record and subject models. The [AMS archive decision](./04-inspection-history.md) applies to AMS equipment and certificates. Carry these HR/Admin write guards into [compliance type transitions](./17-type-transitions.md) and the disposition of unattached uploads into [storage recovery](./19-recovery-storage.md).
+This uses the same cancel-and-reopen behavior as the [certificate edit decision](./03-certificate-write.md) and applies it to the HR/Admin record and subject models. The [AMS inspection history decision](./04-inspection-history.md) applies to AMS equipment and certificates. Carry these HR/Admin write guards into [compliance type transitions](./17-type-transitions.md) and the disposition of unattached uploads into [storage recovery](./19-recovery-storage.md).

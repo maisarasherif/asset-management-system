@@ -15,12 +15,12 @@ SELECT
     maintenance_notes,
     created_at,
     updated_at
-FROM certificates
+FROM certificates WHERE archived_at IS NULL
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2;
 
 -- name: CountCertificates :one
-SELECT COUNT(*) FROM certificates;
+SELECT COUNT(*) FROM certificates WHERE archived_at IS NULL;
 
 -- name: GetCertificatesByComponentIDPaginated :many
 SELECT
@@ -38,7 +38,8 @@ SELECT
     imca_d018,
     maintenance_notes,
     created_at,
-    updated_at
+    updated_at,
+    archived_at
 FROM certificates
 WHERE component_id = sqlc.arg(component_id)
 ORDER BY created_at DESC
@@ -72,7 +73,8 @@ SELECT
     maintenance_notes,
     created_at,
     updated_at,
-    renewal_version
+    renewal_version,
+    archived_at, archive_reason
 FROM certificates
 WHERE certificate_id = $1
 LIMIT 1;
@@ -133,7 +135,7 @@ SET component_id = sqlc.arg(component_id),
     imca_d018 = sqlc.arg(imca_d018),
     maintenance_notes = sqlc.arg(maintenance_notes),
     updated_at = NOW()
-WHERE certificates.certificate_id = sqlc.arg(certificate_id)
+WHERE archived_at IS NULL AND certificates.certificate_id = sqlc.arg(certificate_id)
   AND renewal_version = sqlc.arg(expected_renewal_version)
   AND NOT EXISTS (SELECT 1 FROM certificate_issuances ci
                   WHERE ci.certificate_id = certificates.certificate_id AND ci.state = 'COMPLETED');
@@ -149,7 +151,7 @@ SET component_id = sqlc.arg(component_id),
     imca_d018 = sqlc.arg(imca_d018),
     maintenance_notes = sqlc.arg(maintenance_notes),
     updated_at = NOW()
-WHERE certificates.certificate_id = sqlc.arg(certificate_id)
+WHERE archived_at IS NULL AND certificates.certificate_id = sqlc.arg(certificate_id)
   AND renewal_version = sqlc.arg(expected_renewal_version)
   AND (component_id, certificate_name, external_number, issuing_authority, test_id, imca_ref, imca_d018, maintenance_notes)
       IS DISTINCT FROM (sqlc.arg(component_id), sqlc.arg(certificate_name), sqlc.arg(external_number),
@@ -162,7 +164,7 @@ SELECT EXISTS (SELECT 1 FROM certificate_issuances WHERE certificate_id = $1 AND
 -- name: UpdateCertificateFile :execrows
 UPDATE certificates
 SET certificate_file = sqlc.arg(certificate_file), updated_at = NOW()
-WHERE certificates.certificate_id = sqlc.arg(certificate_id)
+WHERE archived_at IS NULL AND certificates.certificate_id = sqlc.arg(certificate_id)
   AND renewal_version = sqlc.arg(expected_renewal_version)
   AND NOT EXISTS (SELECT 1 FROM certificate_issuances ci
                   WHERE ci.certificate_id = certificates.certificate_id AND ci.state = 'COMPLETED');
@@ -188,7 +190,7 @@ SELECT
     created_at,
     updated_at
 FROM certificates
-WHERE expiry_date <= $1 AND expiry_date >= NOW()
+WHERE archived_at IS NULL AND expiry_date <= $1 AND expiry_date >= NOW()
 ORDER BY expiry_date ASC;
 
 -- name: GetExpiringCertificatesWithContext :many
@@ -207,7 +209,7 @@ SELECT
 FROM certificates cert
 JOIN components comp ON comp.component_id = cert.component_id
 JOIN assets asset ON asset.asset_id = comp.asset_id
-WHERE cert.expiry_date <= $1
+WHERE cert.archived_at IS NULL AND cert.expiry_date <= $1
 ORDER BY cert.expiry_date ASC;
 
 -- name: GetAllCertificatesWithContextPaginated :many
@@ -233,11 +235,12 @@ SELECT
 FROM certificates cert
 JOIN components comp ON comp.component_id = cert.component_id
 JOIN assets asset ON asset.asset_id = comp.asset_id
+WHERE cert.archived_at IS NULL
 ORDER BY cert.expiry_date ASC
 LIMIT $1 OFFSET $2;
 
 -- name: CountAllCertificatesWithContext :one
-SELECT COUNT(*) FROM certificates;
+SELECT COUNT(*) FROM certificates WHERE archived_at IS NULL;
 
 -- name: GetAssetComponentCertificateSheetRows :many
 SELECT
@@ -259,7 +262,7 @@ JOIN assets asset ON asset.asset_id = comp.asset_id
 LEFT JOIN categories cat ON cat.category_id = comp.category_id
 LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
 LEFT JOIN template_components tc ON tc.template_component_id = comp.template_component_id
-LEFT JOIN certificates cert ON cert.component_id = comp.component_id
+LEFT JOIN certificates cert ON cert.component_id = comp.component_id AND cert.archived_at IS NULL
 LEFT JOIN test_types test ON test.test_id = cert.test_id
 LEFT JOIN template_component_tests tct ON tct.template_component_test_id = cert.template_component_test_id
 WHERE comp.asset_id = $1
@@ -353,7 +356,7 @@ UPDATE certificates
 SET issue_date = $1, expiry_date = $2, issuing_authority = $3,
     imca_ref = $4, imca_d018 = $5, maintenance_notes = $6,
     status = $7, updated_at = NOW()
-WHERE certificate_id = $8;
+WHERE archived_at IS NULL AND certificate_id = $8;
 
 -- name: CreateCertificateUploadAuditEntry :execrows
 INSERT INTO certificate_upload_audit (
@@ -389,18 +392,20 @@ SELECT
     imca_d018,
     maintenance_notes,
     created_at,
-    updated_at
+    updated_at,
+    archived_at
 FROM certificates
 WHERE component_id = sqlc.arg(component_id)
   AND strpos(lower(concat_ws(' ', display_id, certificate_name, issuing_authority, imca_ref)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_status)::text = '' OR sqlc.arg(filter_status) = CASE
+      WHEN archived_at IS NOT NULL THEN 'ARCHIVED'
       WHEN expiry_date IS NULL THEN COALESCE(NULLIF(status, ''), 'PENDING')
       WHEN (expiry_date AT TIME ZONE 'UTC')::date < sqlc.arg(as_of)::text::date THEN 'EXPIRED'
       WHEN (expiry_date AT TIME ZONE 'UTC')::date <= sqlc.arg(as_of)::text::date + 30 THEN 'EXPIRING_SOON'
       ELSE 'VALID'
   END)
   AND (sqlc.arg(filter_test)::uuid = '00000000-0000-0000-0000-000000000000' OR test_id = sqlc.arg(filter_test))
-ORDER BY
+ORDER BY archived_at IS NOT NULL,
     CASE WHEN sqlc.arg(sort_by_risk)::boolean THEN CASE
         WHEN expiry_date IS NOT NULL AND (expiry_date AT TIME ZONE 'UTC')::date < sqlc.arg(as_of)::text::date THEN 0
         WHEN expiry_date IS NOT NULL AND (expiry_date AT TIME ZONE 'UTC')::date <= sqlc.arg(as_of)::text::date + 30 THEN 1
@@ -419,6 +424,7 @@ FROM certificates
 WHERE component_id = sqlc.arg(component_id)
   AND strpos(lower(concat_ws(' ', display_id, certificate_name, issuing_authority, imca_ref)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_status)::text = '' OR sqlc.arg(filter_status) = CASE
+      WHEN archived_at IS NOT NULL THEN 'ARCHIVED'
       WHEN expiry_date IS NULL THEN COALESCE(NULLIF(status, ''), 'PENDING')
       WHEN (expiry_date AT TIME ZONE 'UTC')::date < sqlc.arg(as_of)::text::date THEN 'EXPIRED'
       WHEN (expiry_date AT TIME ZONE 'UTC')::date <= sqlc.arg(as_of)::text::date + 30 THEN 'EXPIRING_SOON'
@@ -434,6 +440,7 @@ SELECT
     cert.issue_date,
     cert.expiry_date,
     cert.status,
+    cert.archived_at,
     cert.issuing_authority,
     cert.test_id AS test_id,
     cert.imca_ref,
@@ -449,8 +456,10 @@ SELECT
 FROM certificates cert
 JOIN components comp ON comp.component_id = cert.component_id
 JOIN assets asset ON asset.asset_id = comp.asset_id
-WHERE strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, cert.imca_ref, comp.name, asset.name)), lower(sqlc.arg(search_text)::text)) > 0
+WHERE (cert.archived_at IS NULL OR sqlc.arg(include_archived)::boolean)
+  AND strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, cert.imca_ref, comp.name, asset.name)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_status)::text = '' OR sqlc.arg(filter_status) = CASE
+      WHEN cert.archived_at IS NOT NULL THEN 'ARCHIVED'
       WHEN cert.expiry_date IS NULL THEN COALESCE(NULLIF(cert.status, ''), 'PENDING')
       WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date < sqlc.arg(as_of)::text::date THEN 'EXPIRED'
       WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date <= sqlc.arg(as_of)::text::date + 30 THEN 'EXPIRING_SOON'
@@ -468,8 +477,10 @@ SELECT COUNT(*)
 FROM certificates cert
 JOIN components comp ON comp.component_id = cert.component_id
 JOIN assets asset ON asset.asset_id = comp.asset_id
-WHERE strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, cert.imca_ref, comp.name, asset.name)), lower(sqlc.arg(search_text)::text)) > 0
+WHERE (cert.archived_at IS NULL OR sqlc.arg(include_archived)::boolean)
+  AND strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, cert.imca_ref, comp.name, asset.name)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_status)::text = '' OR sqlc.arg(filter_status) = CASE
+      WHEN cert.archived_at IS NOT NULL THEN 'ARCHIVED'
       WHEN cert.expiry_date IS NULL THEN COALESCE(NULLIF(cert.status, ''), 'PENDING')
       WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date < sqlc.arg(as_of)::text::date THEN 'EXPIRED'
       WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date <= sqlc.arg(as_of)::text::date + 30 THEN 'EXPIRING_SOON'
@@ -509,6 +520,7 @@ WITH scoped_asset AS (
     END AS status
     FROM scoped_asset a JOIN components c USING (asset_id)
     JOIN certificates cert USING (component_id)
+    WHERE cert.archived_at IS NULL
 )
 SELECT
     CASE WHEN a.asset_kind = 'SINGLE_EQUIPMENT' THEN 1 ELSE cc.components END::bigint AS component_count,
@@ -520,3 +532,21 @@ SELECT
 FROM scoped_asset a CROSS JOIN component_counts cc
 LEFT JOIN current_certificates ON true
 GROUP BY a.asset_kind, cc.components, cc.all_components;
+
+-- name: LockCertificateForArchive :one
+SELECT archived_at FROM certificates WHERE certificate_id = $1 FOR UPDATE;
+
+-- name: GetCertificateArchiveBlocker :one
+SELECT issuance_id, state, cleanup_state FROM certificate_issuances
+WHERE certificate_id = $1
+  AND (state IN ('APPROVED', 'PROCESSING', 'FAILED')
+    OR (state = 'ABANDONED' AND cleanup_state IN ('PENDING', 'FAILED')))
+ORDER BY approved_at, issuance_id LIMIT 1;
+
+-- name: ArchiveCertificate :exec
+UPDATE certificates SET archived_at = clock_timestamp(), archived_by = sqlc.arg(actor_id),
+    archive_reason = sqlc.arg(reason), updated_at = NOW()
+WHERE certificate_id = sqlc.arg(certificate_id) AND archived_at IS NULL;
+
+-- name: CertificateReminderIsActive :one
+SELECT EXISTS (SELECT 1 FROM certificates WHERE certificate_id = $1 AND archived_at IS NULL);

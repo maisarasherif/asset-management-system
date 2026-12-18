@@ -492,7 +492,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"main_category_name\": \"Main {{runSuffix}}\",\n  \"description\": \"Main category for smoke test\",\n  \"sort_order\": 100\n}"
+              "raw": "{\n  \"main_category_name\": \"Main {{runSuffix}}\",\n  \"description\": \"Main category for smoke test\",\n  \"sort_order\": 97203\n}"
             },
             "url": "{{baseUrl}}/main-category"
           },
@@ -777,7 +777,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"main_category_name\": \"Main Updated {{runSuffix}}\",\n  \"description\": \"Scoped main category for smoke test\",\n  \"sort_order\": 901\n}"
+              "raw": "{\n  \"main_category_name\": \"Main Updated {{runSuffix}}\",\n  \"description\": \"Scoped main category for smoke test\",\n  \"sort_order\": 97203\n}"
             },
             "url": "{{baseUrl}}/catalog-scope/{{catalog_scope_id}}/main-category"
           },
@@ -2477,10 +2477,20 @@
           ]
         },
         {
-          "name": "Delete Limited Category Certificate",
+          "name": "Archive Limited Category Certificate",
           "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/certificate/{{limited_certificate_id}}"
+            "method": "POST",
+            "url": "{{baseUrl}}/certificate/{{limited_certificate_id}}/archive",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Isolated fixture finished\"\n}"
+            }
           },
           "event": [
             {
@@ -2495,46 +2505,20 @@
           ]
         },
         {
-          "name": "Delete Certificate",
+          "name": "Archive Certificate",
           "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/certificate/{{certificate_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
+            "method": "POST",
+            "url": "{{baseUrl}}/certificate/{{certificate_id}}/archive",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Isolated fixture finished\"\n}"
             }
-          ]
-        },
-        {
-          "name": "Delete Component",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/component/{{component_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete Manual Asset",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/asset/{{asset_id}}"
           },
           "event": [
             {
@@ -2572,24 +2556,6 @@
       "name": "05 Cleanup",
       "item": [
         {
-          "name": "Delete Templated Asset",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/asset/{{templated_asset_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Delete Manual Template",
           "request": {
             "method": "DELETE",
@@ -2608,7 +2574,7 @@
           ]
         },
         {
-          "name": "Delete Configured Template",
+          "name": "Reject deletion of the template still linked to the retained asset",
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/template/{{configured_template_id}}"
@@ -2619,104 +2585,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.response.to.have.status(200);"
+                  "pm.response.to.have.status(409);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Delete Catalog Scope Category",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/catalog-scope-category/{{scope_category_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete Category",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/category/{{category_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete Catalog Scope Main Category",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/catalog-scope-main-category/{{scope_main_category_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete Main Category",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/main-category/{{main_category_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete Test Type",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/test-type/{{test_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.response.to.have.status(200);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete One-Time Test Certificate Type",
+          "name": "Reject deleting the type of a retained one-time certificate",
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/test-type/{{one_time_test_id}}"
@@ -2727,7 +2603,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.response.to.have.status(200);"
+                  "pm.response.to.have.status(409);"
                 ]
               }
             }

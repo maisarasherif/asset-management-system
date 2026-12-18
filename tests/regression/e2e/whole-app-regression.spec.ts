@@ -96,17 +96,10 @@ interface RegressionFixture {
   certificateName: string;
   templateId: string;
   templateName: string;
-  categoryId: string;
   categoryName: string;
-  mainCategoryId: string;
   mainCategoryName: string;
-  scopeMainCategoryId: string;
-  scopeCategoryId: string;
-  testId: string;
   testName: string;
-  oneTimeTestId: string;
   oneTimeTestName: string;
-  competencyCategoryId: string;
   accessId: string;
 }
 
@@ -255,7 +248,7 @@ async function createRegressionFixture(
     "/catalog-scopes/default",
   );
 
-  const scopeMainCategory = await postJson<CreatedScopeMainCategory>(
+  await postJson<CreatedScopeMainCategory>(
     request,
     token,
     `/catalog-scope/${defaultScope.scope_id}/main-category`,
@@ -423,17 +416,10 @@ async function createRegressionFixture(
     certificateName: certificate.certificate_name,
     templateId: template.template_id,
     templateName,
-    categoryId: category.category_id,
     categoryName,
-    mainCategoryId: mainCategory.main_category_id,
     mainCategoryName,
-    scopeMainCategoryId: scopeMainCategory.scope_main_category_id,
-    scopeCategoryId: scopeCategory.scope_category_id,
-    testId: testType.test_id,
     testName,
-    oneTimeTestId: oneTimeTestType.test_id,
     oneTimeTestName,
-    competencyCategoryId: competencyCategory.competency_category_id,
     accessId: access.access_id,
   };
 }
@@ -448,27 +434,7 @@ async function cleanupRegressionFixture(
 
   const token = await loginApi(request);
 
-  await deleteIfPresent(request, token, `/asset/${fixture.warehouseAssetId}`);
-  await deleteIfPresent(request, token, `/asset/${fixture.assetId}`);
-  await deleteIfPresent(request, token, `/template/${fixture.templateId}`);
-  await deleteIfPresent(
-    request,
-    token,
-    `/catalog-scope-category/${fixture.scopeCategoryId}`,
-  );
-  await deleteIfPresent(request, token, `/category/${fixture.categoryId}`);
-  await deleteIfPresent(
-    request,
-    token,
-    `/catalog-scope-main-category/${fixture.scopeMainCategoryId}`,
-  );
-  await deleteIfPresent(
-    request,
-    token,
-    `/main-category/${fixture.mainCategoryId}`,
-  );
-  await deleteIfPresent(request, token, `/test-type/${fixture.testId}`);
-  await deleteIfPresent(request, token, `/test-type/${fixture.oneTimeTestId}`);
+  // The isolated runner drops retained equipment, certificates and their dependencies with the database.
   await deleteIfPresent(
     request,
     token,

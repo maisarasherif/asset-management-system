@@ -244,6 +244,7 @@
               "  pm.expect(order.due_date).to.equal(null);",
               "  pm.expect(order.assignee_id).to.equal(null);",
               "  pm.collectionVariables.set(\"inspection\", order.work_order_id);",
+              "  pm.collectionVariables.set(\"archiveCertificate\", order.certificate_id);",
               "});"
             ]
           }
@@ -333,6 +334,152 @@
               "  const body = pm.response.json();",
               "  pm.expect(body.meta.total).to.equal(1);",
               "  pm.expect(body.data[0].work_order_id).to.equal(pm.collectionVariables.get(\"repair\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject permanent deletion of an inspection certificate",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/certificate/{{archiveCertificate}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reject permanent deletion of an inspection certificate\", () => {",
+              "  pm.response.to.have.status(409);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Archive the certificate with its active inspection",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/certificate/{{archiveCertificate}}/archive",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Inspection certificate retired\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Archive the certificate with its active inspection\", () => {",
+              "  pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retain the cancelled inspection under its original equipment",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/work-orders/{{inspection}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Retain the cancelled inspection under its original equipment\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.include({",
+              "    status: 'CANCELLED', asset_id: pm.collectionVariables.get('asset'),",
+              "    certificate_id: pm.collectionVariables.get('archiveCertificate'), completion_notes: 'Inspection certificate retired'",
+              "  });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Exclude the archived certificate from active tracking",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/certificates/dashboard?asset_id={{asset}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Exclude the archived certificate from active tracking\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().meta.total).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List the dimmed certificate data in the equipment workspace",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/certificates/dashboard?asset_id={{asset}}&include_archived=true"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"List the dimmed certificate data in the equipment workspace\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const certificate = pm.response.json().data[0];",
+              "  pm.expect(certificate.certificate_id).to.equal(pm.collectionVariables.get('archiveCertificate'));",
+              "  pm.expect(certificate.archived_at).to.be.a('string');",
               "});"
             ]
           }

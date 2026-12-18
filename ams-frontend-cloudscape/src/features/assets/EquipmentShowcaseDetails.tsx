@@ -36,7 +36,7 @@ export function EquipmentShowcaseDetails({ asset, onEdit }: { asset: Asset; onEd
   });
   const certificates = useQuery({
     queryKey: ["certificates", "showcase", assetId, page],
-    queryFn: () => listCertificatesWithContext(page, 10, { asset_id: assetId }),
+    queryFn: () => listCertificatesWithContext(page, 10, { asset_id: assetId, include_archived: "true" }),
   });
   const download = useMutation({
     mutationFn: getCertificateDownloadUrl,
@@ -119,17 +119,20 @@ export function EquipmentShowcaseDetails({ asset, onEdit }: { asset: Asset; onEd
           pagesCount={certificates.data!.meta.total_pages} onChange={({ detail }) => setPage(detail.currentPageIndex)} />}
         columnDefinitions={[
           { id: "name", header: "Certificate", cell: certificate =>
-            <Button variant="inline-link" onClick={() => setEditor({ kind: "view", certificate })}>{certificate.certificate_name}</Button> },
+            <div className={certificate.archived_at ? "archived-certificate-name" : undefined}>
+              <Button variant="inline-link" onClick={() => setEditor({ kind: "view", certificate })}>{certificate.certificate_name}</Button>
+            </div> },
           { id: "target", header: "Applies to", cell: certificate => certificate.component_name },
           { id: "status", header: "Validity", cell: certificate =>
-            <StatusIndicator type={certificateStatusType(certificate.status)}>{humanizeEnum(certificate.status)}</StatusIndicator> },
+            certificate.archived_at ? <StatusIndicator type="stopped">Archived</StatusIndicator> :
+              <StatusIndicator type={certificateStatusType(certificate.status)}>{humanizeEnum(certificate.status)}</StatusIndicator> },
           { id: "expiry", header: "Expiry", cell: certificate => formatDate(certificate.expiry_date) },
           { id: "actions", header: "Actions", minWidth: 195, cell: certificate =>
             <SpaceBetween direction="horizontal" size="s">
               <Button variant="inline-link" disabled={!certificate.certificate_file}
                 onClick={() => download.mutate(certificate.certificate_id)}>View file</Button>
-              {isAdmin && <Button variant="inline-link" onClick={() => setEditor({ kind: "edit", certificate })}>Edit</Button>}
-              {isAdmin && <Button variant="inline-link" onClick={() => setEditor({ kind: "renew", certificate })}>Renew</Button>}
+              {isAdmin && !certificate.archived_at && <Button variant="inline-link" onClick={() => setEditor({ kind: "edit", certificate })}>Edit</Button>}
+              {isAdmin && !certificate.archived_at && <Button variant="inline-link" onClick={() => setEditor({ kind: "renew", certificate })}>Renew</Button>}
             </SpaceBetween> },
         ]} />
       {editor && <Modal visible size="max" onDismiss={close}

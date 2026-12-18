@@ -792,7 +792,7 @@ func (q *Queries) ListCertificateIssuances(ctx context.Context, arg ListCertific
 }
 
 const lockCertificateForApproval = `-- name: LockCertificateForApproval :one
-SELECT renewal_version FROM certificates WHERE certificate_id = $1 FOR UPDATE
+SELECT renewal_version FROM certificates WHERE certificate_id = $1 AND archived_at IS NULL FOR UPDATE
 `
 
 func (q *Queries) LockCertificateForApproval(ctx context.Context, certificateID uuid.UUID) (int64, error) {
@@ -903,7 +903,7 @@ func (q *Queries) LockProcessingIssuance(ctx context.Context, arg LockProcessing
 const publishIssuedCertificate = `-- name: PublishIssuedCertificate :execrows
 UPDATE certificates SET certificate_file = $1, issue_date = $2,
  expiry_date = $3, status = $4, updated_at = NOW()
-WHERE certificate_id = $5 AND renewal_version = $6
+WHERE certificate_id = $5 AND archived_at IS NULL AND renewal_version = $6
 AND EXISTS (SELECT 1 FROM ams_accounts u WHERE u.user_id = $7 AND u.product_status = 'ACTIVE' AND u.status = 'ACTIVE'
  AND (u.role = 'SUPER_ADMIN' OR (u.role = 'ADMIN' AND ($8::TEXT = 'EXTERNAL' OR ($9::TEXT = 'ACCOUNT' AND $10::UUID = u.user_id)))))
 `

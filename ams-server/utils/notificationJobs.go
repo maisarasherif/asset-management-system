@@ -72,6 +72,9 @@ type NotificationEmailWorker struct {
 }
 
 func (w *NotificationEmailWorker) Work(ctx context.Context, job *river.Job[NotificationEmailArgs]) error {
+	if skip, err := skipArchivedCertificateReminder(ctx, w.pool, job.Args.SourceType, job.Args.SourceID, job.Args.DeliveryID); skip || err != nil {
+		return err
+	}
 	if err := SendHTMLMail(job.Args.ToAddress, job.Args.Subject, job.Args.Body); err != nil {
 		w.recordEmailDeliveryFailure(ctx, job, err)
 		return fmt.Errorf("notification email delivery failed: %w", err)
@@ -112,6 +115,9 @@ type NotificationClickUpWorker struct {
 }
 
 func (w *NotificationClickUpWorker) Work(ctx context.Context, job *river.Job[NotificationClickUpArgs]) error {
+	if skip, err := skipArchivedCertificateReminder(ctx, w.pool, job.Args.SourceType, job.Args.SourceID, job.Args.DeliveryID); skip || err != nil {
+		return err
+	}
 	assignees := job.Args.Assignees
 	if assignees == nil {
 		assignees = clickUpAssignees()
@@ -154,6 +160,26 @@ func (w *NotificationClickUpWorker) Work(ctx context.Context, job *river.Job[Not
 		Msg("notification ClickUp task created")
 
 	return nil
+}
+
+func skipArchivedCertificateReminder(ctx context.Context, pool *pgxpool.Pool, source, sourceID, deliveryID string) (bool, error) {
+	if source != NotificationSourceCertificateExpiry {
+		return false, nil
+	}
+	id, err := uuid.Parse(sourceID)
+	if err != nil {
+		return false, fmt.Errorf("invalid certificate id in reminder: %w", err)
+	}
+	q := db.New(pool)
+	active, err := q.CertificateReminderIsActive(ctx, id)
+	if err != nil || active {
+		return false, err
+	}
+	delivery, err := uuid.Parse(deliveryID)
+	if err != nil {
+		return false, fmt.Errorf("invalid archived certificate reminder delivery id: %w", err)
+	}
+	return true, q.MarkArchivedCertificateReminderSkipped(ctx, delivery)
 }
 
 func (w *NotificationClickUpWorker) recordClickUpDeliveryFailure(ctx context.Context, job *river.Job[NotificationClickUpArgs], sendErr error) {

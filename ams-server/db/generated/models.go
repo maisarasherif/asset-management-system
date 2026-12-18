@@ -132,24 +132,27 @@ type Category struct {
 }
 
 type Certificate struct {
-	CertificateName         string     `json:"certificate_name"`
-	IssueDate               *time.Time `json:"issue_date"`
-	ExpiryDate              *time.Time `json:"expiry_date"`
-	CertificateFile         string     `json:"certificate_file"`
-	IssuingAuthority        string     `json:"issuing_authority"`
-	Status                  string     `json:"status"`
-	ImcaRef                 string     `json:"imca_ref"`
-	ImcaD018                string     `json:"imca_d018"`
-	MaintenanceNotes        string     `json:"maintenance_notes"`
-	CreatedAt               time.Time  `json:"created_at"`
-	UpdatedAt               time.Time  `json:"updated_at"`
-	CertificateID           uuid.UUID  `json:"certificate_id"`
-	DisplayID               string     `json:"display_id"`
-	ComponentID             uuid.UUID  `json:"component_id"`
-	TestID                  uuid.UUID  `json:"test_id"`
-	TemplateComponentTestID *uuid.UUID `json:"template_component_test_id"`
-	RenewalVersion          int64      `json:"renewal_version"`
-	ExternalNumber          string     `json:"external_number"`
+	CertificateName         string      `json:"certificate_name"`
+	IssueDate               *time.Time  `json:"issue_date"`
+	ExpiryDate              *time.Time  `json:"expiry_date"`
+	CertificateFile         string      `json:"certificate_file"`
+	IssuingAuthority        string      `json:"issuing_authority"`
+	Status                  string      `json:"status"`
+	ImcaRef                 string      `json:"imca_ref"`
+	ImcaD018                string      `json:"imca_d018"`
+	MaintenanceNotes        string      `json:"maintenance_notes"`
+	CreatedAt               time.Time   `json:"created_at"`
+	UpdatedAt               time.Time   `json:"updated_at"`
+	CertificateID           uuid.UUID   `json:"certificate_id"`
+	DisplayID               string      `json:"display_id"`
+	ComponentID             uuid.UUID   `json:"component_id"`
+	TestID                  uuid.UUID   `json:"test_id"`
+	TemplateComponentTestID *uuid.UUID  `json:"template_component_test_id"`
+	RenewalVersion          int64       `json:"renewal_version"`
+	ExternalNumber          string      `json:"external_number"`
+	ArchivedAt              *time.Time  `json:"archived_at"`
+	ArchivedBy              *uuid.UUID  `json:"archived_by"`
+	ArchiveReason           pgtype.Text `json:"archive_reason"`
 }
 
 type CertificateCompetencyCategory struct {
@@ -448,14 +451,19 @@ type HrAdminVehicle struct {
 }
 
 type InspectionWorkOrder struct {
-	WorkOrderID   uuid.UUID   `json:"work_order_id"`
-	DisplayID     string      `json:"display_id"`
-	CertificateID uuid.UUID   `json:"certificate_id"`
-	Status        string      `json:"status"`
-	DueDate       pgtype.Date `json:"due_date"`
-	CreatedAt     time.Time   `json:"created_at"`
-	ClosedAt      *time.Time  `json:"closed_at"`
-	IssuanceID    *uuid.UUID  `json:"issuance_id"`
+	WorkOrderID        uuid.UUID   `json:"work_order_id"`
+	DisplayID          string      `json:"display_id"`
+	CertificateID      uuid.UUID   `json:"certificate_id"`
+	Status             string      `json:"status"`
+	DueDate            pgtype.Date `json:"due_date"`
+	CreatedAt          time.Time   `json:"created_at"`
+	ClosedAt           *time.Time  `json:"closed_at"`
+	IssuanceID         *uuid.UUID  `json:"issuance_id"`
+	CancelledBy        *uuid.UUID  `json:"cancelled_by"`
+	CancellationReason pgtype.Text `json:"cancellation_reason"`
+	EquipmentName      pgtype.Text `json:"equipment_name"`
+	ComponentName      pgtype.Text `json:"component_name"`
+	CertificateName    pgtype.Text `json:"certificate_name"`
 }
 
 type MainCategory struct {

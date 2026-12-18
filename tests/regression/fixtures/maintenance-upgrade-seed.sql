@@ -26,3 +26,24 @@ INSERT INTO river_job VALUES
     (1, 'notification_email', '{"source_type":"routine_maintenance","source_id":"eb000000-0000-4000-8000-000000000001"}'),
     (2, 'notification_email', '{"source_type":"certificate_expiry","source_id":"eb000000-0000-4000-8000-000000000001"}'),
     (3, 'notification_clickup', '{"source_type":"hr_admin_compliance_expiry","source_id":"eb000000-0000-4000-8000-000000000001"}');
+
+INSERT INTO main_categories (main_category_id, display_id, main_category_name, sort_order)
+VALUES ('ed000000-0000-4000-8000-000000000001', '9901', 'Upgrade inspection', 9901);
+INSERT INTO categories (category_id, display_id, main_category_id, category_name, sort_order)
+VALUES ('ed000000-0000-4000-8000-000000000002', '9901', 'ed000000-0000-4000-8000-000000000001', 'Upgrade component type', 9901);
+INSERT INTO test_types (test_id, display_id, test_name, validity_duration)
+VALUES ('ed000000-0000-4000-8000-000000000003', '9901', 'Upgrade inspection test', 12);
+INSERT INTO catalog_scopes (scope_id, display_id, scope_name)
+VALUES ('ed000000-0000-4000-8000-000000000007', '9901', 'Archive upgrade scope');
+INSERT INTO catalog_scope_main_categories (display_id, scope_id, main_category_id, sort_order)
+VALUES ('9901', 'ed000000-0000-4000-8000-000000000007', 'ed000000-0000-4000-8000-000000000001', 9901);
+INSERT INTO catalog_scope_categories (scope_category_id, display_id, scope_id, main_category_id, category_id, sort_order)
+VALUES ('ed000000-0000-4000-8000-000000000008', '9901', 'ed000000-0000-4000-8000-000000000007',
+        'ed000000-0000-4000-8000-000000000001', 'ed000000-0000-4000-8000-000000000002', 9901);
+INSERT INTO components (component_id, display_id, asset_id, category_id, scope_category_id, name, safety_critical)
+VALUES ('ed000000-0000-4000-8000-000000000004', '9901', 'ea000000-0000-4000-8000-000000000003',
+        'ed000000-0000-4000-8000-000000000002', 'ed000000-0000-4000-8000-000000000008', 'Original upgrade component', 'NO');
+INSERT INTO certificates (certificate_id, display_id, component_id, certificate_name, issue_date, expiry_date, status, test_id)
+VALUES ('ed000000-0000-4000-8000-000000000005', '9901', 'ed000000-0000-4000-8000-000000000004',
+        'Archive upgrade certificate', now() - interval '1 day', now() + interval '5 days', 'EXPIRING_SOON',
+        'ed000000-0000-4000-8000-000000000003');

@@ -49,6 +49,6 @@ A certificate save based on an earlier version is cancelled. Tell the operator t
 
 The earlier AMS access decision governs each writer and the final publication check. Client downloads continue to follow the parent asset's permanent project ID. Carry the version fence into the open decisions for [inspection and issuance history](./04-inspection-history.md), [stable template test identity](./08-template-consistency.md), [renewal evidence](./14-evidence-input.md), [inspection cycle closure](./16-inspection-cycle.md), and [storage recovery](./19-recovery-storage.md). Deliberate certificate type transitions have their own decision. [In-use type changes](./17-type-transitions.md)
 
-### 13 December 2026 · Archive dependency
+### Certificate archive dependency
 
-A version match permits a write only while the certificate and applicable parent equipment are active. If the certificate or equipment was archived, cancel the write and show that the target is archived. Authorized staff can open retained history through the existing history views. The archive decision also limits equipment corrections for certificates with history to a separate certificate. [Preserve inspection and issuance history when equipment changes](./04-inspection-history.md)
+A version match permits a write only while the certificate is active and its parent equipment exists. Cancel a save after archive and keep retained history available to authorized staff through the original component or work-order history. The component assignment is fixed at creation for every certificate. [Preserve inspection and issuance history when equipment changes](./04-inspection-history.md)

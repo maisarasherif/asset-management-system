@@ -26,7 +26,7 @@ func GetCertificateNotificationTasks(pool *pgxpool.Pool) gin.HandlerFunc {
 		search := filters.Text("search")
 		filterSource := filters.Enum("source_type", "certificate_expiry", "routine_maintenance", "hr_admin_compliance_expiry")
 		filterChannel := filters.Enum("channel", "EMAIL", "CLICKUP")
-		filterStatus := filters.Enum("status", "PENDING", "SENT", "FAILED")
+		filterStatus := filters.Enum("status", "PENDING", "SENT", "FAILED", "SKIPPED")
 		if !filters.Valid() {
 			return
 		}
@@ -98,7 +98,7 @@ func GetHRAdminNotificationTasks(pool *pgxpool.Pool) gin.HandlerFunc {
 		search := filters.Text("search")
 		filterSource := filters.Enum("source_type", "certificate_expiry", "routine_maintenance", "hr_admin_compliance_expiry")
 		filterChannel := filters.Enum("channel", "EMAIL", "CLICKUP")
-		filterStatus := filters.Enum("status", "PENDING", "SENT", "FAILED")
+		filterStatus := filters.Enum("status", "PENDING", "SENT", "FAILED", "SKIPPED")
 		if !filters.Valid() {
 			return
 		}
@@ -170,7 +170,7 @@ func GetCertificateNotificationFailures(pool *pgxpool.Pool) gin.HandlerFunc {
 		search := filters.Text("search")
 		filterSource := filters.Enum("source_type", "certificate_expiry", "routine_maintenance", "hr_admin_compliance_expiry")
 		filterChannel := filters.Enum("channel", "EMAIL", "CLICKUP")
-		filterStatus := filters.Enum("status", "PENDING", "SENT", "FAILED")
+		filterStatus := filters.Enum("status", "PENDING", "SENT", "FAILED", "SKIPPED")
 		if !filters.Valid() {
 			return
 		}
@@ -240,7 +240,7 @@ func GetHRAdminNotificationFailures(pool *pgxpool.Pool) gin.HandlerFunc {
 		search := filters.Text("search")
 		filterSource := filters.Enum("source_type", "certificate_expiry", "routine_maintenance", "hr_admin_compliance_expiry")
 		filterChannel := filters.Enum("channel", "EMAIL", "CLICKUP")
-		filterStatus := filters.Enum("status", "PENDING", "SENT", "FAILED")
+		filterStatus := filters.Enum("status", "PENDING", "SENT", "FAILED", "SKIPPED")
 		if !filters.Valid() {
 			return
 		}
