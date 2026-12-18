@@ -2083,3 +2083,11 @@ bash tests/regression/run-vps-isolated-tests.sh
 - The Dashboard browser check returns HTTP 503 from the standalone equipment lookup and verifies the Dashboard remains available. It then retries the lookup, classifies an asset, and confirms that returning to the Dashboard opens the newly classified record. Browser Back and Forward restore the classification dialog while preserving the selected Showcase tab.
 - The diving component browser check covers staff direct entry, return to the exact system record, reload, and register exclusion. Go verifies the record returned to a staff account and the scope of an unclassified warehouse record. Newman checks exact record fields for a project-backed diving system and verifies that a warehouse Showcase record has a different scope.
 - The `maintenance-final` profile includes both browser specs. Run the full gate above on the final branch before deployment.
+
+Fedora run `run.gT8EBk` passed both Go tests and the Equipment Showcase Newman collection. The frontend build stopped before Playwright because the lockfile installed `write-excel-file` 4.1.1, while the HR/Admin spreadsheet export uses the 4.1.8 API. The frontend manifest and lockfile now pin 4.1.8 again. A clean local `npm ci` installed 4.1.8 and `npm run build` passed. To rerun only the pending browser checks from the configured Fedora checkout, use the following command.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts ../tests/regression/e2e/diving-component-workspace.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
