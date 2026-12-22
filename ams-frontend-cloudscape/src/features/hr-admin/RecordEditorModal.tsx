@@ -10,14 +10,13 @@ import {
   SpaceBetween,
   Textarea,
 } from "@cloudscape-design/components";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AppDatePicker } from "../../components/shared/AppDatePicker";
 import type { SelectProps } from "@cloudscape-design/components/select";
 import { PagedSelect } from "../../components/shared/PagedSelect";
 import { Select } from "../../components/shared/OptimizedSelect";
-import { createComplianceRecord, getComplianceDocumentNumber, listComplianceRecordTypes, listHRAdminPersons, listHRAdminVehicles, listHRAdminCompanies, renewComplianceRecord, saveComplianceVersion, uploadComplianceRecordDocument } from "../../lib/api/ams";
-import { useAuth } from "../../providers/auth-context";
+import { createComplianceRecord, listComplianceRecordTypes, listHRAdminPersons, listHRAdminVehicles, listHRAdminCompanies, renewComplianceRecord, saveComplianceVersion, uploadComplianceRecordDocument } from "../../lib/api/ams";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type {
   ComplianceRecordType,
@@ -117,35 +116,28 @@ function complianceDocumentTooLargeMessage() {
 
 export function RecordEditorModal({
   editor,
+  previousDocumentNumber,
   onSaved,
   onDismiss,
 }: {
   editor: RecordEditor;
+  previousDocumentNumber?: string | null;
   onSaved: () => void;
   onDismiss: () => void;
 }) {
   const queryClient = useQueryClient();
   const { success } = useFlashbar();
-  const { session } = useAuth();
   const [errorMessage, setModalError] = useState("");
   const [draft, setDraft] = useState<RecordEditor>(editor);
   const [issueDateError, setIssueDateError] = useState("");
   const [expiryDateError, setExpiryDateError] = useState("");
   const [noDocumentNumber, setNoDocumentNumber] = useState(false);
+  const [previousNumber] = useState(previousDocumentNumber);
 
   const subjectType = draft?.subject_type ?? "PERSON";
   const [selectedSubject, setSelectedSubject] = useState<SelectProps.Option | null>(null);
   const [selectedRecordType, setSelectedRecordType] = useState<SelectProps.Option | null>(null);
   const currentRecordType = draft?.policy;
-  const renewalRecordId = draft?.mode === "renew" && draft.version_id ? draft.record_id : undefined;
-  const numberQuery = useQuery({
-    queryKey: ["hr-admin", "document-number", session?.userId, renewalRecordId],
-    queryFn: ({ signal }) => getComplianceDocumentNumber(renewalRecordId!, signal),
-    enabled: Boolean(renewalRecordId),
-    gcTime: 0,
-    staleTime: 0,
-  });
-  const previousNumber = numberQuery.data?.document_number;
   const numberUnconfirmed = Boolean(previousNumber && !draft?.document_number?.trim() && !noDocumentNumber);
 
   const saveRecordMutation = useMutation<unknown, Error, NonNullable<RecordEditor>>({
@@ -162,19 +154,20 @@ export function RecordEditorModal({
             : current
         );
       }
-      if (preparedDraft.mode === "edit") {
-        const { record_id, version_id, version_updated_at } = preparedDraft;
-        if (!record_id || !version_id || !version_updated_at) {
-          throw new Error("The current record could not be loaded. Reopen the editor and try again.");
-        }
-        return saveComplianceVersion(record_id, version_id, version_updated_at, {
-          ...toVersionInput(preparedDraft), document_file: documentFile, issuing_authority: preparedDraft.issuing_authority,
+      if (preparedDraft.mode === "create") {
+        return createComplianceRecord(toRecordInput(preparedDraft));
+      }
+      const { record_id, version_id, version_updated_at } = preparedDraft;
+      if (!record_id || !version_id || !version_updated_at) {
+        throw new Error("The current record could not be loaded. Reopen the editor and try again.");
+      }
+      const payload = toVersionInput(preparedDraft);
+      return preparedDraft.mode === "renew"
+        ? renewComplianceRecord(record_id, version_id, version_updated_at, payload)
+        : saveComplianceVersion(record_id, version_id, version_updated_at, {
+          ...payload, document_file: documentFile, issuing_authority: preparedDraft.issuing_authority,
           notes: preparedDraft.notes,
         });
-      }
-      return preparedDraft.mode === "renew" && preparedDraft.record_id
-        ? renewComplianceRecord(preparedDraft.record_id, toVersionInput(preparedDraft))
-        : createComplianceRecord(toRecordInput(preparedDraft));
     },
     onSuccess: (_response, draft) => {
       onSaved();
@@ -259,7 +252,7 @@ export function RecordEditorModal({
             Cancel
           </Button>
           <Button
-            disabled={Boolean(issueDateError || expiryDateError || (renewalRecordId && !numberQuery.isSuccess))}
+            disabled={Boolean(issueDateError || expiryDateError)}
             loading={loading}
             variant="primary"
             onClick={() => draft && saveRecord(draft)}
@@ -390,12 +383,6 @@ export function RecordEditorModal({
             </SpaceBetween>
           ) : null}
         </FormField>
-        {renewalRecordId && numberQuery.isError && (
-          <Alert type="error" action={<Button onClick={() => void numberQuery.refetch()}>Retry</Button>}>
-            The current document number could not be loaded.
-          </Alert>
-        )}
-        {renewalRecordId && numberQuery.isPending && <Box>Loading the current document number…</Box>}
         <FormField
           label={draft?.mode === "renew" ? "New document number" : "Document number"}
           description={previousNumber ? <>Previous number <span translate="no">{previousNumber}</span></> : undefined}

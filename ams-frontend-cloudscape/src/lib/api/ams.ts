@@ -353,10 +353,10 @@ export function createComplianceRecord(payload: ComplianceRecordInput) {
   );
 }
 
-export function renewComplianceRecord(recordId: string, payload: ComplianceRecordVersionInput) {
+export function renewComplianceRecord(recordId: string, versionId: string, updatedAt: string, payload: ComplianceRecordVersionInput) {
   return apiRequest<ComplianceRecordVersion>(`/v1/hr-admin/compliance-records/${recordId}/versions`, {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, version_id: versionId, updated_at: updatedAt }),
   });
 }
 

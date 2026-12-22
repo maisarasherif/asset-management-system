@@ -819,6 +819,78 @@ test.describe("HR/Admin product E2E", () => {
     }
   });
 
+  test("stale directory renewal asks the user to reopen the record", async ({ browser }) => {
+    const context = await browser.newContext({
+      locale: "en-US", timezoneId: "UTC", reducedMotion: "reduce", viewport: { width: 1584, height: 992 },
+    });
+    const api = await playwrightRequest.newContext();
+    try {
+      const token = await loginApi(api);
+      const suffix = String(Date.now());
+      const plate = "H2-" + suffix;
+      const vehicle = await postJson<{ vehicle_id: string }>(api, token, "/hr-admin/vehicles", {
+        plate_number: plate, make: "Toyota", model: "Hilux", vehicle_year: 2024,
+      });
+      const kind = await createRecordType(api, token, "VEHICLE", "Renewal conflict " + suffix, "RENEWABLE");
+      const { record } = await postJson<{ record: { record_id: string } }>(api, token, "/hr-admin/compliance-records", {
+        subject_type: "VEHICLE", subject_id: vehicle.vehicle_id, record_type_id: kind.record_type_id,
+        issue_date: "2025-01-01T00:00:00Z", expiry_date: "2026-01-01T00:00:00Z",
+        document_file: "existing-document.pdf", document_number: "ORIGINAL",
+      });
+      const page = await context.newPage();
+      await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+      const openDirectory = async (tab: Page) => {
+        await tab.bringToFront();
+        await tab.goto("/hr-admin");
+        await tab.getByRole("button", { name: /^Vehicles \(/ }).click();
+        await Promise.all([
+          tab.waitForResponse(response => {
+            const url = new URL(response.url());
+            return url.pathname.endsWith("/hr-admin/vehicles") && url.searchParams.get("search") === plate && response.ok();
+          }),
+          tab.getByLabel("Find a plate or vehicle").fill(plate),
+        ]);
+        await tab.getByRole("row").filter({ hasText: plate }).click();
+        const renew = tab.getByRole("row").filter({ hasText: kind.type_name }).getByRole("button", { name: "Renew", exact: true });
+        await renew.click();
+        return renew;
+      };
+      await openDirectory(page);
+      const first = page.getByRole("dialog", { name: /Add version for/ });
+      await expect(first.getByText("ORIGINAL", { exact: true })).toBeVisible();
+      const secondTab = await context.newPage();
+      const reopen = await openDirectory(secondTab);
+      const stale = secondTab.getByRole("dialog", { name: /Add version for/ });
+      await expect(stale.getByText("ORIGINAL", { exact: true })).toBeVisible();
+      await page.bringToFront();
+      const firstNumber = first.getByRole("textbox", { name: "New document number" });
+      await expect(firstNumber).toBeVisible();
+      await firstNumber.fill("WINNER");
+      await first.getByLabel("Expiry date", { exact: true }).fill("01/01/2030");
+      await first.getByRole("button", { name: "Add version" }).click();
+      await expect(first).toHaveCount(0);
+
+      await secondTab.bringToFront();
+      const staleNumber = stale.getByRole("textbox", { name: "New document number" });
+      await expect(staleNumber).toBeVisible();
+      await staleNumber.fill("STALE");
+      await stale.getByLabel("Expiry date", { exact: true }).fill("01/01/2029");
+      await stale.getByRole("button", { name: "Add version" }).click();
+      await expect(stale.getByText("the record changed. Reopen the editor and try again.")).toBeVisible();
+      await stale.getByRole("button", { name: "Cancel" }).click();
+      await reopen.click();
+      await expect(stale.getByText("WINNER", { exact: true })).toBeVisible();
+      await expect(stale.getByLabel("Expiry date", { exact: true })).toHaveValue("01/01/2030");
+      const history = await getJson<{ is_current: boolean; document_file: string }[]>(
+        secondTab.request, "/hr-admin/compliance-records/" + record.record_id + "/versions");
+      expect(history.map(version => version.is_current)).toEqual([true, false]);
+      expect(history[0].document_file).toBe("existing-document.pdf");
+    } finally {
+      await context.close();
+      await api.dispose();
+    }
+  });
+
   for (const zone of ["UTC", "Asia/Dubai", "America/New_York"]) {
     test("dashboard calendar dates and quick renewal in " + zone, async ({ browser }, testInfo) => {
       const api = await playwrightRequest.newContext();

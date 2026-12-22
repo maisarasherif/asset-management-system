@@ -123,6 +123,8 @@ func TestHRAdminProductAccessAndComplianceRecordVersionFlow(t *testing.T) {
 	assertField(t, currentVersion, "version_number", float64(1))
 
 	renewed := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/hr-admin/compliance-records/"+recordID+"/versions", map[string]any{
+		"version_id":        currentVersion["version_id"],
+		"updated_at":        currentVersion["updated_at"],
 		"issue_date":        now.AddDate(2, 0, 0),
 		"expiry_date":       now.AddDate(4, 0, 0),
 		"document_file":     "visa-v2.pdf",
@@ -147,6 +149,62 @@ func TestHRAdminProductAccessAndComplianceRecordVersionFlow(t *testing.T) {
 		"document_file": "visa-v3.pdf",
 	}, http.StatusBadRequest))
 	assertField(t, archivedRenewal, "error", "archived compliance records cannot be renewed")
+}
+
+func TestHRAdminRenewalRejectsStaleVersion(t *testing.T) {
+	h := setupIntegrationTest(t)
+	person := createHRAdminPerson(t, h, "H2-PERSON", "Renewal Conflict")
+	recordType := createComplianceRecordType(t, h, map[string]any{
+		"subject_type": "PERSON", "type_name": "Renewal Conflict Permit",
+		"renewal_behavior": "RENEWABLE", "reminder_policy_days": []int{30, 7}, "active": true,
+	})
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	record := createComplianceRecord(t, h, map[string]any{
+		"subject_type": "PERSON", "subject_id": person, "record_type_id": recordType,
+		"issue_date": today.AddDate(-1, 0, 0), "expiry_date": today, "document_file": "original.pdf",
+	})
+	base := "/v1/hr-admin/compliance-records/" + record
+	readCurrent := func() map[string]any {
+		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, base+"/current-version", nil, http.StatusOK))
+	}
+	renew := func(version map[string]any, file string, days, status int) map[string]any {
+		t.Helper()
+		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, base+"/versions", map[string]any{
+			"version_id": version["version_id"], "updated_at": version["updated_at"],
+			"issue_date": today, "expiry_date": today.AddDate(0, 0, days),
+			"document_file": file, "document_number": "renewed",
+		}, status))
+	}
+	original := readCurrent()
+	missing := renew(nil, "missing.pdf", 14, http.StatusBadRequest)
+	assertField(t, missing, "error", "reopen the record to load the current version and try again")
+	winner := renew(original, "winner.pdf", 14, http.StatusCreated)
+	const conflict = "the record changed. Reopen the editor and try again."
+	assertField(t, renew(original, "stale.pdf", 3, http.StatusConflict), "error", conflict)
+
+	winnerBeforeCorrection := readCurrent()
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut,
+		base+"/versions/"+stringField(t, winner, "version_id")+"/document-number",
+		map[string]any{"document_number": "corrected"}, http.StatusNoContent)
+	assertField(t, renew(winnerBeforeCorrection, "stale-after-correction.pdf", 4, http.StatusConflict), "error", conflict)
+	current := readCurrent()
+	assertField(t, current, "version_id", winner["version_id"])
+	assertField(t, current, "document_file", "winner.pdf")
+	assertField(t, current, "document_number", "corrected")
+	versions := decodeArray(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, base+"/versions", nil, http.StatusOK))
+	if len(versions) != 2 {
+		t.Fatalf("rejected renewals changed history: %v", versions)
+	}
+	assertField(t, versions[0], "version_id", winner["version_id"])
+	assertField(t, versions[0], "is_current", true)
+	assertField(t, versions[1], "version_id", original["version_id"])
+	assertField(t, versions[1], "is_current", false)
+	queue := decodeArray(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/hr-admin/renewal-queue", nil, http.StatusOK))
+	if len(queue) != 1 {
+		t.Fatalf("expected one renewal queue entry, got %v", queue)
+	}
+	assertField(t, queue[0], "version_id", winner["version_id"])
+	assertField(t, queue[0], "expiry_date", winner["expiry_date"])
 }
 
 func TestHRAdminProductRolesEnforceWriteArchiveAndConfigurationAccess(t *testing.T) {
@@ -280,10 +338,14 @@ func TestHRAdminComplianceValidationAndArchiveEdges(t *testing.T) {
 	})
 
 	// Preserve coverage for a legacy archived subject with an active linked record.
+	current := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet,
+		"/v1/hr-admin/compliance-records/"+recordID+"/current-version", nil, http.StatusOK))
 	if _, err := h.pool.Exec(context.Background(), "UPDATE hr_admin_persons SET status = 'ARCHIVED' WHERE person_id = $1", personID); err != nil {
 		t.Fatal(err)
 	}
 	archivedPersonRenewal := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/hr-admin/compliance-records/"+recordID+"/versions", map[string]any{
+		"version_id":    current["version_id"],
+		"updated_at":    current["updated_at"],
 		"issue_date":    now.AddDate(2, 0, 0),
 		"expiry_date":   now.AddDate(4, 0, 0),
 		"document_file": "edge-visa-v2.pdf",
@@ -337,7 +399,9 @@ func TestHRAdminPermanentDeletionAndArchiveGuards(t *testing.T) {
 			"expiry_date": "2098-01-01T00:00:00Z", "document_file": "certificate-files/unknown-legacy-owner.pdf",
 		})
 		recordPath := root + "compliance-records/" + record
+		current := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, recordPath+"/current-version", nil, http.StatusOK))
 		performJSONRequest(t, h.router, h.adminToken, http.MethodPost, recordPath+"/versions", map[string]any{
+			"version_id": current["version_id"], "updated_at": current["updated_at"],
 			"expiry_date": "2099-01-01T00:00:00Z", "document_file": "certificate-files/unknown-legacy-owner.pdf",
 		}, http.StatusCreated)
 		performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, subjectPath, reason, http.StatusConflict)
@@ -861,7 +925,10 @@ func TestHRAdminOverviewExpiryBoundaryAndDirectory(t *testing.T) {
 	}
 	assertField(t, get("compliance-records?subject_type=PERSON&subject_id=" + active)["meta"].(map[string]any), "total", 0)
 	versions := "/v1/hr-admin/compliance-records/" + record + "/versions"
+	current := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet,
+		"/v1/hr-admin/compliance-records/"+record+"/current-version", nil, http.StatusOK))
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPost, versions, map[string]any{
+		"version_id": current["version_id"], "updated_at": current["updated_at"],
 		"issue_date": "2026-11-18T21:30:00Z", "expiry_date": "2026-11-19T10:00:00Z",
 	}, http.StatusBadRequest)
 	for _, version := range []struct {
@@ -872,10 +939,12 @@ func TestHRAdminOverviewExpiryBoundaryAndDirectory(t *testing.T) {
 		{"2099-01-01T00:00:00Z", "registry/replacement.pdf", 3},
 	} {
 		saved := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, versions, map[string]any{
+			"version_id": current["version_id"], "updated_at": current["updated_at"],
 			"issue_date": "2090-01-01T00:00:00Z", "expiry_date": version.expiry, "document_file": version.document,
 		}, http.StatusCreated))
 		assertField(t, saved, "version_number", version.number)
 		assertField(t, saved, "document_file", version.document)
+		current = saved
 		counts := group("VEHICLE")
 		assertField(t, counts, "expired_count", 0)
 		assertField(t, counts, "valid_count", 1)

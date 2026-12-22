@@ -728,12 +728,12 @@ func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 		if !ok {
 			return
 		}
-		var input dto.ComplianceRecordVersionInput
+		var input complianceVersionWriteInput
 		if err := c.ShouldBindJSON(&input); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input"})
 			return
 		}
-		if err := validate.Struct(input); err != nil {
+		if err := validate.Struct(input.ComplianceRecordVersionInput); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "validation failed", "details": err.Error()})
 			return
 		}
@@ -765,16 +765,22 @@ func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 			c.JSON(http.StatusBadRequest, gin.H{"error": "archived compliance records cannot be renewed"})
 			return
 		}
-		if input.DocumentNumber == nil {
-			current, err := queries.GetCurrentComplianceDocumentNumber(ctx, recordID)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check the current document number"})
-				return
-			}
-			if current.DocumentNumber.Valid {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "confirm the document number for the new version or explicitly leave it blank"})
-				return
-			}
+		if input.VersionID == uuid.Nil || input.UpdatedAt.IsZero() {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "reopen the record to load the current version and try again"})
+			return
+		}
+		current, err := queries.GetCurrentComplianceVersionForEdit(ctx, recordID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch the current compliance record version"})
+			return
+		}
+		if errors.Is(err, pgx.ErrNoRows) || current.VersionID != input.VersionID || !current.UpdatedAt.Equal(input.UpdatedAt) {
+			c.JSON(http.StatusConflict, gin.H{"error": "the record changed. Reopen the editor and try again."})
+			return
+		}
+		if input.DocumentNumber == nil && current.DocumentNumber.Valid {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "confirm the document number for the new version or explicitly leave it blank"})
+			return
 		}
 		recordType, err := queries.GetComplianceRecordTypeByID(ctx, record.RecordTypeID)
 		if err != nil {
@@ -793,7 +799,7 @@ func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 			return
 		}
 
-		version, err := createNextComplianceVersion(ctx, queries, recordID, input, documentNumber)
+		version, err := createNextComplianceVersion(ctx, queries, recordID, input.ComplianceRecordVersionInput, documentNumber)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create compliance record version"})
 			return

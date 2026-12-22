@@ -81,8 +81,13 @@ func TestHRTrainingMatrixDocumentNumbers(t *testing.T) {
 		t.Fatalf("unselected Passport record was included: %#v", rows)
 	}
 	selection["number_type_ids"] = []string{passportType}
-	renewal := map[string]any{"issue_date": "2026-02-01T00:00:00Z", "expiry_date": "2030-01-01T00:00:00Z"}
-	performJSONRequest(t, h.router, user, http.MethodPost, versionPath+"/versions", renewal, http.StatusBadRequest)
+	current := decodeObject(t, performJSONRequest(t, h.router, user, http.MethodGet, versionPath+"/current-version", nil, http.StatusOK))
+	renewal := map[string]any{
+		"version_id": current["version_id"], "updated_at": current["updated_at"],
+		"issue_date": "2026-02-01T00:00:00Z", "expiry_date": "2030-01-01T00:00:00Z",
+	}
+	missingNumber := decodeObject(t, performJSONRequest(t, h.router, user, http.MethodPost, versionPath+"/versions", renewal, http.StatusBadRequest))
+	assertField(t, missingNumber, "error", "confirm the document number for the new version or explicitly leave it blank")
 	renewal["document_number"] = "00023456"
 	version := decodeObject(t, performJSONRequest(t, h.router, user, http.MethodPost, versionPath+"/versions", renewal, http.StatusCreated))
 	assertField(t, version, "version_number", 2)

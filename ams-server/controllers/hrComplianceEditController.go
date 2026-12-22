@@ -17,6 +17,12 @@ import (
 	"github.com/riverqueue/river"
 )
 
+type complianceVersionWriteInput struct {
+	dto.ComplianceRecordVersionInput
+	VersionID uuid.UUID `json:"version_id"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 func GetComplianceVersionForEdit(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
@@ -46,11 +52,7 @@ func SaveComplianceVersion(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 		if !ok {
 			return
 		}
-		var input struct {
-			dto.ComplianceRecordVersionInput
-			VersionID uuid.UUID `json:"version_id"`
-			UpdatedAt time.Time `json:"updated_at"`
-		}
+		var input complianceVersionWriteInput
 		if err := c.ShouldBindJSON(&input); err != nil || input.VersionID == uuid.Nil ||
 			input.UpdatedAt.IsZero() || input.DocumentNumber == nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "provide the current version and document number, or leave the number blank"})

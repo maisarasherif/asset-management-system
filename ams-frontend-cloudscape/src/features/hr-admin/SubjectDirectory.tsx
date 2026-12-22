@@ -27,8 +27,8 @@ import type { ComplianceRecord, HRAdminSubjectStatus, HRAdminSubjectType } from 
 import { humanizeEnum } from "../../utils/format";
 import { formatDocumentDate } from "./hrAdminDates";
 import { DocumentNumberModal } from "./DocumentNumberModal";
-import { RecordEditorModal } from "./RecordEditorModal";
-import { expiryLabels, subjectGroups, renewalDraft, type RecordEditor } from "./hrAdminRegistry";
+import { EditComplianceRecordModal } from "./EditComplianceRecordModal";
+import { expiryLabels, subjectGroups } from "./hrAdminRegistry";
 
 interface Subject {
   id: string;
@@ -96,7 +96,7 @@ function SubjectRecords({
   canWrite: boolean;
 }) {
   const controls = useListControls(`subject-records.${subject.id}`, ["status", "expiry_status"], pageSize);
-  const [editor, setEditor] = useState<RecordEditor>(null);
+  const [renewalRecord, setRenewalRecord] = useState<ComplianceRecord | null>(null);
   const [numberRecord, setNumberRecord] = useState<ComplianceRecord | null>(null);
   const records = useQuery({
     queryKey: ["hr-admin", "compliance-records", type, subject.id, controls.query],
@@ -156,7 +156,7 @@ function SubjectRecords({
                       r.status === "ACTIVE" && r.subject_status === "ACTIVE" ? (
                         <TableCellActions>
                           {r.renewal_behavior === "RENEWABLE" && (
-                            <Button onClick={() => setEditor(renewalDraft(r))}>Renew</Button>
+                            <Button onClick={() => setRenewalRecord(r)}>Renew</Button>
                           )}
                           {r.version_id && (
                             <Button onClick={() => setNumberRecord(r)}>Edit document number</Button>
@@ -169,8 +169,8 @@ function SubjectRecords({
           ]}
         />
       )}
-      {editor && (
-        <RecordEditorModal editor={editor} onDismiss={() => setEditor(null)} onSaved={() => setEditor(null)} />
+      {renewalRecord && (
+        <EditComplianceRecordModal record={renewalRecord} mode="renew" onDismiss={() => setRenewalRecord(null)} />
       )}
       {numberRecord && <DocumentNumberModal record={numberRecord} onDismiss={() => setNumberRecord(null)} />}
     </Container>

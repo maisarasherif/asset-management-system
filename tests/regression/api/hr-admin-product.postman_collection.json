@@ -1526,7 +1526,9 @@
                   "const body = pm.response.json();",
                   "pm.expect(body.record.record_id).to.be.a('string');",
                   "pm.expect(body.current_version.version_number).to.eql(1);",
-                  "pm.collectionVariables.set('hr_record_id', body.record.record_id);"
+                  "pm.collectionVariables.set('hr_record_id', body.record.record_id);",
+                  "pm.collectionVariables.set('hr_original_version_id', body.current_version.version_id);",
+                  "pm.collectionVariables.set('hr_original_updated_at', body.current_version.updated_at);"
                 ]
               }
             }
@@ -1907,7 +1909,7 @@
           ]
         },
         {
-          "name": "Renew HR/Admin Compliance Record",
+          "name": "Renewal rejects missing version information",
           "request": {
             "method": "POST",
             "header": [
@@ -1928,9 +1930,69 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.response.to.have.status(400);",
+                  "pm.expect(pm.response.json().error).to.include('reopen the record');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Renew HR/Admin Compliance Record",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{hr_record_id}}/versions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version_id\": \"{{hr_original_version_id}}\",\n  \"updated_at\": \"{{hr_original_updated_at}}\",\n  \"issue_date\": \"2028-01-01T00:00:00Z\",\n  \"expiry_date\": \"2030-01-01T00:00:00Z\",\n  \"document_file\": \"{{hr_replacement_file}}\",\n  \"issuing_authority\": \"Postman Authority\",\n  \"notes\": \"Renewed version\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
                   "pm.response.to.have.status(201);",
                   "const body = pm.response.json();",
-                  "pm.expect(body.version_number).to.eql(2);"
+                  "pm.expect(body.version_number).to.eql(2);",
+                  "pm.collectionVariables.set('hr_renewed_version_id', body.version_id);",
+                  "pm.collectionVariables.set('hr_renewed_updated_at', body.updated_at);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Renewal rejects a superseded version",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{hr_record_id}}/versions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version_id\": \"{{hr_original_version_id}}\",\n  \"updated_at\": \"{{hr_original_updated_at}}\",\n  \"issue_date\": \"2028-01-01T00:00:00Z\",\n  \"expiry_date\": \"2030-01-01T00:00:00Z\",\n  \"document_file\": \"{{hr_replacement_file}}\",\n  \"issuing_authority\": \"Postman Authority\",\n  \"notes\": \"Renewed version\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(409);",
+                  "pm.expect(pm.response.json().error).to.include('Reopen the editor and try again.');"
                 ]
               }
             }
@@ -1982,7 +2044,7 @@
             "url": "{{baseUrl}}/hr-admin/compliance-records/{{hr_record_id}}/versions",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"issue_date\": \"2030-01-01T00:00:00Z\",\n  \"expiry_date\": \"2099-11-19T00:00:00Z\",\n  \"document_file\": \"{{hr_replacement_file}}\",\n  \"issuing_authority\": \"Postman Authority\",\n  \"notes\": \"Renewed version\"\n}"
+              "raw": "{\n  \"version_id\": \"{{hr_renewed_version_id}}\",\n  \"updated_at\": \"{{hr_renewed_updated_at}}\",\n  \"issue_date\": \"2030-01-01T00:00:00Z\",\n  \"expiry_date\": \"2099-11-19T00:00:00Z\",\n  \"document_file\": \"{{hr_replacement_file}}\",\n  \"issuing_authority\": \"Postman Authority\",\n  \"notes\": \"Renewed version\"\n}"
             }
           },
           "event": [
@@ -3865,6 +3927,37 @@
           ]
         },
         {
+          "name": "Read current version for matrix renewal",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{matrix_record_id}}/current-version",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('matrix_renewal_version_id', body.version_id);",
+                  "pm.collectionVariables.set('matrix_renewal_updated_at', body.updated_at);"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Renewal requires a decision about a previously recorded number",
           "request": {
             "method": "POST",
@@ -3887,7 +3980,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"issue_date\": \"2026-01-01T00:00:00Z\",\n  \"expiry_date\": \"2030-01-01T00:00:00Z\"\n}"
+              "raw": "{\n  \"version_id\": \"{{matrix_renewal_version_id}}\",\n  \"updated_at\": \"{{matrix_renewal_updated_at}}\",\n  \"issue_date\": \"2026-01-01T00:00:00Z\",\n  \"expiry_date\": \"2030-01-01T00:00:00Z\"\n}"
             }
           },
           "event": [
@@ -3898,6 +3991,7 @@
                 "exec": [
                   "pm.test(\"Renewal requires a decision about a previously recorded number\", function () {",
                   "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error).to.include('confirm the document number');",
                   "});"
                 ]
               }
@@ -3927,7 +4021,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"issue_date\": \"2026-01-01T00:00:00Z\",\n  \"expiry_date\": \"2030-01-01T00:00:00Z\",\n  \"document_number\": \"00033779\"\n}"
+              "raw": "{\n  \"version_id\": \"{{matrix_renewal_version_id}}\",\n  \"updated_at\": \"{{matrix_renewal_updated_at}}\",\n  \"issue_date\": \"2026-01-01T00:00:00Z\",\n  \"expiry_date\": \"2030-01-01T00:00:00Z\",\n  \"document_number\": \"00033779\"\n}"
             }
           },
           "event": [
