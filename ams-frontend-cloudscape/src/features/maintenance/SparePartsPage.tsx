@@ -34,35 +34,48 @@ export function SparePartsPage() {
   const stores = useStores();
   const controls = useListControls("", ["store_id"]);
   const storeId = controls.filters.store_id || stores.data?.[0]?.store_id || "";
-  const stock = useQuery({ queryKey: ["maintenance", "stock", storeId, controls.query],
-    queryFn: () => listStock(storeId, controls.query), enabled: Boolean(storeId) });
+  const storeName = stores.data?.find((store) => store.store_id === storeId)?.name ?? "Selected store";
   const [setup, setSetup] = useState<"store" | "part" | null>(null);
-  const [count, setCount] = useState<StockBalance | null>(null);
-  const [history, setHistory] = useState<StockBalance | null>(null);
   return <ContentLayout header={<Header variant="h1" actions={isAdmin && <SpaceBetween size="xs" direction="horizontal">
     <Button onClick={() => setSetup("store")}>Add worksite store</Button>
     <Button variant="primary" onClick={() => setSetup("part")}>Add spare part</Button>
   </SpaceBetween>}>Spare parts inventory</Header>}>
     <SpaceBetween size="m">
       {stores.isError && <Alert type="error" action={<Button onClick={() => void stores.refetch()}>Retry</Button>}>{stores.error.message}</Alert>}
-      <Register query={stock} controls={controls} trackBy="part_id" empty="No spare parts found"
-        filters={<ListFilters controls={controls} label="Search spare parts">
-          <StorePicker storeId={storeId} onChange={(store_id) => controls.setFilters({ store_id })} />
-        </ListFilters>}
-        columns={[
-          { id: "number", header: "Part number", cell: (row) => row.part_number },
-          { id: "part", header: "Part", cell: (row) => row.name },
-          { id: "quantity", header: "On hand", cell: (row) => row.quantity.toLocaleString() },
-          { id: "actions", header: "Actions", cell: (row) => <SpaceBetween size="xs" direction="horizontal">
-            {isAdmin && <Button variant="inline-link" onClick={() => setCount(row)}>Set count</Button>}
-            <Button variant="inline-link" onClick={() => setHistory(row)}>Count history</Button>
-          </SpaceBetween> },
-        ]} />
+      <StoreStock key={storeId} storeId={storeId} storeName={storeName} isAdmin={isAdmin} controls={controls} />
     </SpaceBetween>
     {setup && <SetupDialog key={setup} kind={setup} close={() => setSetup(null)} />}
-    {count && <CountDialog store={storeId} part={count} close={() => setCount(null)} />}
-    {history && <StockHistory store={storeId} part={history} close={() => setHistory(null)} />}
   </ContentLayout>;
+}
+
+// Switching stores remounts the register and discards any open count or history.
+function StoreStock({ storeId, storeName, isAdmin, controls }: {
+  storeId: string;
+  storeName: string;
+  isAdmin: boolean;
+  controls: ReturnType<typeof useListControls>;
+}) {
+  const stock = useQuery({ queryKey: ["maintenance", "stock", storeId, controls.query],
+    queryFn: () => listStock(storeId, controls.query), enabled: Boolean(storeId) });
+  const [count, setCount] = useState<StockBalance | null>(null);
+  const [history, setHistory] = useState<StockBalance | null>(null);
+  return <>
+    <Register query={stock} controls={controls} trackBy="part_id" empty="No spare parts found"
+      filters={<ListFilters controls={controls} label="Search spare parts">
+        <StorePicker storeId={storeId} onChange={(store_id) => controls.setFilters({ store_id })} />
+      </ListFilters>}
+      columns={[
+        { id: "number", header: "Part number", cell: (row) => row.part_number },
+        { id: "part", header: "Part", cell: (row) => row.name },
+        { id: "quantity", header: "On hand", cell: (row) => row.quantity.toLocaleString() },
+        { id: "actions", header: "Actions", cell: (row) => <SpaceBetween size="xs" direction="horizontal">
+          {isAdmin && <Button variant="inline-link" onClick={() => setCount(row)}>Set count</Button>}
+          <Button variant="inline-link" onClick={() => setHistory(row)}>Count history</Button>
+        </SpaceBetween> },
+      ]} />
+    {count && <CountDialog store={storeId} storeName={storeName} part={count} close={() => setCount(null)} />}
+    {history && <StockHistory store={storeId} part={history} close={() => setHistory(null)} />}
+  </>;
 }
 
 function SetupDialog({ kind, close }: { kind: "store" | "part"; close: () => void }) {
@@ -83,11 +96,14 @@ function SetupDialog({ kind, close }: { kind: "store" | "part"; close: () => voi
   </Dialog>;
 }
 
-function CountDialog({ store, part, close }: { store: string; part: StockBalance; close: () => void }) {
+function CountDialog({ store, storeName, part, close }: { store: string; storeName: string; part: StockBalance; close: () => void }) {
   const [quantity, setQuantity] = useState(String(part.quantity));
   const [reason, setReason] = useState("");
   return <Dialog title={`Set count for ${part.name}`} close={close} disabled={!wholeUnits(quantity) || !reason.trim()}
-    submit={() => maintenanceWrite(`stores/${store}/stock/${part.part_id}`, { quantity: Number(quantity), reason, version: part.version }, "PUT")}>
+    submit={() => maintenanceWrite(`stores/${store}/stock/${part.part_id}`, {
+      store_id: store, part_id: part.part_id, quantity: Number(quantity), reason, version: part.version,
+    }, "PUT")}>
+    <FormField label="Store">{storeName}</FormField>
     <FormField label="Current count">{part.quantity.toLocaleString()}</FormField>
     <FormField label="Quantity on hand"><Input ariaLabel="Quantity on hand" inputMode="numeric" value={quantity} onChange={({ detail }) => setQuantity(detail.value)} /></FormField>
     <FormField label="Count reason"><Textarea ariaLabel="Count reason" value={reason} onChange={({ detail }) => setReason(detail.value)} /></FormField>

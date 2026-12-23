@@ -149,9 +149,28 @@ func TestMaintenanceInventoryTransactions(t *testing.T) {
 	part := request("POST", maintenanceAPI+"/parts", map[string]any{"part_number": "FLT-01", "name": "Oil filter"}, 201)
 	partID := stringField(t, part, "part_id")
 	stock := func(store string) string { return maintenanceAPI + "/stores/" + store + "/stock" }
-	request("PUT", stock(warehouseID)+"/"+partID, map[string]any{"quantity": 10, "version": 0, "reason": "Opening count"}, 200)
-	request("PUT", stock(sites[0])+"/"+partID, map[string]any{"quantity": 1, "version": 0, "reason": "Opening count"}, 200)
-	maintenanceJSON(t, h, staff, "PUT", stock(sites[0])+"/"+partID, map[string]any{"quantity": 100, "version": 1, "reason": "Unauthorized"}, 403)
+	count := func(store, part string, quantity, version int) map[string]any {
+		return map[string]any{"store_id": store, "part_id": part, "quantity": quantity, "version": version, "reason": "Stock count"}
+	}
+	request("PUT", stock(warehouseID)+"/"+partID, count(warehouseID, partID, 10, 0), 200)
+	request("PUT", stock(sites[0])+"/"+partID, count(sites[0], partID, 1, 0), 200)
+	maintenanceJSON(t, h, staff, "PUT", stock(sites[0])+"/"+partID, count(sites[0], partID, 100, 1), 403)
+
+	// Even with the same revision in both stores, a worksite draft cannot update the warehouse.
+	mismatch := request("PUT", stock(warehouseID)+"/"+partID, count(sites[0], partID, 20, 1), 409)
+	assertField(t, mismatch, "error", "The store or part changed. Reopen the count form and try again")
+	request("PUT", stock(sites[0])+"/"+partID, count(sites[0], uuid.NewString(), 20, 1), 409)
+	request("PUT", stock(sites[0])+"/"+partID, map[string]any{"quantity": 20, "version": 1, "reason": "Old form"}, 400)
+	for _, balance := range []struct {
+		store    string
+		quantity int
+	}{{warehouseID, 10}, {sites[0], 1}} {
+		current := dataArray(t, request("GET", stock(balance.store), nil, 200))[0]
+		assertField(t, current, "version", 1)
+		assertField(t, current, "quantity", balance.quantity)
+		history := request("GET", stock(balance.store)+"/"+partID+"/changes", nil, 200)
+		assertField(t, objectField(t, history, "meta"), "total", 1)
+	}
 	asset := createAsset(t, h, map[string]any{"name": "Inventory Compressor", "status": "ACTIVE"})
 	inputs := make([]map[string]any, 2)
 	orderPaths := make([]string, 2)
@@ -198,7 +217,7 @@ func TestMaintenanceInventoryTransactions(t *testing.T) {
 	assertField(t, dataArray(t, request("GET", stock(warehouseID), nil, 200))[0], "quantity", 10)
 	assertField(t, objectField(t, request("GET", maintenanceAPI+"/usage?store_id="+warehouseID, nil, 200), "meta"), "total", 0)
 
-	request("PUT", stock(sites[0])+"/"+partID, map[string]any{"quantity": 10, "version": 1, "reason": "Stale"}, 409)
+	request("PUT", stock(sites[0])+"/"+partID, count(sites[0], partID, 10, 1), 409)
 	correction := map[string]any{"request_id": uuid.NewString(), "quantity": 0, "version": 1, "reason": "Part was not installed"}
 	path := maintenanceAPI + "/usage/" + stringField(t, usage, "usage_id")
 	maintenanceJSON(t, h, staff, "PATCH", path, correction, 200)

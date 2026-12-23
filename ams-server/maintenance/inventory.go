@@ -13,6 +13,12 @@ import (
 )
 
 func (s Service) SetStockCount(ctx context.Context, actor, store, part uuid.UUID, input dto.StockCountInput) (db.MaintenanceStock, error) {
+	if input.StoreID == uuid.Nil || input.PartID == uuid.Nil {
+		return db.MaintenanceStock{}, InputError("Reopen the count form to load the store and part")
+	}
+	if input.StoreID != store || input.PartID != part {
+		return db.MaintenanceStock{}, Conflict("The store or part changed. Reopen the count form and try again")
+	}
 	reason := strings.TrimSpace(input.Reason)
 	if input.Quantity == nil || *input.Quantity < 0 || input.Version == nil || *input.Version < 0 || reason == "" {
 		return db.MaintenanceStock{}, InputError("Enter a nonnegative whole count, the current version, and a reason")
@@ -26,7 +32,7 @@ func (s Service) SetStockCount(ctx context.Context, actor, store, part uuid.UUID
 			return stock, err
 		}
 		if stock.Version != *input.Version {
-			return stock, Conflict("Stock changed since you opened this form. Refresh the count and try again")
+			return stock, Conflict("Stock changed since you opened this form. Reopen the count and try again")
 		}
 		return changeStock(ctx, q, stock, *input.Quantity, db.CreateMaintenanceStockChangeParams{
 			ChangeID: uuid.New(), Reason: reason, ChangedBy: &actor,

@@ -5,6 +5,93 @@ import { chooseOption, maintenanceEnabled, requestMaintenance, signInForMaintena
 test.describe("Spare parts inventory", () => {
   test.skip(!maintenanceEnabled, "Run against the isolated maintenance stack");
 
+  test("store navigation discards count drafts and keeps a submitted count in its original store", async ({ page, request }) => {
+    const token = await signInForMaintenance(page);
+    const suffix = Date.now();
+    const siteName = `Count worksite ${suffix}`;
+    const partNumber = `CNT-${suffix}`;
+    const inventory = "/maintenance/inventory";
+    const stores = await requestMaintenance<{store_id: string; name: string}[]>(request, token, "/maintenance/stores");
+    const warehouse = stores.find((store) => store.name === "Warehouse")!;
+    const project = await requestMaintenance<{project_id: string}>(request, token, "/project", {
+      method: "POST", status: 201, data: { project_name: siteName, status: "ACTIVE" },
+    });
+    const site = await requestMaintenance<{store_id: string}>(request, token, "/maintenance/stores", {
+      method: "POST", status: 201, data: { project_id: project.project_id },
+    });
+    const part = await requestMaintenance<{part_id: string}>(request, token, "/maintenance/parts", {
+      method: "POST", status: 201, data: { part_number: partNumber, name: "Count fixture " + suffix },
+    });
+    const stockPath = (store: string) => "/maintenance/stores/" + store + "/stock";
+    for (const [store, quantity] of [[warehouse.store_id, 11], [site.store_id, 22]] as const) {
+      await requestMaintenance(request, token, stockPath(store) + "/" + part.part_id, {
+        method: "PUT", data: { store_id: store, part_id: part.part_id, version: 0, quantity, reason: "Opening count" },
+      });
+    }
+    const read = async (store: string) => {
+      const response = await requestMaintenance<{data: {quantity: number; version: number}[]}>(
+        request, token, stockPath(store) + "?search=" + partNumber);
+      return response.data[0];
+    };
+
+    await page.goto(inventory + "?store_id=" + warehouse.store_id);
+    const row = page.getByRole("row", { name: new RegExp(partNumber) });
+    await expect(row.getByRole("cell", { name: "11", exact: true })).toBeVisible();
+    await chooseOption(page, page.getByRole("button", { name: /^Store/ }), siteName);
+    await expect(row.getByRole("cell", { name: "22", exact: true })).toBeVisible();
+    const count = page.getByRole("dialog", { name: /^Set count for/ });
+    const quantity = count.getByRole("textbox", { name: "Quantity on hand" });
+    const reason = count.getByRole("textbox", { name: "Count reason" });
+    await row.getByRole("button", { name: "Set count" }).click();
+    await expect(count.getByText(siteName, { exact: true })).toBeVisible();
+    await quantity.fill("33");
+    await reason.fill("Discard this draft");
+    await page.goBack();
+    await expect(count).toBeHidden();
+    await expect(row.getByRole("cell", { name: "11", exact: true })).toBeVisible();
+    expect(await read(warehouse.store_id)).toMatchObject({ version: 1, quantity: 11 });
+    expect(await read(site.store_id)).toMatchObject({ version: 1, quantity: 22 });
+
+    await page.goForward();
+    await expect(row.getByRole("cell", { name: "22", exact: true })).toBeVisible();
+    const history = page.getByRole("dialog", { name: /^Count history/ });
+    await row.getByRole("button", { name: "Count history" }).click();
+    await expect(history).toBeVisible();
+    await page.goBack();
+    await expect(history).toBeHidden();
+    await page.goForward();
+    await expect(row.getByRole("cell", { name: "22", exact: true })).toBeVisible();
+    await row.getByRole("button", { name: "Set count" }).click();
+    await expect(quantity).toHaveValue("22");
+    await expect(reason).toHaveValue("");
+    await quantity.fill("44");
+    await reason.fill("Submitted before leaving");
+
+    const target = stockPath(site.store_id) + "/" + part.part_id;
+    let releaseSave = () => {};
+    const gate = new Promise<void>((resolve) => { releaseSave = resolve; });
+    await page.route("**" + target, async (route) => {
+      await gate;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      const [saveRequest] = await Promise.all([
+        page.waitForRequest((update) => update.method() === "PUT" && update.url().endsWith(target)),
+        count.getByRole("button", { name: "Save", exact: true }).click(),
+      ]);
+      expect(saveRequest.postDataJSON()).toMatchObject({ store_id: site.store_id, part_id: part.part_id, version: 1, quantity: 44 });
+      await page.goBack();
+      await expect(count).toBeHidden();
+      const saved = page.waitForResponse((response) => response.request() === saveRequest);
+      releaseSave();
+      expect((await saved).ok()).toBe(true);
+    } finally {
+      releaseSave();
+    }
+    expect(await read(warehouse.store_id)).toMatchObject({ version: 1, quantity: 11 });
+    expect(await read(site.store_id)).toMatchObject({ version: 2, quantity: 44 });
+  });
+
   test("sets worksite stock, deducts usage, and retains the correction after reload", async ({ page, request }) => {
     const token = await signInForMaintenance(page);
     const suffix = Date.now();

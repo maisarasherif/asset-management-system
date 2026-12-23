@@ -37,9 +37,11 @@ type QuarantineInput struct {
 }
 
 type StockCountInput struct {
-	Quantity *int64 `json:"quantity"`
-	Version  *int64 `json:"version"`
-	Reason   string `json:"reason"`
+	StoreID  uuid.UUID `json:"store_id"`
+	PartID   uuid.UUID `json:"part_id"`
+	Quantity *int64    `json:"quantity"`
+	Version  *int64    `json:"version"`
+	Reason   string    `json:"reason"`
 }
 
 type PartUsageInput struct {

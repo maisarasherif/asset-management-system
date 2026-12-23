@@ -410,7 +410,7 @@
         "url": "{{baseUrl}}/maintenance/stores/{{warehouse}}/stock/{{part}}",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"quantity\": 5,\n  \"version\": 0,\n  \"reason\": \"Opening warehouse count\"\n}"
+          "raw": "{\n  \"store_id\": \"{{warehouse}}\",\n  \"part_id\": \"{{part}}\",\n  \"quantity\": 5,\n  \"version\": 0,\n  \"reason\": \"Opening warehouse count\"\n}"
         }
       },
       "event": [
@@ -444,7 +444,7 @@
         "url": "{{baseUrl}}/maintenance/stores/{{site}}/stock/{{part}}",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"quantity\": 2,\n  \"version\": 0,\n  \"reason\": \"Opening worksite count\"\n}"
+          "raw": "{\n  \"store_id\": \"{{site}}\",\n  \"part_id\": \"{{part}}\",\n  \"quantity\": 2,\n  \"version\": 0,\n  \"reason\": \"Opening worksite count\"\n}"
         }
       },
       "event": [
@@ -456,6 +456,41 @@
               "pm.test(\"HTTP 200\", function () {",
               "  pm.response.to.have.status(200);",
               " });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject a worksite count sent to the warehouse",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/stores/{{warehouse}}/stock/{{part}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"store_id\": \"{{site}}\",\n  \"part_id\": \"{{part}}\",\n  \"quantity\": 20,\n  \"version\": 1,\n  \"reason\": \"Wrong store draft\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Wrong store is rejected even at the same revision\", function () {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json().error).to.include(\"The store or part changed.\");",
+              "});"
             ]
           }
         }
@@ -710,7 +745,7 @@
         "url": "{{baseUrl}}/maintenance/stores/{{site}}/stock/{{part}}",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"quantity\": 5,\n  \"version\": 1,\n  \"reason\": \"Stale form\"\n}"
+          "raw": "{\n  \"store_id\": \"{{site}}\",\n  \"part_id\": \"{{part}}\",\n  \"quantity\": 5,\n  \"version\": 1,\n  \"reason\": \"Stale form\"\n}"
         }
       },
       "event": [
@@ -1104,7 +1139,7 @@
         "url": "{{baseUrl}}/maintenance/stores/{{site}}/stock/{{part}}",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"quantity\": 99,\n  \"version\": 3,\n  \"reason\": \"Unauthorized change\"\n}"
+          "raw": "{\n  \"store_id\": \"{{site}}\",\n  \"part_id\": \"{{part}}\",\n  \"quantity\": 99,\n  \"version\": 3,\n  \"reason\": \"Unauthorized change\"\n}"
         }
       },
       "event": [
