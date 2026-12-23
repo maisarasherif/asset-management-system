@@ -539,6 +539,7 @@ export interface TestType {
   test_name: string;
   validity_duration: number | null;
   requires_renewal: boolean;
+  in_use?: boolean;
   description: string;
 }
 

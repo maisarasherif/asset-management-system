@@ -89,6 +89,7 @@ type TestTypeEditor =
       test_name: string;
       validity_duration: string;
       requires_renewal: boolean;
+      in_use?: boolean;
       description: string;
     }
   | null;
@@ -785,6 +786,7 @@ export function CatalogPage() {
           test_name: testType.test_name,
           validity_duration: testType.validity_duration === null ? "" : String(testType.validity_duration),
           requires_renewal: testType.requires_renewal,
+          in_use: testType.in_use,
           description: testType.description || "",
         });
       },
@@ -1856,6 +1858,8 @@ function TestTypeEditorModal({
         </FormField>
         <Checkbox
           checked={draft?.requires_renewal ?? true}
+          disabled={draft?.in_use}
+          description={draft?.in_use ? "This type is in use. Create a new type to change whether renewal is required." : undefined}
           onChange={({ detail }) =>
             setDraft((current) =>
               current

@@ -390,6 +390,7 @@ test.describe("template and catalog browser flow", () => {
     const otherMainName = `PW Other Main ${suffix}`;
     const otherCategoryName = `PW Other Category ${suffix}`;
     const otherComponentName = `PW Other Component ${suffix}`;
+    const replacementTypeName = `PW One-Time Replacement ${suffix}`;
     const cleanupRequest = await playwrightRequest.newContext();
     let token = await loginApi(cleanupRequest);
     let failed = false;
@@ -620,10 +621,38 @@ test.describe("template and catalog browser flow", () => {
       ).toBeVisible();
       await expect(page.getByText(componentName, { exact: true }).first()).toBeVisible();
       await expect(page.getByText(names.testName, { exact: true }).first()).toBeVisible();
+
+      await page.goto("/catalog");
+      const testTypeSearch = page.getByRole("searchbox", { name: "Search test and certificate types" });
+      await testTypeSearch.fill(names.testName);
+      const originalType = page.getByRole("row").filter({ hasText: names.testName });
+      await originalType.getByRole("button", { name: "Edit", exact: true }).click();
+      const editType = page.getByRole("dialog", { name: "Edit test / certificate type" });
+      await expect(editType.getByRole("checkbox", { name: "Requires renewal" })).toBeDisabled();
+      await expect(editType.getByText("This type is in use. Create a new type to change whether renewal is required.")).toBeVisible();
+      await editType.getByLabel("Description").fill("Description can still be edited");
+      await editType.getByRole("button", { name: "Save changes" }).click();
+      await expect(editType).toBeHidden();
+      await expect(originalType).toContainText("Description can still be edited");
+
+      await page.getByRole("button", { name: "Create test / certificate type", exact: true }).click();
+      await testDialog.getByLabel("Test / Certificate type name", { exact: true }).fill(replacementTypeName);
+      await testDialog.getByRole("checkbox", { name: "Requires renewal" }).uncheck();
+      await testDialog.getByRole("button", { name: "Create type", exact: true }).click();
+      await expect(testDialog).toBeHidden();
+      await testTypeSearch.fill(replacementTypeName);
+      await expect(page.getByRole("row").filter({ hasText: replacementTypeName })).toBeVisible();
+      const latestConfiguration = await getTemplateConfiguration(cleanupRequest, token, templateId!);
+      expect(latestConfiguration.find((component) => component.name === componentName)?.tests.map((item) => item.test_id))
+        .toEqual(savedComponent!.tests.map((item) => item.test_id));
     } catch (failure) {
       failed = true; throw failure;
     } finally {
-      try { await cleanupByName(cleanupRequest, token, names, alternateScopeId, alternateCatalogPaths); }
+      try {
+        const replacementType = (await getTestTypes(cleanupRequest, token)).find((item) => item.test_name === replacementTypeName);
+        if (replacementType) await deleteIfPresent(cleanupRequest, token, "/test-type/" + replacementType.test_id);
+        await cleanupByName(cleanupRequest, token, names, alternateScopeId, alternateCatalogPaths);
+      }
       catch (failure) {
         await test.info().attach("fixture-cleanup-error", { body: String(failure), contentType: "text/plain" });
         if (!failed) throw failure;

@@ -27,6 +27,16 @@ FROM test_types
 WHERE test_id = ANY($1::uuid[])
 ORDER BY test_id ASC;
 
+-- name: GetTestTypeForUpdate :one
+SELECT * FROM test_types WHERE test_id = $1 FOR UPDATE;
+
+-- name: GetTestTypeForAssignment :one
+SELECT * FROM test_types WHERE test_id = $1 FOR KEY SHARE;
+
+-- name: TestTypeIsInUse :one
+SELECT (EXISTS (SELECT 1 FROM certificates c WHERE c.test_id = $1::uuid)
+    OR EXISTS (SELECT 1 FROM template_component_tests t WHERE t.test_id = $1::uuid))::boolean AS in_use;
+
 -- name: CreateTestType :one
 INSERT INTO test_types (display_id, test_name, validity_duration, requires_renewal, description)
 VALUES (allocate_display_id('test_types.display_id', 'test_types'::REGCLASS), $1, $2, $3, $4)
@@ -53,7 +63,9 @@ SELECT
     test_name,
     validity_duration,
     requires_renewal,
-    description
+    description,
+    (EXISTS (SELECT 1 FROM certificates c WHERE c.test_id = test_types.test_id)
+        OR EXISTS (SELECT 1 FROM template_component_tests t WHERE t.test_id = test_types.test_id))::boolean AS in_use
 FROM test_types
 WHERE strpos(lower(concat_ws(' ', display_id, test_name, description)), lower(sqlc.arg(search_text)::text)) > 0
 ORDER BY test_name ASC, test_id

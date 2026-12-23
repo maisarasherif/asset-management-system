@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
@@ -98,25 +99,18 @@ func UpdateTestType(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
-
-		rows, err := queries.UpdateTestType(ctx, db.UpdateTestTypeParams{
+		tx, existing, ok := lockTestTypeForEdit(c, ctx, pool, testID)
+		if !ok {
+			return
+		}
+		defer tx.Rollback(ctx)
+		saveTestTypeEdit(c, ctx, tx, existing, db.UpdateTestTypeParams{
 			TestName:         input.TestName,
 			ValidityDuration: validityDuration,
 			RequiresRenewal:  requiresRenewal,
 			Description:      input.Description,
 			TestID:           testID,
 		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update test type"})
-			return
-		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "test type not found"})
-			return
-		}
-
-		c.JSON(http.StatusOK, gin.H{"message": "test type updated successfully"})
 	}
 }
 
@@ -140,24 +134,11 @@ func PatchTestType(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin test type transaction"})
+		tx, existing, ok := lockTestTypeForEdit(c, ctx, pool, testID)
+		if !ok {
 			return
 		}
 		defer tx.Rollback(ctx)
-
-		queries := db.New(tx)
-
-		existing, err := queries.GetTestTypeByID(ctx, testID)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				c.JSON(http.StatusNotFound, gin.H{"error": "test type not found"})
-				return
-			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch test type"})
-			return
-		}
 
 		testName := existing.TestName
 		validityDuration := existing.ValidityDuration
@@ -179,34 +160,64 @@ func PatchTestType(pool *pgxpool.Pool) gin.HandlerFunc {
 		if input.Description != nil {
 			description = *input.Description
 		}
-		requiresRenewal, validityDuration, err = validateTestTypeRenewal(requiresRenewal, validityDuration)
+		requiresRenewal, validityDuration, err := validateTestTypeRenewal(requiresRenewal, validityDuration)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
 
-		rows, err := queries.UpdateTestType(ctx, db.UpdateTestTypeParams{
+		saveTestTypeEdit(c, ctx, tx, existing, db.UpdateTestTypeParams{
 			TestName:         testName,
 			ValidityDuration: validityDuration,
 			RequiresRenewal:  requiresRenewal,
 			Description:      description,
 			TestID:           testID,
 		})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update test type"})
-			return
-		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "test type not found"})
-			return
-		}
-		if err := tx.Commit(ctx); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit test type"})
-			return
-		}
-
-		c.JSON(http.StatusOK, gin.H{"message": "test type updated successfully"})
 	}
+}
+
+func lockTestTypeForEdit(c *gin.Context, ctx context.Context, pool *pgxpool.Pool, testID uuid.UUID) (pgx.Tx, db.TestType, bool) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin test type transaction"})
+		return nil, db.TestType{}, false
+	}
+	// This lock also conflicts with the foreign-key lock taken by a new assignment.
+	existing, err := db.New(tx).GetTestTypeForUpdate(ctx, testID)
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "test type not found"})
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch test type"})
+		}
+		return nil, db.TestType{}, false
+	}
+	return tx, existing, true
+}
+
+func saveTestTypeEdit(c *gin.Context, ctx context.Context, tx pgx.Tx, existing db.TestType, input db.UpdateTestTypeParams) {
+	queries := db.New(tx)
+	if input.RequiresRenewal != existing.RequiresRenewal {
+		inUse, err := queries.TestTypeIsInUse(ctx, existing.TestID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check whether the test type is in use"})
+			return
+		}
+		if inUse {
+			c.JSON(http.StatusConflict, gin.H{"error": "This type is in use. Create a new type to change whether renewal is required."})
+			return
+		}
+	}
+	if _, err := queries.UpdateTestType(ctx, input); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update test type"})
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit test type"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "test type updated successfully"})
 }
 
 func DeleteTestType(pool *pgxpool.Pool) gin.HandlerFunc {

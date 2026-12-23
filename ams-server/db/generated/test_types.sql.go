@@ -194,6 +194,42 @@ func (q *Queries) GetTestTypeByID(ctx context.Context, testID uuid.UUID) (GetTes
 	return i, err
 }
 
+const getTestTypeForAssignment = `-- name: GetTestTypeForAssignment :one
+SELECT test_name, validity_duration, description, test_id, display_id, requires_renewal FROM test_types WHERE test_id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) GetTestTypeForAssignment(ctx context.Context, testID uuid.UUID) (TestType, error) {
+	row := q.db.QueryRow(ctx, getTestTypeForAssignment, testID)
+	var i TestType
+	err := row.Scan(
+		&i.TestName,
+		&i.ValidityDuration,
+		&i.Description,
+		&i.TestID,
+		&i.DisplayID,
+		&i.RequiresRenewal,
+	)
+	return i, err
+}
+
+const getTestTypeForUpdate = `-- name: GetTestTypeForUpdate :one
+SELECT test_name, validity_duration, description, test_id, display_id, requires_renewal FROM test_types WHERE test_id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetTestTypeForUpdate(ctx context.Context, testID uuid.UUID) (TestType, error) {
+	row := q.db.QueryRow(ctx, getTestTypeForUpdate, testID)
+	var i TestType
+	err := row.Scan(
+		&i.TestName,
+		&i.ValidityDuration,
+		&i.Description,
+		&i.TestID,
+		&i.DisplayID,
+		&i.RequiresRenewal,
+	)
+	return i, err
+}
+
 const searchTestTypes = `-- name: SearchTestTypes :many
 SELECT
     test_id,
@@ -201,7 +237,9 @@ SELECT
     test_name,
     validity_duration,
     requires_renewal,
-    description
+    description,
+    (EXISTS (SELECT 1 FROM certificates c WHERE c.test_id = test_types.test_id)
+        OR EXISTS (SELECT 1 FROM template_component_tests t WHERE t.test_id = test_types.test_id))::boolean AS in_use
 FROM test_types
 WHERE strpos(lower(concat_ws(' ', display_id, test_name, description)), lower($1::text)) > 0
 ORDER BY test_name ASC, test_id
@@ -221,6 +259,7 @@ type SearchTestTypesRow struct {
 	ValidityDuration *int32    `json:"validity_duration"`
 	RequiresRenewal  bool      `json:"requires_renewal"`
 	Description      string    `json:"description"`
+	InUse            bool      `json:"in_use"`
 }
 
 func (q *Queries) SearchTestTypes(ctx context.Context, arg SearchTestTypesParams) ([]SearchTestTypesRow, error) {
@@ -239,6 +278,7 @@ func (q *Queries) SearchTestTypes(ctx context.Context, arg SearchTestTypesParams
 			&i.ValidityDuration,
 			&i.RequiresRenewal,
 			&i.Description,
+			&i.InUse,
 		); err != nil {
 			return nil, err
 		}
@@ -248,6 +288,18 @@ func (q *Queries) SearchTestTypes(ctx context.Context, arg SearchTestTypesParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const testTypeIsInUse = `-- name: TestTypeIsInUse :one
+SELECT (EXISTS (SELECT 1 FROM certificates c WHERE c.test_id = $1::uuid)
+    OR EXISTS (SELECT 1 FROM template_component_tests t WHERE t.test_id = $1::uuid))::boolean AS in_use
+`
+
+func (q *Queries) TestTypeIsInUse(ctx context.Context, dollar_1 uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, testTypeIsInUse, dollar_1)
+	var in_use bool
+	err := row.Scan(&in_use)
+	return in_use, err
 }
 
 const updateTestType = `-- name: UpdateTestType :execrows

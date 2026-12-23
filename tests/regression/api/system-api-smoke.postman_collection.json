@@ -1906,7 +1906,123 @@
                   "pm.expect(body.test_id).to.eql(pm.collectionVariables.get('one_time_test_id'));",
                   "pm.expect(body.expiry_date).to.eql(null);",
                   "pm.expect(body.status).to.eql('VALID');",
-                  "pm.collectionVariables.set('one_time_certificate_id', body.certificate_id);"
+                  "pm.collectionVariables.set('one_time_certificate_id', body.certificate_id);",
+                  "pm.collectionVariables.set('one_time_certificate_revision', body.renewal_version);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject changing the type of an issued certificate",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"test_id\": \"{{test_id}}\",\n  \"expected_renewal_version\": {{one_time_certificate_revision}}\n}"
+            },
+            "url": "{{baseUrl}}/certificate/{{one_time_certificate_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(409);",
+                  "pm.expect(pm.response.json().error).to.include(\"Create a separate certificate\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject changing the renewal rule of a type in use",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requires_renewal\": true,\n  \"validity_duration\": 12\n}"
+            },
+            "url": "{{baseUrl}}/test-type/{{one_time_test_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(409);",
+                  "pm.expect(pm.response.json().error).to.include(\"Create a new type\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Allow the description of a type in use to change",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated manufacturer description\"\n}"
+            },
+            "url": "{{baseUrl}}/test-type/{{one_time_test_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Require expiry for a renewable replacement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"component_id\": \"{{component_id}}\",\n  \"certificate_name\": \"Manufacturer Certificate {{runSuffix}}\",\n  \"issue_date\": \"2026-04-01T00:00:00Z\",\n  \"certificate_file\": \"\",\n  \"issuing_authority\": \"Manufacturer\",\n  \"test_id\": \"{{test_id}}\",\n  \"imca_ref\": \"\",\n  \"imca_d018\": \"\",\n  \"maintenance_notes\": \"Smoke one-time certificate\",\n  \"competency_category_ids\": []\n}"
+            },
+            "url": "{{baseUrl}}/certificate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(400);",
+                  "pm.expect(pm.response.json().error).to.include(\"expiry date is required\");"
                 ]
               }
             }
