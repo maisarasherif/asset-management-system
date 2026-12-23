@@ -1939,6 +1939,64 @@
           ]
         },
         {
+          "name": "Reject changing subject type of a record type in use",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-record-types/{{hr_record_type_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_type\": \"VEHICLE\",\n  \"type_name\": \"Postman Visa {{runSuffix}}\",\n  \"renewal_behavior\": \"RENEWABLE\",\n  \"active\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(409);",
+                  "pm.expect(pm.response.json().error).to.eql('This record type is in use. Create a new type to change its subject type.');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Allow renaming a person record type in use",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-record-types/{{hr_record_type_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_type\": \"PERSON\",\n  \"type_name\": \"Postman Visa {{runSuffix}} Renamed\",\n  \"renewal_behavior\": \"RENEWABLE\",\n  \"active\": true,\n  \"default_validity_months\": 24,\n  \"reminder_policy_days\": [120, 60, 30],\n  \"requires_document\": true,\n  \"description\": \"Updated by API regression\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().message).to.eql('compliance record type updated successfully');"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Allow description edits on a record type in use",
           "request": {
             "method": "PUT",

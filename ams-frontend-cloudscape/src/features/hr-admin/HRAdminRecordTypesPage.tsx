@@ -168,9 +168,12 @@ function RecordTypeEditorModal({
     >
       <SpaceBetween size="l">
         {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
-        <FormField label="Subject type" constraintText="Required">
+        <FormField label="Subject type" constraintText={draft?.in_use
+          ? "This record type is in use. Create a new type to change its subject type."
+          : "Required"}>
           <Select
             ariaLabel="Subject type"
+            disabled={draft?.in_use}
             options={SUBJECT_TYPE_OPTIONS}
             selectedOption={selectedSubject}
             onChange={({ detail }) =>

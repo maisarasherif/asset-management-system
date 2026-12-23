@@ -531,14 +531,19 @@ func UpdateComplianceRecordType(pool *pgxpool.Pool) gin.HandlerFunc {
 			}
 			return
 		}
-		if existing.RenewalBehavior != input.RenewalBehavior {
+		subjectChanged := existing.SubjectType != input.SubjectType
+		if subjectChanged || existing.RenewalBehavior != input.RenewalBehavior {
 			inUse, err := queries.ComplianceRecordTypeIsInUse(ctx, recordTypeID)
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check whether the compliance record type is in use"})
 				return
 			}
 			if inUse {
-				c.JSON(http.StatusConflict, gin.H{"error": "This record type is in use. Create a new type to change its renewal behavior."})
+				message := "This record type is in use. Create a new type to change its renewal behavior."
+				if subjectChanged {
+					message = "This record type is in use. Create a new type to change its subject type."
+				}
+				c.JSON(http.StatusConflict, gin.H{"error": message})
 				return
 			}
 		}

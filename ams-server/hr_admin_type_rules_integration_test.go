@@ -63,7 +63,58 @@ func hrTypeRulesInput(name, mode string) map[string]any {
 	}
 }
 
+func TestHRAdminRecordTypePreservesSubjectInUse(t *testing.T) {
+	h := setupIntegrationTest(t)
+	person := createHRAdminPerson(t, h, "TYPE-SUBJECT", "Type Subject Fixture")
+	const types = "/v1/hr-admin/compliance-record-types"
+	const records = "/v1/hr-admin/compliance-records"
+	typeID := createComplianceRecordType(t, h, hrTypeRulesInput("Person training", "ONE_TIME"))
+	recordID := createComplianceRecord(t, h, map[string]any{
+		"subject_type": "PERSON", "subject_id": person, "record_type_id": typeID,
+	})
+	call := func(method, path string, payload any, status int) []byte {
+		t.Helper()
+		return performJSONRequest(t, h.router, h.adminToken, method, path, payload, status)
+	}
+	const subjectConflict = "This record type is in use. Create a new type to change its subject type."
+	for _, subject := range []string{"VEHICLE", "COMPANY"} {
+		change := hrTypeRulesInput("Person training", "ONE_TIME")
+		change["subject_type"] = subject
+		conflict := decodeObject(t, call(http.MethodPut, types+"/"+typeID, change, http.StatusConflict))
+		assertField(t, conflict, "error", subjectConflict)
+	}
+	call(http.MethodPut, types+"/"+typeID, hrTypeRulesInput("Renamed person training", "ONE_TIME"), http.StatusOK)
+	listed := decodeObject(t, call(http.MethodGet, types+"?record_type_id="+typeID, nil, http.StatusOK))
+	original := dataArray(t, listed)[0]
+	assertField(t, original, "subject_type", "PERSON")
+	assertField(t, original, "type_name", "Renamed person training")
+	listed = decodeObject(t, call(http.MethodGet, records+"?record_type_id="+typeID, nil, http.StatusOK))
+	record := dataArray(t, listed)[0]
+	assertField(t, record, "record_id", recordID)
+	assertField(t, record, "subject_type", "PERSON")
+
+	unused := createComplianceRecordType(t, h, hrTypeRulesInput("Unused training", "ONE_TIME"))
+	change := hrTypeRulesInput("Vehicle training", "ONE_TIME")
+	change["subject_type"] = "VEHICLE"
+	call(http.MethodPut, types+"/"+unused, change, http.StatusOK)
+	listed = decodeObject(t, call(http.MethodGet, types+"?record_type_id="+unused, nil, http.StatusOK))
+	assertField(t, dataArray(t, listed)[0], "subject_type", "VEHICLE")
+
+	call(http.MethodPatch, records+"/"+recordID+"/archive", map[string]any{"archive_reason": "Superseded"}, http.StatusOK)
+	conflict := decodeObject(t, call(http.MethodPut, types+"/"+typeID, change, http.StatusConflict))
+	assertField(t, conflict, "error", subjectConflict)
+}
+
 func TestHRAdminRecordAssignmentSerializesWithRenewalBehaviorChange(t *testing.T) {
+	testHRAdminRecordAssignmentSerializesWithTypeChange(t, "PERSON", "RENEWABLE")
+}
+
+func TestHRAdminRecordAssignmentSerializesWithSubjectChange(t *testing.T) {
+	testHRAdminRecordAssignmentSerializesWithTypeChange(t, "VEHICLE", "ONE_TIME")
+}
+
+func testHRAdminRecordAssignmentSerializesWithTypeChange(t *testing.T, subjectType, renewalBehavior string) {
+	t.Helper()
 	h := setupIntegrationTest(t)
 	person := createHRAdminPerson(t, h, "TYPE-RACE", "Type Race Fixture")
 	for _, changeFirst := range []bool{true, false} {
@@ -90,8 +141,8 @@ func TestHRAdminRecordAssignmentSerializesWithRenewalBehaviorChange(t *testing.T
 					t.Fatal(err)
 				}
 				if _, err := queries.UpdateComplianceRecordType(ctx, db.UpdateComplianceRecordTypeParams{
-					RecordTypeID: id, TypeName: name, SubjectType: "PERSON", Active: true,
-					RenewalBehavior: "RENEWABLE", ReminderPolicyDays: []int32{},
+					RecordTypeID: id, TypeName: name, SubjectType: subjectType, Active: true,
+					RenewalBehavior: renewalBehavior, ReminderPolicyDays: []int32{},
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -110,9 +161,11 @@ func TestHRAdminRecordAssignmentSerializesWithRenewalBehaviorChange(t *testing.T
 				if _, err := queries.CreateComplianceRecordVersion(ctx, db.CreateComplianceRecordVersionParams{RecordID: record.RecordID}); err != nil {
 					t.Fatal(err)
 				}
+				change := hrTypeRulesInput(name, renewalBehavior)
+				change["subject_type"] = subjectType
 				go func() {
 					status <- maintenanceStatus(h, h.adminToken, http.MethodPut, "/v1/hr-admin/compliance-record-types/"+typeID,
-						hrTypeRulesInput(name, "RENEWABLE"))
+						change)
 				}()
 				queryName, want = "GetComplianceRecordTypeForUpdate", http.StatusConflict
 			}

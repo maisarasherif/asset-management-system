@@ -434,6 +434,60 @@ test.describe("HR/Admin product E2E", () => {
     }
   });
 
+  test("in-use record types keep their subject and stay in the training matrix", async ({ page }) => {
+    const api = await playwrightRequest.newContext();
+    try {
+      const token = await loginApi(api);
+      const suffix = String(Date.now());
+      const personName = `H1 Person ${suffix}`;
+      const documentNumber = `H1-${suffix}`;
+      const person = await postJson<{ person_id: string }>(api, token, "/hr-admin/persons", {
+        person_code: documentNumber, full_name: personName, department: "HR & Administration",
+      });
+      const original = await createRecordType(api, token, "PERSON", `Person training ${suffix}`, "ONE_TIME");
+      await postJson(api, token, "/hr-admin/compliance-records", {
+        subject_type: "PERSON", subject_id: person.person_id, record_type_id: original.record_type_id,
+        document_number: documentNumber,
+      });
+
+      await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+      await page.goto("/hr-admin/record-types");
+      const search = page.getByRole("searchbox", { name: "Search record types" });
+      await search.fill(original.type_name);
+      await page.getByRole("row").filter({ hasText: original.type_name })
+        .getByRole("button", { name: "Edit", exact: true }).click();
+      const edit = page.getByRole("dialog", { name: "Edit record type" });
+      await expect(edit.getByRole("button", { name: /^Subject type/ })).toBeDisabled();
+      await expect(edit.getByText("This record type is in use. Create a new type to change its subject type.")).toBeVisible();
+      const renamed = `Renamed ${original.type_name}`;
+      await edit.getByLabel("Type name").fill(renamed);
+      await edit.getByRole("button", { name: "Save changes" }).click();
+      await expect(edit).toBeHidden();
+
+      await page.getByRole("button", { name: "Create record type", exact: true }).click();
+      const create = page.getByRole("dialog", { name: "Create record type" });
+      const vehicleType = `Vehicle training ${suffix}`;
+      await chooseSelectOption(page, "Subject type", "Vehicle");
+      await create.getByLabel("Type name").fill(vehicleType);
+      await chooseSelectOption(page, "Renewal behavior", "One time");
+      await create.getByRole("button", { name: "Create record type" }).click();
+      await expect(create).toBeHidden();
+      await search.fill(vehicleType);
+      await expect(page.getByRole("row").filter({ hasText: vehicleType })).toContainText("Vehicle");
+
+      await page.goto("/hr-admin/persons");
+      await page.getByRole("link", { name: "Training matrix", exact: true }).click();
+      await page.getByRole("searchbox", { name: "Search personnel" }).fill(personName);
+      await page.getByRole("checkbox", { name: personName, exact: true }).check();
+      await page.getByRole("searchbox", { name: "Search columns" }).fill(renamed);
+      await page.getByRole("checkbox", { name: renamed, exact: true }).check();
+      const row = page.getByRole("row", { name: new RegExp(escapeRegExp(personName)) });
+      await expect(row.getByRole("cell", { name: documentNumber, exact: true })).toBeVisible();
+    } finally {
+      await api.dispose();
+    }
+  });
+
   test("mobile product menu stays above the navigation toolbar", async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
