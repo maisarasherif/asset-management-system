@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countProductAccess = `-- name: CountProductAccess :one
@@ -337,29 +338,26 @@ func (q *Queries) UpsertProductAccess(ctx context.Context, arg UpsertProductAcce
 	return i, err
 }
 
-const upsertProductNotificationConfiguration = `-- name: UpsertProductNotificationConfiguration :one
+const upsertProductNotificationDestinations = `-- name: UpsertProductNotificationDestinations :one
 INSERT INTO product_notification_configurations (
     product_key,
     email_recipients,
     clickup_list_id,
     clickup_assignee_ids,
-    default_reminder_days,
     updated_by
 )
 VALUES (
     $1,
     $2,
-    $3,
-    $4,
-    $5::int[],
-    $6
+    COALESCE($3::text, ''),
+    COALESCE($4::text, ''),
+    $5
 )
 ON CONFLICT (product_key)
 DO UPDATE SET
     email_recipients = EXCLUDED.email_recipients,
-    clickup_list_id = EXCLUDED.clickup_list_id,
-    clickup_assignee_ids = EXCLUDED.clickup_assignee_ids,
-    default_reminder_days = EXCLUDED.default_reminder_days,
+    clickup_list_id = COALESCE($3::text, product_notification_configurations.clickup_list_id),
+    clickup_assignee_ids = COALESCE($4::text, product_notification_configurations.clickup_assignee_ids),
     updated_by = EXCLUDED.updated_by,
     updated_at = NOW()
 RETURNING
@@ -373,16 +371,15 @@ RETURNING
     updated_at
 `
 
-type UpsertProductNotificationConfigurationParams struct {
-	ProductKey          string     `json:"product_key"`
-	EmailRecipients     string     `json:"email_recipients"`
-	ClickupListID       string     `json:"clickup_list_id"`
-	ClickupAssigneeIds  string     `json:"clickup_assignee_ids"`
-	DefaultReminderDays []int32    `json:"default_reminder_days"`
-	UpdatedBy           *uuid.UUID `json:"updated_by"`
+type UpsertProductNotificationDestinationsParams struct {
+	ProductKey         string      `json:"product_key"`
+	EmailRecipients    string      `json:"email_recipients"`
+	ClickupListID      pgtype.Text `json:"clickup_list_id"`
+	ClickupAssigneeIds pgtype.Text `json:"clickup_assignee_ids"`
+	UpdatedBy          *uuid.UUID  `json:"updated_by"`
 }
 
-type UpsertProductNotificationConfigurationRow struct {
+type UpsertProductNotificationDestinationsRow struct {
 	ProductKey          string     `json:"product_key"`
 	EmailRecipients     string     `json:"email_recipients"`
 	ClickupListID       string     `json:"clickup_list_id"`
@@ -393,16 +390,59 @@ type UpsertProductNotificationConfigurationRow struct {
 	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
-func (q *Queries) UpsertProductNotificationConfiguration(ctx context.Context, arg UpsertProductNotificationConfigurationParams) (UpsertProductNotificationConfigurationRow, error) {
-	row := q.db.QueryRow(ctx, upsertProductNotificationConfiguration,
+func (q *Queries) UpsertProductNotificationDestinations(ctx context.Context, arg UpsertProductNotificationDestinationsParams) (UpsertProductNotificationDestinationsRow, error) {
+	row := q.db.QueryRow(ctx, upsertProductNotificationDestinations,
 		arg.ProductKey,
 		arg.EmailRecipients,
 		arg.ClickupListID,
 		arg.ClickupAssigneeIds,
-		arg.DefaultReminderDays,
 		arg.UpdatedBy,
 	)
-	var i UpsertProductNotificationConfigurationRow
+	var i UpsertProductNotificationDestinationsRow
+	err := row.Scan(
+		&i.ProductKey,
+		&i.EmailRecipients,
+		&i.ClickupListID,
+		&i.ClickupAssigneeIds,
+		&i.DefaultReminderDays,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const upsertProductReminderDays = `-- name: UpsertProductReminderDays :one
+INSERT INTO product_notification_configurations (product_key, default_reminder_days, updated_by)
+VALUES ($1, $2::int[], $3)
+ON CONFLICT (product_key) DO UPDATE SET
+    default_reminder_days = EXCLUDED.default_reminder_days,
+    updated_by = EXCLUDED.updated_by,
+    updated_at = NOW()
+RETURNING product_key, email_recipients, clickup_list_id, clickup_assignee_ids,
+    default_reminder_days, updated_by, created_at, updated_at
+`
+
+type UpsertProductReminderDaysParams struct {
+	ProductKey          string     `json:"product_key"`
+	DefaultReminderDays []int32    `json:"default_reminder_days"`
+	UpdatedBy           *uuid.UUID `json:"updated_by"`
+}
+
+type UpsertProductReminderDaysRow struct {
+	ProductKey          string     `json:"product_key"`
+	EmailRecipients     string     `json:"email_recipients"`
+	ClickupListID       string     `json:"clickup_list_id"`
+	ClickupAssigneeIds  string     `json:"clickup_assignee_ids"`
+	DefaultReminderDays []int32    `json:"default_reminder_days"`
+	UpdatedBy           *uuid.UUID `json:"updated_by"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+func (q *Queries) UpsertProductReminderDays(ctx context.Context, arg UpsertProductReminderDaysParams) (UpsertProductReminderDaysRow, error) {
+	row := q.db.QueryRow(ctx, upsertProductReminderDays, arg.ProductKey, arg.DefaultReminderDays, arg.UpdatedBy)
+	var i UpsertProductReminderDaysRow
 	err := row.Scan(
 		&i.ProductKey,
 		&i.EmailRecipients,

@@ -323,6 +323,13 @@ export function updateHRAdminNotificationConfiguration(payload: ProductNotificat
   });
 }
 
+export function updateHRAdminReminderPolicy(defaultReminderDays: number[]) {
+  return apiRequest<ProductNotificationConfiguration>("/v1/hr-admin/reminder-policy", {
+    method: "PUT",
+    body: JSON.stringify({ default_reminder_days: defaultReminderDays }),
+  });
+}
+
 export function listHRAdminRenewalQueue() {
   return apiRequest<HRAdminRenewalQueueItem[]>("/v1/hr-admin/renewal-queue");
 }

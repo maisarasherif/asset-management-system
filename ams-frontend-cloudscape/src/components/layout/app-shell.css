@@ -278,7 +278,11 @@
 }
 
 @media (max-width: 760px) {
-  #top-navigation { min-block-size: 58px; }
+  #top-navigation {
+    min-block-size: 58px;
+    /* Keep header dropdowns above Cloudscape's mobile navigation. */
+    z-index: 1002;
+  }
   .porto-home { flex: 0 0 auto; padding-inline: 12px; }
   .porto-home img { inline-size: clamp(72px, 22vw, 145px); }
   .product-switcher { padding-inline: 0; }

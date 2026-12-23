@@ -60,7 +60,6 @@ export interface ProductNotificationConfigurationInput {
   email_recipients: string;
   clickup_list_id: string;
   clickup_assignee_ids: string;
-  default_reminder_days: number[];
 }
 
 export type HRAdminSubjectStatus = "ACTIVE" | "ARCHIVED";

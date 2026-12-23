@@ -147,13 +147,6 @@ type ProductAccessInput struct {
 	Status      string `json:"status" validate:"required,oneof=ACTIVE SUSPENDED"`
 }
 
-type ProductNotificationConfigurationInput struct {
-	EmailRecipients     string  `json:"email_recipients"`
-	ClickUpListID       string  `json:"clickup_list_id"`
-	ClickUpAssigneeID   string  `json:"clickup_assignee_ids"`
-	DefaultReminderDays []int32 `json:"default_reminder_days"`
-}
-
 type CertificateNotificationTaskResponse struct {
 	TaskID               string     `json:"task_id"`
 	DisplayID            string     `json:"display_id"`

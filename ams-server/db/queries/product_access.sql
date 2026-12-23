@@ -109,29 +109,26 @@ FROM product_notification_configurations
 WHERE product_key = $1
 LIMIT 1;
 
--- name: UpsertProductNotificationConfiguration :one
+-- name: UpsertProductNotificationDestinations :one
 INSERT INTO product_notification_configurations (
     product_key,
     email_recipients,
     clickup_list_id,
     clickup_assignee_ids,
-    default_reminder_days,
     updated_by
 )
 VALUES (
     sqlc.arg(product_key),
     sqlc.arg(email_recipients),
-    sqlc.arg(clickup_list_id),
-    sqlc.arg(clickup_assignee_ids),
-    sqlc.arg(default_reminder_days)::int[],
+    COALESCE(sqlc.narg(clickup_list_id)::text, ''),
+    COALESCE(sqlc.narg(clickup_assignee_ids)::text, ''),
     sqlc.arg(updated_by)
 )
 ON CONFLICT (product_key)
 DO UPDATE SET
     email_recipients = EXCLUDED.email_recipients,
-    clickup_list_id = EXCLUDED.clickup_list_id,
-    clickup_assignee_ids = EXCLUDED.clickup_assignee_ids,
-    default_reminder_days = EXCLUDED.default_reminder_days,
+    clickup_list_id = COALESCE(sqlc.narg(clickup_list_id)::text, product_notification_configurations.clickup_list_id),
+    clickup_assignee_ids = COALESCE(sqlc.narg(clickup_assignee_ids)::text, product_notification_configurations.clickup_assignee_ids),
     updated_by = EXCLUDED.updated_by,
     updated_at = NOW()
 RETURNING
@@ -143,3 +140,13 @@ RETURNING
     updated_by,
     created_at,
     updated_at;
+
+-- name: UpsertProductReminderDays :one
+INSERT INTO product_notification_configurations (product_key, default_reminder_days, updated_by)
+VALUES (sqlc.arg(product_key), sqlc.arg(default_reminder_days)::int[], sqlc.arg(updated_by))
+ON CONFLICT (product_key) DO UPDATE SET
+    default_reminder_days = EXCLUDED.default_reminder_days,
+    updated_by = EXCLUDED.updated_by,
+    updated_at = NOW()
+RETURNING product_key, email_recipients, clickup_list_id, clickup_assignee_ids,
+    default_reminder_days, updated_by, created_at, updated_at;

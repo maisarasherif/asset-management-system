@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/mail"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,17 +77,24 @@ func (w *NotificationEmailWorker) Work(ctx context.Context, job *river.Job[Notif
 	if skip, err := skipArchivedCertificateReminder(ctx, w.pool, job.Args.SourceType, job.Args.SourceID, job.Args.DeliveryID); skip || err != nil {
 		return err
 	}
-	if err := SendHTMLMail(job.Args.ToAddress, job.Args.Subject, job.Args.Body); err != nil {
-		w.recordEmailDeliveryFailure(ctx, job, err)
-		return fmt.Errorf("notification email delivery failed: %w", err)
-	}
-
 	deliveryID, err := uuid.Parse(job.Args.DeliveryID)
 	if err != nil {
 		return fmt.Errorf("invalid notification delivery id in email job: %w", err)
 	}
 
 	queries := db.New(w.pool)
+	recipients, err := notificationEmailRecipients(ctx, job.Args, queries.GetProductNotificationConfiguration)
+	if err != nil {
+		w.recordEmailDeliveryFailure(ctx, job, err)
+		return err
+	}
+	if len(recipients) == 0 {
+		return queries.MarkHRAdminEmailWithoutRecipientsSkipped(ctx, deliveryID)
+	}
+	if err := sendHTMLMailToRecipients(recipients, job.Args.Subject, job.Args.Body); err != nil {
+		w.recordEmailDeliveryFailure(ctx, job, err)
+		return fmt.Errorf("notification email delivery failed: %w", err)
+	}
 	if err := queries.MarkNotificationDeliverySent(ctx, db.MarkNotificationDeliverySentParams{
 		DeliveryID: deliveryID,
 		ExternalID: "",
@@ -103,6 +112,36 @@ func (w *NotificationEmailWorker) Work(ctx context.Context, job *river.Job[Notif
 		Msg("notification email sent")
 
 	return nil
+}
+
+func notificationEmailRecipients(
+	ctx context.Context,
+	args NotificationEmailArgs,
+	getConfig func(context.Context, string) (db.GetProductNotificationConfigurationRow, error),
+) ([]string, error) {
+	if args.SourceType != NotificationSourceHRAdminCompliance {
+		return []string{args.ToAddress}, nil
+	}
+	config, err := getConfig(ctx, "HR_ADMIN")
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to load current HR/Admin email recipients: %w", err)
+	}
+	var recipients []string
+	for _, value := range strings.Split(config.EmailRecipients, ",") {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		address, err := mail.ParseAddress(value)
+		if err != nil || address.Address != value {
+			return nil, errors.New("HR/Admin email recipient list contains an invalid address")
+		}
+		recipients = append(recipients, value)
+	}
+	return recipients, nil
 }
 
 func (w *NotificationEmailWorker) recordEmailDeliveryFailure(ctx context.Context, job *river.Job[NotificationEmailArgs], sendErr error) {

@@ -355,6 +355,7 @@ func SetupProtectedRoutesWithJobs(router *gin.Engine, pool *pgxpool.Pool, riverU
 	hrAdmin.PATCH("/compliance-records/:record_id/archive", controller.ArchiveComplianceRecord(pool))
 	hrAdmin.DELETE("/compliance-records/:record_id", controller.DeleteArchivedComplianceRecord(pool, riverClient))
 	hrAdmin.PUT("/notification-configuration", controller.UpdateHRAdminNotificationConfiguration(pool))
+	hrAdmin.PUT("/reminder-policy", controller.UpdateHRAdminReminderPolicy(pool))
 	hrAdmin.GET("/scheduler/notification-tasks", controller.GetHRAdminNotificationTasks(pool))
 	hrAdmin.GET("/scheduler/notification-failures", controller.GetHRAdminNotificationFailures(pool))
 	hrAdmin.POST("/scheduler/run", controller.RunHRAdminReminderScheduler(pool, riverClient))

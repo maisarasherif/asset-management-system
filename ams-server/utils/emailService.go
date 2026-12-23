@@ -58,6 +58,10 @@ func CertificateExpiryEmailMessage(recipientName, assetName, componentName, cert
 }
 
 func SendHTMLMail(recipientEmail, subject, body string) error {
+	return sendHTMLMailToRecipients([]string{recipientEmail}, subject, body)
+}
+
+func sendHTMLMailToRecipients(recipients []string, subject, body string) error {
 	smtpHost := os.Getenv("SMTP_HOST")
 	smtpPortStr := os.Getenv("SMTP_PORT")
 	smtpUser := os.Getenv("SMTP_USER")
@@ -75,7 +79,7 @@ func SendHTMLMail(recipientEmail, subject, body string) error {
 
 	m := gomail.NewMessage()
 	m.SetHeader("From", fromEmail)
-	m.SetHeader("To", recipientEmail)
+	m.SetHeader("To", recipients...)
 	m.SetHeader("Subject", subject)
 	m.SetBody("text/html", body)
 

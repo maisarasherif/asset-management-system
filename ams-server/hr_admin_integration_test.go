@@ -6,7 +6,64 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/maisarasherif/asset-management-system/ams-server/utils"
 )
+
+func TestHRAdminQueuedEmailSkipsClearedRecipients(t *testing.T) {
+	h := setupIntegrationTest(t)
+	t.Setenv("SMTP_HOST", "")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	client, _, err := utils.StartRiver(ctx, h.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		stopCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		_ = utils.StopRiver(stopCtx, client)
+	}()
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	key := "hr-admin-queued-cleared:" + uuid.NewString()
+	inserted, err := utils.EnqueueNotificationEmailTx(ctx, tx, client, utils.NotificationDeliveryParams{
+		SourceType: utils.NotificationSourceHRAdminCompliance, SourceID: uuid.New(),
+		Channel: utils.NotificationChannelEmail, Tier: "30d", IdempotencyKey: key,
+	}, utils.NotificationEmailArgs{ToAddress: "previous@example.com", Subject: "Queued reminder", Body: "Test only"})
+	if err != nil || !inserted {
+		t.Fatalf("enqueue old email: inserted=%v, err=%v", inserted, err)
+	}
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/notification-configuration",
+		map[string]any{"email_recipients": ""}, http.StatusOK)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		var status, message string
+		if err := h.pool.QueryRow(ctx, "SELECT status, error_message FROM notification_deliveries WHERE idempotency_key = $1", key).Scan(&status, &message); err != nil {
+			t.Fatal(err)
+		}
+		if status == "SKIPPED" {
+			if message != "HR/Admin email recipients were cleared before sending" {
+				t.Fatalf("unexpected skip reason %q", message)
+			}
+			break
+		}
+		if message != "" {
+			t.Fatalf("worker attempted delivery after recipients were cleared: %s", message)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("queued email was not skipped, status = %s", status)
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+}
 
 func TestHRAdminProductAccessAndComplianceRecordVersionFlow(t *testing.T) {
 	h := setupIntegrationTest(t)
@@ -31,16 +88,18 @@ func TestHRAdminProductAccessAndComplianceRecordVersionFlow(t *testing.T) {
 	}, http.StatusForbidden)
 
 	config := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/notification-configuration", map[string]any{
-		"email_recipients":      "hr@example.com",
-		"clickup_list_id":       "list-123",
-		"clickup_assignee_ids":  "456,789",
-		"default_reminder_days": []int{60, 30, 7},
+		"email_recipients":     "hr@example.com",
+		"clickup_list_id":      "list-123",
+		"clickup_assignee_ids": "456,789",
 	}, http.StatusOK))
 	assertField(t, config, "product_key", "HR_ADMIN")
 	assertField(t, config, "email_recipients", "hr@example.com")
 	assertField(t, config, "clickup_list_id", "list-123")
 	assertField(t, config, "clickup_assignee_ids", "456,789")
-	assertField(t, config, "default_reminder_days", []any{float64(60), float64(30), float64(7)})
+	assertField(t, config, "default_reminder_days", []any{float64(30), float64(7), float64(1)})
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/reminder-policy", map[string]any{
+		"default_reminder_days": []int{60, 30, 7},
+	}, http.StatusOK)
 
 	readConfig := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/hr-admin/notification-configuration", nil, http.StatusOK))
 	assertField(t, readConfig, "product_key", "HR_ADMIN")
@@ -54,12 +113,20 @@ func TestHRAdminProductAccessAndComplianceRecordVersionFlow(t *testing.T) {
 		"clickup_list_id":      "list-default",
 		"clickup_assignee_ids": "123",
 	}, http.StatusOK))
-	assertField(t, defaultConfig, "default_reminder_days", []any{float64(30), float64(7), float64(1)})
+	assertField(t, defaultConfig, "default_reminder_days", []any{float64(60), float64(30), float64(7)})
+	reset := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/reminder-policy", map[string]any{
+		"default_reminder_days": []int{},
+	}, http.StatusOK))
+	assertField(t, reset, "default_reminder_days", []any{float64(30), float64(7), float64(1)})
+	assertField(t, reset, "email_recipients", "hr-default@example.com")
 
-	invalidConfig := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/notification-configuration", map[string]any{
+	invalidConfig := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/reminder-policy", map[string]any{
 		"default_reminder_days": []int{30, -1},
 	}, http.StatusBadRequest))
 	assertField(t, invalidConfig, "error", "default reminder days must be between 0 and 3650")
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/notification-configuration", map[string]any{
+		"email_recipients": "stale@example.com", "default_reminder_days": []int{99},
+	}, http.StatusBadRequest)
 
 	departments := decodeArray(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/hr-admin/departments", nil, http.StatusOK))
 	findByStringField(t, departments, "department_name", "HR & Administration")
@@ -237,6 +304,9 @@ func TestHRAdminProductRolesEnforceWriteArchiveAndConfigurationAccess(t *testing
 
 	performJSONRequest(t, h.router, hrUserToken, http.MethodPut, "/v1/hr-admin/notification-configuration", map[string]any{
 		"email_recipients": "hr-user@example.com",
+	}, http.StatusForbidden)
+	performJSONRequest(t, h.router, hrUserToken, http.MethodPut, "/v1/hr-admin/reminder-policy", map[string]any{
+		"default_reminder_days": []int{30},
 	}, http.StatusForbidden)
 
 	performJSONRequest(t, h.router, hrUserToken, http.MethodPost, "/v1/hr-admin/compliance-record-types", map[string]any{
@@ -440,10 +510,7 @@ func TestHRAdminRenewalQueueUsesSchedulerEligibilityRules(t *testing.T) {
 	}
 	issueDate := dateAtOffset(-10)
 
-	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/notification-configuration", map[string]any{
-		"email_recipients":      "",
-		"clickup_list_id":       "",
-		"clickup_assignee_ids":  "",
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/reminder-policy", map[string]any{
 		"default_reminder_days": []int{30},
 	}, http.StatusOK)
 
@@ -567,10 +634,7 @@ func TestHRAdminReminderSchedulerUsesPolicyAndSkipsArchivedSubjects(t *testing.T
 	expiredExpiryStr := expiredExpiry.In(dubai).Format("2006-01-02")
 	outsideWindowExpiry := dateAtOffset(120)
 
-	config := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/notification-configuration", map[string]any{
-		"email_recipients":      "",
-		"clickup_list_id":       "",
-		"clickup_assignee_ids":  "",
+	config := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/hr-admin/reminder-policy", map[string]any{
 		"default_reminder_days": []int{30},
 	}, http.StatusOK))
 	assertField(t, config, "default_reminder_days", []any{float64(30)})

@@ -805,6 +805,18 @@ func (q *Queries) MarkArchivedCertificateReminderSkipped(ctx context.Context, de
 	return err
 }
 
+const markHRAdminEmailWithoutRecipientsSkipped = `-- name: MarkHRAdminEmailWithoutRecipientsSkipped :exec
+UPDATE notification_deliveries
+SET status = 'SKIPPED', error_message = 'HR/Admin email recipients were cleared before sending', updated_at = NOW()
+WHERE delivery_id = $1 AND source_type = 'hr_admin_compliance_expiry'
+    AND channel = 'EMAIL' AND status <> 'SENT'
+`
+
+func (q *Queries) MarkHRAdminEmailWithoutRecipientsSkipped(ctx context.Context, deliveryID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markHRAdminEmailWithoutRecipientsSkipped, deliveryID)
+	return err
+}
+
 const markNotificationDeliveryAttemptFailure = `-- name: MarkNotificationDeliveryAttemptFailure :exec
 UPDATE notification_deliveries
 SET

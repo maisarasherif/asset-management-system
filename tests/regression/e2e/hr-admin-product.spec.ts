@@ -155,6 +155,8 @@ async function restoreNotificationConfiguration(
     email_recipients: config.email_recipients || "",
     clickup_list_id: config.clickup_list_id || "",
     clickup_assignee_ids: config.clickup_assignee_ids || "",
+  });
+  await putJson(request, token, "/hr-admin/reminder-policy", {
     default_reminder_days: config.default_reminder_days?.length
       ? config.default_reminder_days
       : [30, 7, 1],
@@ -384,6 +386,68 @@ async function createRecordThroughUi(
 }
 
 test.describe("HR/Admin product E2E", () => {
+  test("mobile product menu stays above the navigation toolbar", async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    });
+    try {
+      const page = await context.newPage();
+      await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+      await page.goto("/dashboard");
+      await expect(page.getByRole("button", { name: "Open primary navigation" })).toBeVisible();
+      await page.getByRole("button", { name: "Switch product" }).tap();
+      await page.getByRole("menuitem", { name: "Asset Management", exact: true }).click({ trial: true, timeout: 5_000 });
+      await page.getByRole("menuitem", { name: "HR/Admin", exact: true }).tap();
+      await expect(page).toHaveURL(/\/hr-admin$/);
+      await page.getByRole("button", { name: "Switch product" }).tap();
+      await page.getByRole("menuitem", { name: "Asset Management", exact: true }).tap();
+      await expect(page).toHaveURL(/\/dashboard$/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("HR reminder timing and recipients save independently", async ({ page }) => {
+    const api = await playwrightRequest.newContext();
+    let original: NotificationConfiguration | null = null;
+    try {
+      const token = await loginApi(api);
+      original = await getJson<NotificationConfiguration>(api, "/hr-admin/notification-configuration", token);
+      await restoreNotificationConfiguration(api, token, {
+        ...original, email_recipients: "keep@example.com, remove@example.com", default_reminder_days: [30],
+      });
+      await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+      const destinations = await page.context().newPage();
+      try {
+        await page.goto("/hr-admin/reminder-policy");
+        await expect(page.getByLabel("Default reminder days")).toHaveValue("30");
+        await destinations.goto("/hr-admin/notification-config");
+        const recipients = destinations.getByLabel("Email recipients");
+        await expect(recipients).toHaveValue("keep@example.com, remove@example.com");
+        await recipients.fill("keep@example.com");
+        await destinations.getByRole("button", { name: "Save config" }).click();
+        await expect(destinations.getByText("Notification config saved")).toBeVisible();
+        await page.getByLabel("Default reminder days").fill("14");
+        await page.getByRole("button", { name: "Save policy" }).click();
+        await expect(page.getByText("Reminder policy saved")).toBeVisible();
+        const read = () => getJson<NotificationConfiguration>(page.request, "/hr-admin/notification-configuration");
+        expect(await read()).toMatchObject({ email_recipients: "keep@example.com", default_reminder_days: [14] });
+
+        await recipients.fill("");
+        await destinations.getByRole("button", { name: "Save config" }).click();
+        await expect.poll(read).toMatchObject({ email_recipients: "", default_reminder_days: [14] });
+      } finally {
+        await destinations.close();
+      }
+    } finally {
+      try {
+        if (original) await restoreNotificationConfiguration(api, await loginApi(api), original);
+      } finally {
+        await api.dispose();
+      }
+    }
+  });
+
   test.skip(
     !ADMIN_EMAIL || !ADMIN_PASSWORD,
     "Set PLAYWRIGHT_ADMIN_EMAIL and PLAYWRIGHT_ADMIN_PASSWORD to run E2E tests."

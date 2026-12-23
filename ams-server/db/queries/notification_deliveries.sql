@@ -349,3 +349,9 @@ WHERE nd.source_type = 'hr_admin_compliance_expiry'
 UPDATE notification_deliveries
 SET status = 'SKIPPED', error_message = 'Certificate is archived or no longer exists', updated_at = NOW()
 WHERE delivery_id = $1 AND status <> 'SENT';
+
+-- name: MarkHRAdminEmailWithoutRecipientsSkipped :exec
+UPDATE notification_deliveries
+SET status = 'SKIPPED', error_message = 'HR/Admin email recipients were cleared before sending', updated_at = NOW()
+WHERE delivery_id = $1 AND source_type = 'hr_admin_compliance_expiry'
+    AND channel = 'EMAIL' AND status <> 'SENT';

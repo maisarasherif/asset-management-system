@@ -72,14 +72,11 @@ function draftFromConfig(config: ProductNotificationConfiguration): Notification
   };
 }
 
-function payloadFromDraft(config: ProductNotificationConfiguration, draft: NotificationDraft) {
+function payloadFromDraft(draft: NotificationDraft) {
   return {
     email_recipients: draft.email_recipients.trim(),
     clickup_list_id: draft.clickup_list_id.trim(),
     clickup_assignee_ids: draft.clickup_assignee_ids.trim(),
-    default_reminder_days: config.default_reminder_days?.length
-      ? config.default_reminder_days
-      : [30, 7, 1],
   };
 }
 
@@ -95,7 +92,7 @@ function NotificationConfigForm({ config }: { config: ProductNotificationConfigu
   );
 
   const saveMutation = useMutation({
-    mutationFn: () => updateHRAdminNotificationConfiguration(payloadFromDraft(config, draft)),
+    mutationFn: () => updateHRAdminNotificationConfiguration(payloadFromDraft(draft)),
     onSuccess: () => {
       success("Notification config saved", "HR/Admin renewal delivery targets were updated.");
       void queryClient.invalidateQueries({ queryKey: ["hr-admin", "notification-configuration"] });

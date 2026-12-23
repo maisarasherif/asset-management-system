@@ -23,7 +23,7 @@ import { PageError, PageLoading } from "../../components/shared/PageStates";
 import {
   getHRAdminNotificationConfiguration,
   listComplianceRecordTypes,
-  updateHRAdminNotificationConfiguration,
+  updateHRAdminReminderPolicy,
 } from "../../lib/api/ams";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { ComplianceRecordType, ProductNotificationConfiguration } from "../../types/ams";
@@ -95,15 +95,6 @@ function buildPreviewRows(value: string): PolicyPreviewRow[] {
   }));
 }
 
-function buildPayload(config: ProductNotificationConfiguration, defaultReminderDays: number[]) {
-  return {
-    email_recipients: config.email_recipients || "",
-    clickup_list_id: config.clickup_list_id || "",
-    clickup_assignee_ids: config.clickup_assignee_ids || "",
-    default_reminder_days: defaultReminderDays,
-  };
-}
-
 function ReminderPolicyForm({
   config,
 }: {
@@ -173,8 +164,7 @@ function ReminderPolicyForm({
   );
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      updateHRAdminNotificationConfiguration(buildPayload(config, parseReminderDays(reminderDaysText))),
+    mutationFn: () => updateHRAdminReminderPolicy(parseReminderDays(reminderDaysText)),
     onSuccess: () => {
       success("Reminder policy saved", "Default reminder timing was updated.");
       void queryClient.invalidateQueries({ queryKey: ["hr-admin", "notification-configuration"] });

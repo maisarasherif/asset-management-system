@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -1005,9 +1006,51 @@ func GetHRAdminNotificationConfiguration(pool *pgxpool.Pool) gin.HandlerFunc {
 
 func UpdateHRAdminNotificationConfiguration(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		var input dto.ProductNotificationConfigurationInput
-		if err := c.ShouldBindJSON(&input); err != nil {
+		var input struct {
+			EmailRecipients     *string         `json:"email_recipients"`
+			ClickUpListID       *string         `json:"clickup_list_id"`
+			ClickUpAssigneeID   *string         `json:"clickup_assignee_ids"`
+			DefaultReminderDays json.RawMessage `json:"default_reminder_days"`
+		}
+		if err := c.ShouldBindJSON(&input); err != nil || input.EmailRecipients == nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid input"})
+			return
+		}
+		if input.DefaultReminderDays != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Reload the page to save notification destinations and reminder timing separately."})
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+		defer cancel()
+		var listID, assignees pgtype.Text
+		if input.ClickUpListID != nil {
+			listID = pgtype.Text{String: *input.ClickUpListID, Valid: true}
+		}
+		if input.ClickUpAssigneeID != nil {
+			assignees = pgtype.Text{String: *input.ClickUpAssigneeID, Valid: true}
+		}
+		config, err := db.New(pool).UpsertProductNotificationDestinations(ctx, db.UpsertProductNotificationDestinationsParams{
+			ProductKey:         ProductHRAdmin,
+			EmailRecipients:    *input.EmailRecipients,
+			ClickupListID:      listID,
+			ClickupAssigneeIds: assignees,
+			UpdatedBy:          actorUUID(c),
+		})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update HR/Admin notification configuration"})
+			return
+		}
+		c.JSON(http.StatusOK, config)
+	}
+}
+
+func UpdateHRAdminReminderPolicy(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var input struct {
+			DefaultReminderDays []int32 `json:"default_reminder_days"`
+		}
+		if err := c.ShouldBindJSON(&input); err != nil || input.DefaultReminderDays == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "provide default reminder days"})
 			return
 		}
 		defaultReminderDays := defaultReminderPolicyDays(input.DefaultReminderDays)
@@ -1017,16 +1060,13 @@ func UpdateHRAdminNotificationConfiguration(pool *pgxpool.Pool) gin.HandlerFunc 
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		config, err := db.New(pool).UpsertProductNotificationConfiguration(ctx, db.UpsertProductNotificationConfigurationParams{
+		config, err := db.New(pool).UpsertProductReminderDays(ctx, db.UpsertProductReminderDaysParams{
 			ProductKey:          ProductHRAdmin,
-			EmailRecipients:     input.EmailRecipients,
-			ClickupListID:       input.ClickUpListID,
-			ClickupAssigneeIds:  input.ClickUpAssigneeID,
 			DefaultReminderDays: defaultReminderDays,
 			UpdatedBy:           actorUUID(c),
 		})
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update HR/Admin notification configuration"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update HR/Admin reminder policy"})
 			return
 		}
 		c.JSON(http.StatusOK, config)

@@ -782,7 +782,7 @@
       "name": "02 Notification Configuration",
       "item": [
         {
-          "name": "Admin Updates Notification Configuration And Reminder Policy",
+          "name": "Admin Updates Notification Configuration",
           "request": {
             "method": "PUT",
             "header": [
@@ -794,7 +794,7 @@
             "url": "{{baseUrl}}/hr-admin/notification-configuration",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email_recipients\": \"hr-api@example.com, ops-api@example.com\",\n  \"clickup_list_id\": \"list-api-{{runSuffix}}\",\n  \"clickup_assignee_ids\": \"456,789\",\n  \"default_reminder_days\": [60, 30, 7]\n}"
+              "raw": "{\n  \"email_recipients\": \"hr-api@example.com, ops-api@example.com\",\n  \"clickup_list_id\": \"list-api-{{runSuffix}}\",\n  \"clickup_assignee_ids\": \"456,789\"\n}"
             }
           },
           "event": [
@@ -808,7 +808,37 @@
                   "pm.expect(body.product_key).to.eql('HR_ADMIN');",
                   "pm.expect(body.email_recipients).to.eql('hr-api@example.com, ops-api@example.com');",
                   "pm.expect(body.clickup_list_id).to.eql(pm.variables.replaceIn('list-api-{{runSuffix}}'));",
-                  "pm.expect(body.clickup_assignee_ids).to.eql('456,789');",
+                  "pm.expect(body.clickup_assignee_ids).to.eql('456,789');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin Updates Reminder Policy Without Changing Recipients",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/reminder-policy",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"default_reminder_days\": [\n    60,\n    30,\n    7\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.email_recipients).to.eql('hr-api@example.com, ops-api@example.com');",
                   "pm.expect(body.default_reminder_days).to.eql([60, 30, 7]);"
                 ]
               }
@@ -853,7 +883,7 @@
             "url": "{{baseUrl}}/hr-admin/notification-configuration",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email_recipients\": \"hr-updated@example.com\",\n  \"clickup_list_id\": \"list-updated-{{runSuffix}}\",\n  \"clickup_assignee_ids\": \"999\",\n  \"default_reminder_days\": [60, 30, 7]\n}"
+              "raw": "{\n  \"email_recipients\": \"hr-updated@example.com\",\n  \"clickup_list_id\": \"list-updated-{{runSuffix}}\",\n  \"clickup_assignee_ids\": \"999\"\n}"
             }
           },
           "event": [
@@ -883,10 +913,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/hr-admin/notification-configuration",
+            "url": "{{baseUrl}}/hr-admin/reminder-policy",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email_recipients\": \"hr-invalid@example.com\",\n  \"default_reminder_days\": [30, -1]\n}"
+              "raw": "{\n  \"default_reminder_days\": [\n    30,\n    -1\n  ]\n}"
             }
           },
           "event": [
@@ -904,7 +934,7 @@
           ]
         },
         {
-          "name": "Empty Reminder Policy Resets To Product Default",
+          "name": "Admin Changes Recipients Before Policy Reset",
           "request": {
             "method": "PUT",
             "header": [
@@ -916,7 +946,36 @@
             "url": "{{baseUrl}}/hr-admin/notification-configuration",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email_recipients\": \"hr-default@example.com\",\n  \"clickup_list_id\": \"list-default-{{runSuffix}}\",\n  \"clickup_assignee_ids\": \"123\",\n  \"default_reminder_days\": []\n}"
+              "raw": "{\n  \"email_recipients\": \"hr-default@example.com\",\n  \"clickup_list_id\": \"list-default-{{runSuffix}}\",\n  \"clickup_assignee_ids\": \"123\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().default_reminder_days).to.eql([60, 30, 7]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Empty Reminder Policy Resets To Product Default",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/reminder-policy",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"default_reminder_days\": []\n}"
             }
           },
           "event": [
@@ -2983,7 +3042,40 @@
             "url": "{{baseUrl}}/hr-admin/notification-configuration",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email_recipients\": \"\",\n  \"clickup_list_id\": \"\",\n  \"clickup_assignee_ids\": \"\",\n  \"default_reminder_days\": [\n    30\n  ]\n}"
+              "raw": "{\n  \"email_recipients\": \"\",\n  \"clickup_list_id\": \"\",\n  \"clickup_assignee_ids\": \"\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().email_recipients).to.eql('');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set Scheduler Test Reminder Timing",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/reminder-policy",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"default_reminder_days\": [\n    30\n  ]\n}"
             }
           },
           "event": [
