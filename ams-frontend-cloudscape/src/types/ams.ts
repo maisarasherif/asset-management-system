@@ -178,6 +178,7 @@ export interface ComplianceRecordType {
   subject_type: HRAdminSubjectType;
   type_name: string;
   renewal_behavior: ComplianceRenewalBehavior;
+  in_use?: boolean;
   default_validity_months: number | { Int32?: number; Valid?: boolean } | null;
   reminder_policy_days: number[] | null;
   requires_document: boolean;

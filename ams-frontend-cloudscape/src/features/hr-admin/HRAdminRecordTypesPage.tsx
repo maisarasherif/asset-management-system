@@ -42,6 +42,7 @@ type RecordTypeEditor =
       subject_type: HRAdminSubjectType;
       type_name: string;
       renewal_behavior: ComplianceRenewalBehavior;
+      in_use?: boolean;
       default_validity_months: string;
       reminder_policy_days: string;
       requires_document: boolean;
@@ -192,9 +193,12 @@ function RecordTypeEditorModal({
             }
           />
         </FormField>
-        <FormField label="Renewal behavior" constraintText="Required">
+        <FormField label="Renewal behavior" constraintText={draft?.in_use
+          ? "This record type is in use. Create a new type to change its renewal behavior."
+          : "Required"}>
           <Select
             ariaLabel="Renewal behavior"
+            disabled={draft?.in_use}
             options={RENEWAL_BEHAVIOR_OPTIONS}
             selectedOption={selectedBehavior}
             onChange={({ detail }) =>
@@ -356,6 +360,7 @@ export function HRAdminRecordTypesPage() {
       subject_type: recordType.subject_type,
       type_name: recordType.type_name,
       renewal_behavior: recordType.renewal_behavior,
+      in_use: recordType.in_use,
       default_validity_months: intValue(recordType.default_validity_months)?.toString() ?? "",
       reminder_policy_days: recordType.reminder_policy_days?.join(", ") ?? "",
       requires_document: recordType.requires_document,

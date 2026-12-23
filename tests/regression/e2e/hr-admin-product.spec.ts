@@ -386,6 +386,54 @@ async function createRecordThroughUi(
 }
 
 test.describe("HR/Admin product E2E", () => {
+  test("in-use record types keep their renewal behavior", async ({ page }) => {
+    const api = await playwrightRequest.newContext();
+    try {
+      const token = await loginApi(api);
+      const suffix = String(Date.now());
+      const person = await postJson<{ person_id: string }>(api, token, "/hr-admin/persons", {
+        person_code: "H5-" + suffix, full_name: "H5 Person " + suffix, department: "HR & Administration",
+      });
+      const original = await createRecordType(api, token, "PERSON", "One-time training " + suffix, "ONE_TIME");
+      await postJson(api, token, "/hr-admin/compliance-records", {
+        subject_type: "PERSON", subject_id: person.person_id, record_type_id: original.record_type_id,
+      });
+      await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+      await page.goto("/hr-admin/record-types");
+      const search = page.getByRole("searchbox", { name: "Search record types" });
+      await search.fill(original.type_name);
+      const originalRow = page.getByRole("row").filter({ hasText: original.type_name });
+      await originalRow.getByRole("button", { name: "Edit", exact: true }).click();
+      const edit = page.getByRole("dialog", { name: "Edit record type" });
+      await expect(edit.getByRole("button", { name: /^Renewal behavior/ })).toBeDisabled();
+      await expect(edit.getByText("This record type is in use. Create a new type to change its renewal behavior.")).toBeVisible();
+      await edit.getByLabel("Description").fill("Updated while keeping the original rule");
+      await edit.getByRole("button", { name: "Save changes" }).click();
+      await expect(edit).toBeHidden();
+      await originalRow.getByRole("button", { name: "Edit", exact: true }).click();
+      await expect(edit.getByLabel("Description")).toHaveValue("Updated while keeping the original rule");
+      await edit.getByRole("button", { name: "Cancel", exact: true }).click();
+
+      await page.getByRole("button", { name: "Create record type", exact: true }).click();
+      const create = page.getByRole("dialog", { name: "Create record type" });
+      const replacementName = "Renewable training " + suffix;
+      await create.getByLabel("Type name").fill(replacementName);
+      await chooseSelectOption(page, "Renewal behavior", "Renewable");
+      await create.getByLabel("Default validity months").fill("12");
+      await create.getByRole("button", { name: "Create record type" }).click();
+      await expect(create).toBeHidden();
+      await search.fill(replacementName);
+      await expect(page.getByRole("row").filter({ hasText: replacementName })).toContainText("Renewable");
+
+      const originalRecords = await getJson<{ data: { record_type_id: string; expiry_status: string }[] }>(
+        page.request, "/hr-admin/compliance-records?record_type_id=" + original.record_type_id);
+      expect(originalRecords.data).toHaveLength(1);
+      expect(originalRecords.data[0]).toMatchObject({ record_type_id: original.record_type_id, expiry_status: "NO_EXPIRY" });
+    } finally {
+      await api.dispose();
+    }
+  });
+
   test("mobile product menu stays above the navigation toolbar", async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,

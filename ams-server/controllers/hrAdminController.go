@@ -514,7 +514,35 @@ func UpdateComplianceRecordType(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		rows, err := db.New(pool).UpdateComplianceRecordType(ctx, db.UpdateComplianceRecordTypeParams{
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin compliance record type update"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
+		// Serialize the rule check with records being assigned to this type.
+		existing, err := queries.GetComplianceRecordTypeForUpdate(ctx, recordTypeID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "compliance record type not found"})
+			} else {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load compliance record type"})
+			}
+			return
+		}
+		if existing.RenewalBehavior != input.RenewalBehavior {
+			inUse, err := queries.ComplianceRecordTypeIsInUse(ctx, recordTypeID)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check whether the compliance record type is in use"})
+				return
+			}
+			if inUse {
+				c.JSON(http.StatusConflict, gin.H{"error": "This record type is in use. Create a new type to change its renewal behavior."})
+				return
+			}
+		}
+		_, err = queries.UpdateComplianceRecordType(ctx, db.UpdateComplianceRecordTypeParams{
 			RecordTypeID:          recordTypeID,
 			SubjectType:           input.SubjectType,
 			TypeName:              input.TypeName,
@@ -533,8 +561,8 @@ func UpdateComplianceRecordType(pool *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update compliance record type"})
 			return
 		}
-		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "compliance record type not found"})
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit compliance record type update"})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "compliance record type updated successfully"})
@@ -653,7 +681,7 @@ func CreateComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx
 		defer tx.Rollback(ctx)
 		queries := db.New(tx)
 
-		recordType, err := queries.GetComplianceRecordTypeByID(ctx, recordTypeID)
+		recordType, err := queries.GetComplianceRecordTypeForAssignment(ctx, recordTypeID)
 		if err != nil {
 			if err == pgx.ErrNoRows {
 				c.JSON(http.StatusNotFound, gin.H{"error": "compliance record type not found"})

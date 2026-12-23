@@ -117,6 +117,17 @@ func (q *Queries) ArchiveHRAdminVehicle(ctx context.Context, arg ArchiveHRAdminV
 	return result.RowsAffected(), nil
 }
 
+const complianceRecordTypeIsInUse = `-- name: ComplianceRecordTypeIsInUse :one
+SELECT EXISTS (SELECT 1 FROM compliance_records WHERE record_type_id = $1)::boolean
+`
+
+func (q *Queries) ComplianceRecordTypeIsInUse(ctx context.Context, recordTypeID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, complianceRecordTypeIsInUse, recordTypeID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const correctComplianceDocumentNumber = `-- name: CorrectComplianceDocumentNumber :execrows
 UPDATE compliance_record_versions
 SET document_number = $1::text,
@@ -825,6 +836,54 @@ func (q *Queries) GetComplianceRecordTypeByID(ctx context.Context, recordTypeID 
 	return i, err
 }
 
+const getComplianceRecordTypeForAssignment = `-- name: GetComplianceRecordTypeForAssignment :one
+SELECT record_type_id, display_id, subject_type, type_name, renewal_behavior, default_validity_months, reminder_policy_days, requires_document, active, description, created_at, updated_at FROM compliance_record_types WHERE record_type_id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) GetComplianceRecordTypeForAssignment(ctx context.Context, recordTypeID uuid.UUID) (ComplianceRecordType, error) {
+	row := q.db.QueryRow(ctx, getComplianceRecordTypeForAssignment, recordTypeID)
+	var i ComplianceRecordType
+	err := row.Scan(
+		&i.RecordTypeID,
+		&i.DisplayID,
+		&i.SubjectType,
+		&i.TypeName,
+		&i.RenewalBehavior,
+		&i.DefaultValidityMonths,
+		&i.ReminderPolicyDays,
+		&i.RequiresDocument,
+		&i.Active,
+		&i.Description,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getComplianceRecordTypeForUpdate = `-- name: GetComplianceRecordTypeForUpdate :one
+SELECT record_type_id, display_id, subject_type, type_name, renewal_behavior, default_validity_months, reminder_policy_days, requires_document, active, description, created_at, updated_at FROM compliance_record_types WHERE record_type_id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetComplianceRecordTypeForUpdate(ctx context.Context, recordTypeID uuid.UUID) (ComplianceRecordType, error) {
+	row := q.db.QueryRow(ctx, getComplianceRecordTypeForUpdate, recordTypeID)
+	var i ComplianceRecordType
+	err := row.Scan(
+		&i.RecordTypeID,
+		&i.DisplayID,
+		&i.SubjectType,
+		&i.TypeName,
+		&i.RenewalBehavior,
+		&i.DefaultValidityMonths,
+		&i.ReminderPolicyDays,
+		&i.RequiresDocument,
+		&i.Active,
+		&i.Description,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getComplianceRecordTypesPaginated = `-- name: GetComplianceRecordTypesPaginated :many
 SELECT
     record_type_id,
@@ -838,7 +897,8 @@ SELECT
     active,
     description,
     created_at,
-    updated_at
+    updated_at,
+    EXISTS (SELECT 1 FROM compliance_records cr WHERE cr.record_type_id = compliance_record_types.record_type_id)::boolean AS in_use
 FROM compliance_record_types
 WHERE strpos(lower(concat_ws(' ', display_id, subject_type, type_name,
     replace(renewal_behavior, '_', ' '), CASE WHEN active THEN 'active' ELSE 'inactive' END,
@@ -859,7 +919,23 @@ type GetComplianceRecordTypesPaginatedParams struct {
 	PageLimit         int32     `json:"page_limit"`
 }
 
-func (q *Queries) GetComplianceRecordTypesPaginated(ctx context.Context, arg GetComplianceRecordTypesPaginatedParams) ([]ComplianceRecordType, error) {
+type GetComplianceRecordTypesPaginatedRow struct {
+	RecordTypeID          uuid.UUID   `json:"record_type_id"`
+	DisplayID             string      `json:"display_id"`
+	SubjectType           string      `json:"subject_type"`
+	TypeName              string      `json:"type_name"`
+	RenewalBehavior       string      `json:"renewal_behavior"`
+	DefaultValidityMonths pgtype.Int4 `json:"default_validity_months"`
+	ReminderPolicyDays    []int32     `json:"reminder_policy_days"`
+	RequiresDocument      bool        `json:"requires_document"`
+	Active                bool        `json:"active"`
+	Description           string      `json:"description"`
+	CreatedAt             time.Time   `json:"created_at"`
+	UpdatedAt             time.Time   `json:"updated_at"`
+	InUse                 bool        `json:"in_use"`
+}
+
+func (q *Queries) GetComplianceRecordTypesPaginated(ctx context.Context, arg GetComplianceRecordTypesPaginatedParams) ([]GetComplianceRecordTypesPaginatedRow, error) {
 	rows, err := q.db.Query(ctx, getComplianceRecordTypesPaginated,
 		arg.Search,
 		arg.SubjectTypeFilter,
@@ -872,9 +948,9 @@ func (q *Queries) GetComplianceRecordTypesPaginated(ctx context.Context, arg Get
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ComplianceRecordType
+	var items []GetComplianceRecordTypesPaginatedRow
 	for rows.Next() {
-		var i ComplianceRecordType
+		var i GetComplianceRecordTypesPaginatedRow
 		if err := rows.Scan(
 			&i.RecordTypeID,
 			&i.DisplayID,
@@ -888,6 +964,7 @@ func (q *Queries) GetComplianceRecordTypesPaginated(ctx context.Context, arg Get
 			&i.Description,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.InUse,
 		); err != nil {
 			return nil, err
 		}

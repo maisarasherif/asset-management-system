@@ -312,7 +312,8 @@ SELECT
     active,
     description,
     created_at,
-    updated_at
+    updated_at,
+    EXISTS (SELECT 1 FROM compliance_records cr WHERE cr.record_type_id = compliance_record_types.record_type_id)::boolean AS in_use
 FROM compliance_record_types
 WHERE strpos(lower(concat_ws(' ', display_id, subject_type, type_name,
     replace(renewal_behavior, '_', ' '), CASE WHEN active THEN 'active' ELSE 'inactive' END,
@@ -349,6 +350,15 @@ SELECT
 FROM compliance_record_types
 WHERE record_type_id = $1
 LIMIT 1;
+
+-- name: GetComplianceRecordTypeForUpdate :one
+SELECT * FROM compliance_record_types WHERE record_type_id = $1 FOR UPDATE;
+
+-- name: GetComplianceRecordTypeForAssignment :one
+SELECT * FROM compliance_record_types WHERE record_type_id = $1 FOR KEY SHARE;
+
+-- name: ComplianceRecordTypeIsInUse :one
+SELECT EXISTS (SELECT 1 FROM compliance_records WHERE record_type_id = $1)::boolean;
 
 -- name: CreateComplianceRecordType :one
 INSERT INTO compliance_record_types (

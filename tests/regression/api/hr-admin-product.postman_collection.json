@@ -1910,6 +1910,121 @@
           ]
         },
         {
+          "name": "Reject changing renewal behavior of a record type in use",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-record-types/{{hr_company_record_type_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_type\": \"COMPANY\",\n  \"type_name\": \"Postman Company File {{runSuffix}}\",\n  \"renewal_behavior\": \"RENEWABLE\",\n  \"active\": true,\n  \"default_validity_months\": 12\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(409);",
+                  "pm.expect(pm.response.json().error).to.include('Create a new type');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Allow description edits on a record type in use",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-record-types/{{hr_company_record_type_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_type\": \"COMPANY\",\n  \"type_name\": \"Postman Company File {{runSuffix}}\",\n  \"renewal_behavior\": \"ONE_TIME\",\n  \"active\": true,\n  \"description\": \"Updated company record description\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a separate renewable company record type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-record-types",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_type\": \"COMPANY\",\n  \"type_name\": \"Postman Renewable Company File {{runSuffix}}\",\n  \"renewal_behavior\": \"RENEWABLE\",\n  \"active\": true,\n  \"default_validity_months\": 12\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(201);",
+                  "pm.collectionVariables.set('hr_company_replacement_type_id', pm.response.json().record_type_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject creating a renewable company record without expiry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject_type\": \"COMPANY\",\n  \"subject_id\": \"{{hr_company_id}}\",\n  \"record_type_id\": \"{{hr_company_replacement_type_id}}\",\n  \"issue_date\": \"2026-01-01T00:00:00Z\",\n  \"issuing_authority\": \"Postman Authority\",\n  \"notes\": \"One-time company document\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(400);",
+                  "pm.expect(pm.response.json().error).to.include('expiry date is required');"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "List HR/Admin Compliance Records Includes Company Record",
           "request": {
             "method": "GET",
