@@ -891,6 +891,7 @@ export interface ConfigureTemplateComponentItem extends TemplateComponentInput {
 }
 
 export interface ConfigureTemplateInput {
+  version: number;
   components: ConfigureTemplateComponentItem[];
 }
 

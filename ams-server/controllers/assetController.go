@@ -211,7 +211,8 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 
 			queries := db.New(tx)
 
-			template, err := queries.GetAssetTemplateByID(ctx, *templateID)
+			// Keep template writes from replacing the configuration while equipment is being created.
+			lockedTemplateID, err := queries.LockAssetTemplateForSpinUp(ctx, *templateID)
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
@@ -243,11 +244,11 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 				return
 			}
 
-			if err := utils.SpinUpAssetFromTemplate(ctx, tx, asset.AssetID, template.TemplateID); err != nil {
+			if err := utils.SpinUpAssetFromTemplate(ctx, tx, asset.AssetID, lockedTemplateID); err != nil {
 				logger.Log.Error().
 					Err(err).
 					Str("asset_id", asset.AssetID.String()).
-					Str("template_id", template.TemplateID.String()).
+					Str("template_id", lockedTemplateID.String()).
 					Msg("template-backed asset creation rolled back")
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to spin up asset from template"})
 				return
@@ -263,7 +264,7 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 
 			logger.Log.Info().
 				Str("asset_id", asset.AssetID.String()).
-				Str("template_id", template.TemplateID.String()).
+				Str("template_id", lockedTemplateID.String()).
 				Msg("asset created and spun up from template successfully")
 
 			c.JSON(http.StatusCreated, asset)

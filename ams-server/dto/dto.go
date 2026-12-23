@@ -576,6 +576,7 @@ type ConfigureTemplateComponentItem struct {
 }
 
 type ConfigureTemplateInput struct {
+	Version    int64                            `json:"version"`
 	Components []ConfigureTemplateComponentItem `json:"components" validate:"required,dive"`
 }
 

@@ -87,6 +87,7 @@ type AssetTemplate struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 	TemplateID   uuid.UUID `json:"template_id"`
 	DisplayID    string    `json:"display_id"`
+	Version      int64     `json:"version"`
 }
 
 type CatalogScope struct {

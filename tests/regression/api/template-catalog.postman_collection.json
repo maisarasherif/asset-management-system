@@ -372,7 +372,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"components\": [\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{defaultMapping}}\",\n      \"name\": \"Component in default scope\",\n      \"safety_critical\": \"NO\",\n      \"test_ids\": [\n        \"{{testId}}\"\n      ]\n    },\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{alternateMapping}}\",\n      \"name\": \"Component in alternate scope\",\n      \"safety_critical\": \"NO\",\n      \"test_ids\": [\n        \"{{testId}}\"\n      ]\n    }\n  ]\n}"
+          "raw": "{\n  \"version\": 1,\n  \"components\": [\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{defaultMapping}}\",\n      \"name\": \"Component in default scope\",\n      \"safety_critical\": \"NO\",\n      \"test_ids\": [\n        \"{{testId}}\"\n      ]\n    },\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{alternateMapping}}\",\n      \"name\": \"Component in alternate scope\",\n      \"safety_critical\": \"NO\",\n      \"test_ids\": [\n        \"{{testId}}\"\n      ]\n    }\n  ]\n}"
         }
       },
       "event": [
@@ -384,6 +384,34 @@
               "pm.test(\"Configure components from both scopes\", () => {",
               "  pm.response.to.have.status(200);",
               "  pm.expect(pm.response.json().components_configured).to.equal(2);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject a stale template configuration",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/template/{{templateId}}/configuration",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"version\":1,\"components\":[]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Stale configuration cannot remove current components\", () => {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json().error).to.include(\"Reopen it and try again.\");",
               "});"
             ]
           }

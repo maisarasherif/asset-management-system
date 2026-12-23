@@ -233,7 +233,7 @@ func TestProjectIdentityCopiesTemplateAndWholeEquipmentAssignments(t *testing.T)
 	defaultComponent := templateComponentPayload(category, "Assigned component", []string{testID})
 	defaultComponent["assigned_project_id"] = projectID
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration",
-		map[string]any{"components": []map[string]any{defaultComponent}}, http.StatusOK)
+		map[string]any{"version": 1, "components": []map[string]any{defaultComponent}}, http.StatusOK)
 	renamed := label + " renamed"
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/project/"+projectID, map[string]any{
 		"project_name": renamed, "status": "ACTIVE",

@@ -229,6 +229,11 @@ func ConfigureTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if input.Version < 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Reopen the template to load its current version and try again."})
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 		defer cancel()
 
@@ -246,14 +251,16 @@ func ConfigureTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		queries := db.New(tx)
 
-		_, err = queries.LockAssetTemplate(ctx, templateID)
+		rows, err := queries.AdvanceTemplateConfigurationVersion(ctx, db.AdvanceTemplateConfigurationVersionParams{
+			TemplateID: templateID, Version: input.Version,
+		})
 		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
-				return
-			}
-			logTemplateConfigurationError(err, requestIDForLog(c), templateID.String(), "fetch_template", nil)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch template"})
+			logTemplateConfigurationError(err, requestIDForLog(c), templateID.String(), "advance_version", nil)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update template version"})
+			return
+		}
+		if rows == 0 {
+			c.JSON(http.StatusConflict, gin.H{"error": "The template changed. Reopen it and try again."})
 			return
 		}
 
@@ -630,7 +637,7 @@ func AddTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		defer tx.Rollback(ctx)
 		queries := db.New(tx)
 
-		_, err = queries.LockAssetTemplate(ctx, templateID)
+		_, err = queries.BumpTemplateConfigurationVersion(ctx, templateID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
@@ -723,9 +730,15 @@ func GetTemplateConfiguration(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
+		tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read template configuration"})
+			return
+		}
+		defer tx.Rollback(context.Background())
+		queries := db.New(tx)
 
-		_, err := queries.GetAssetTemplateByID(ctx, templateID)
+		template, err := queries.GetAssetTemplateByID(ctx, templateID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
@@ -807,6 +820,15 @@ func GetTemplateConfiguration(pool *pgxpool.Pool) gin.HandlerFunc {
 			})
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read template configuration"})
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		if c.Query("include_version") == "true" {
+			c.JSON(http.StatusOK, gin.H{"version": template.Version, "components": response})
+			return
+		}
 		c.JSON(http.StatusOK, dto.NormalizeListData(response))
 	}
 }
@@ -856,7 +878,7 @@ func UpdateTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		if _, err := queries.LockAssetTemplate(ctx, existing.TemplateID); err != nil {
+		if _, err := queries.BumpTemplateConfigurationVersion(ctx, existing.TemplateID); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to lock template for update"})
 			return
 		}
@@ -925,9 +947,15 @@ func DeleteTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin template component deletion"})
+			return
+		}
+		defer tx.Rollback(context.Background())
+		queries := db.New(tx)
 
-		_, err := queries.GetTemplateComponentByID(ctx, templateComponentID)
+		existing, err := queries.GetTemplateComponentByID(ctx, templateComponentID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "template component not found"})
@@ -937,6 +965,9 @@ func DeleteTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if !bumpTemplateForComponentWrite(c, ctx, queries, existing.TemplateID) {
+			return
+		}
 		rows, err := queries.DeleteTemplateComponent(ctx, templateComponentID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete template component"})
@@ -947,6 +978,10 @@ func DeleteTemplateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit template component deletion"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"message": "template component deleted successfully"})
 	}
 }
@@ -992,7 +1027,7 @@ func AddTemplateComponentTest(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		queries := db.New(tx)
 
-		_, err = queries.GetTemplateComponentByID(ctx, templateComponentID)
+		component, err := queries.GetTemplateComponentByID(ctx, templateComponentID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "template component not found"})
@@ -1002,6 +1037,17 @@ func AddTemplateComponentTest(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if !bumpTemplateForComponentWrite(c, ctx, queries, component.TemplateID) {
+			return
+		}
+		if _, err := queries.GetTemplateComponentByID(ctx, templateComponentID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "template component not found"})
+			} else {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch template component"})
+			}
+			return
+		}
 		testID, err := utils.ParseUUID(input.TestID, "test_id")
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -1124,9 +1170,15 @@ func DeleteTemplateComponentTest(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		queries := db.New(pool)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to begin template test removal"})
+			return
+		}
+		defer tx.Rollback(context.Background())
+		queries := db.New(tx)
 
-		_, err := queries.GetTemplateComponentTestByID(ctx, templateComponentTestID)
+		test, err := queries.GetTemplateComponentTestByID(ctx, templateComponentTestID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "template component test not found"})
@@ -1136,6 +1188,18 @@ func DeleteTemplateComponentTest(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		component, err := queries.GetTemplateComponentByID(ctx, test.TemplateComponentID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "template component not found"})
+			} else {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch template component"})
+			}
+			return
+		}
+		if !bumpTemplateForComponentWrite(c, ctx, queries, component.TemplateID) {
+			return
+		}
 		rows, err := queries.DeleteTemplateComponentTest(ctx, templateComponentTestID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete template component test"})
@@ -1146,8 +1210,22 @@ func DeleteTemplateComponentTest(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit template test removal"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"message": "template component test removed successfully"})
 	}
+}
+
+func bumpTemplateForComponentWrite(c *gin.Context, ctx context.Context, queries *db.Queries, templateID uuid.UUID) bool {
+	_, err := queries.BumpTemplateConfigurationVersion(ctx, templateID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
+	} else if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update template version"})
+	}
+	return err == nil
 }
 
 func SearchAssetTemplates(pool *pgxpool.Pool) gin.HandlerFunc {

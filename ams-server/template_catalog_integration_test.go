@@ -1,11 +1,180 @@
 package main_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 )
+
+func TestTemplateConfigurationRejectsStaleSave(t *testing.T) {
+	h := setupIntegrationTest(t)
+	category := createCategory(t, h, createMainCategory(t, h, "Concurrency"), "Components")
+	testID := createTestType(t, h, "Template concurrency test", 12)
+	template := createTemplate(t, h, "Stale template")
+	path := "/v1/template/" + template + "/configuration"
+	read := func() map[string]any {
+		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, path+"?include_version=true", nil, http.StatusOK))
+	}
+	first, second := read(), read()
+	components := func(name string) []map[string]any {
+		return []map[string]any{templateComponentPayload(category, name, []string{testID})}
+	}
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]any{
+		"components": components("Unversioned"),
+	}, http.StatusBadRequest)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]any{
+		"version": first["version"], "components": components("First operator's component"),
+	}, http.StatusOK)
+	conflict := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]any{
+		"version": second["version"], "components": []any{},
+	}, http.StatusConflict))
+	assertField(t, conflict, "error", "The template changed. Reopen it and try again.")
+	current := read()
+	assertField(t, current, "version", 2)
+	assertField(t, current["components"].([]any)[0].(map[string]any), "name", "First operator's component")
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]any{
+		"version": current["version"], "components": []map[string]any{
+			templateComponentPayload(uuid.NewString(), "Invalid category", []string{testID}),
+		},
+	}, http.StatusNotFound)
+	assertField(t, read(), "version", 2)
+
+	// The standalone component and test routes also invalidate an open configuration.
+	component := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost,
+		"/v1/template/"+template+"/component", components("Standalone component")[0], http.StatusCreated))
+	componentID := stringField(t, component, "template_component_id")
+	assignment := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost,
+		"/v1/template-component/"+componentID+"/test", map[string]any{
+			"test_id": testID,
+		}, http.StatusCreated))
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]any{
+		"version": current["version"], "components": []any{},
+	}, http.StatusConflict)
+	assertField(t, read(), "version", 4)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete,
+		"/v1/template-component-test/"+stringField(t, assignment, "template_component_test_id"), nil, http.StatusOK)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete,
+		"/v1/template-component/"+componentID, nil, http.StatusOK)
+	assertField(t, read(), "version", 6)
+}
+
+func TestTemplateConfigurationReadsOneSnapshot(t *testing.T) {
+	h := setupIntegrationTest(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	category := createCategory(t, h, createMainCategory(t, h, "Snapshot"), "Components")
+	template := createTemplate(t, h, "Snapshot template")
+	oldTest := createTestType(t, h, "Old restricted test", 12)
+	newTest := createTestType(t, h, "New restricted test", 12)
+	queries := db.New(h.pool)
+	qualification := func(code string) uuid.UUID {
+		t.Helper()
+		row, err := queries.CreateCompetencyCategory(ctx, db.CreateCompetencyCategoryParams{
+			CategoryCode: code, CategoryName: code, Active: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.CompetencyCategoryID
+	}
+	oldRule, newRule := qualification("OLD_RULE"), qualification("NEW_RULE")
+	path := "/v1/template/" + template + "/configuration"
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]any{
+		"version": 1, "components": []map[string]any{
+			templateComponentPayloadWithTestRules(category, "Snapshot component", []map[string]any{
+				{"test_id": oldTest, "competency_category_ids": []string{oldRule.String()}},
+			}),
+		},
+	}, http.StatusOK)
+	versionedPath := path + "?include_version=true"
+	initial := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, versionedPath, nil, http.StatusOK))
+	component := initial["components"].([]any)[0].(map[string]any)
+	componentID := uuid.MustParse(stringField(t, component, "template_component_id"))
+
+	writer, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Rollback(context.Background())
+	// Stop the reader at its rule query after it has read the template and test assignments.
+	if _, err := writer.Exec(ctx, "LOCK TABLE template_component_test_competency_categories IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodGet, versionedPath, nil).WithContext(ctx)
+	request.Header.Set("Authorization", "Bearer "+h.adminToken)
+	response := httptest.NewRecorder()
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		h.router.ServeHTTP(response, request)
+	}()
+	for {
+		var waiting bool
+		if err := h.pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM pg_locks
+			WHERE relation = 'template_component_test_competency_categories'::regclass
+			  AND mode = 'AccessShareLock' AND NOT granted
+		)`).Scan(&waiting); err != nil {
+			t.Fatalf("configuration never reached the rule read: %v", err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case <-readDone:
+			t.Fatalf("configuration finished before reaching the locked rules: %s", response.Body.String())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	writes := queries.WithTx(writer)
+	if n, err := writes.AdvanceTemplateConfigurationVersion(ctx, db.AdvanceTemplateConfigurationVersionParams{
+		TemplateID: uuid.MustParse(template), Version: 2,
+	}); err != nil || n != 1 {
+		t.Fatalf("advance version: rows=%d, err=%v", n, err)
+	}
+	if _, err := writes.DeleteTemplateComponentTestsByComponentID(ctx, componentID); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := writes.CreateTemplateComponentTest(ctx, db.CreateTemplateComponentTestParams{
+		TemplateComponentID: componentID, TestID: uuid.MustParse(newTest),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Exec(ctx, `INSERT INTO template_component_test_competency_categories
+		(template_component_test_id, competency_category_id) VALUES ($1, $2)`, replacement.TemplateComponentTestID, newRule); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-readDone:
+	case <-ctx.Done():
+		t.Fatal("configuration did not finish after the writer committed")
+	}
+	if response.Code != http.StatusOK {
+		t.Fatalf("configuration returned %d: %s", response.Code, response.Body.String())
+	}
+	assertConfiguration := func(body map[string]any, version int, testID string, rule uuid.UUID) {
+		t.Helper()
+		assertField(t, body, "version", version)
+		component := body["components"].([]any)[0].(map[string]any)
+		test := component["tests"].([]any)[0].(map[string]any)
+		assertField(t, test, "test_id", testID)
+		assertField(t, test, "competency_category_ids", []any{rule.String()})
+	}
+	assertConfiguration(decodeObject(t, response.Body.Bytes()), 2, oldTest, oldRule)
+	fresh := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, versionedPath, nil, http.StatusOK))
+	assertConfiguration(fresh, 3, newTest, newRule)
+}
 
 func TestTemplateConfigurationCategoryMappingsAcrossScopes(t *testing.T) {
 	h := setupIntegrationTest(t)
@@ -56,7 +225,7 @@ func TestTemplateConfigurationCategoryMappingsAcrossScopes(t *testing.T) {
 	}
 
 	path := "/v1/template/" + createTemplate(t, h, "Cross-scope category filter") + "/configuration"
-	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]any{"components": components}, http.StatusOK)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]any{"version": 1, "components": components}, http.StatusOK)
 	configuration := decodeArray(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, path, nil, http.StatusOK))
 	for _, component := range configuration {
 		name := stringField(t, component, "name")

@@ -321,6 +321,7 @@ async function createRegressionFixture(
     token,
     `/template/${template.template_id}/configuration`,
     {
+      version: 1,
       components: [
         {
           category_id: category.category_id,

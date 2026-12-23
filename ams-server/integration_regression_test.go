@@ -63,6 +63,7 @@ func TestTemplateConfigurationAndSpinUpRegression(t *testing.T) {
 	templateID := createTemplate(t, h, "Offshore Crane Template")
 
 	configureResponse := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, fmt.Sprintf("/v1/template/%s/configuration", templateID), map[string]any{
+		"version": 1,
 		"components": []map[string]any{
 			templateComponentPayload(categoryID, "Main Hook", []string{testOneID, testTwoID}),
 			templateComponentPayload(categoryID, "Wire Rope", []string{testTwoID}),
@@ -77,6 +78,7 @@ func TestTemplateConfigurationAndSpinUpRegression(t *testing.T) {
 	}
 
 	reconfigureResponse := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, fmt.Sprintf("/v1/template/%s/configuration", templateID), map[string]any{
+		"version": 2,
 		"components": []map[string]any{
 			templateComponentPayloadWithTestRules(categoryID, "Control Panel", []map[string]any{
 				{
@@ -159,6 +161,7 @@ func TestTemplateConfigurationUsesCatalogScopeOrdering(t *testing.T) {
 	templateID := createTemplate(t, h, "Catalog Ordered Template")
 
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, fmt.Sprintf("/v1/template/%s/configuration", templateID), map[string]any{
+		"version": 1,
 		"components": []map[string]any{
 			templateComponentPayload(legacyFirstCategoryID, "Legacy First Component", []string{testID}),
 			templateComponentPayload(legacySecondCategoryID, "Catalog First Component", []string{testID}),
@@ -1164,6 +1167,7 @@ func TestConfigureTemplateWithDuplicateTestIDs(t *testing.T) {
 	templateID := createTemplate(t, h, "Duplicate Tests Template")
 
 	body := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration", map[string]any{
+		"version": 1,
 		"components": []map[string]any{
 			templateComponentPayload(categoryID, "Hook Assembly", []string{testID, testID}),
 		},
@@ -1179,6 +1183,7 @@ func TestConfigureTemplateWithNonExistentCategory(t *testing.T) {
 	missingCategoryID := uuid.NewString()
 
 	body := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration", map[string]any{
+		"version": 1,
 		"components": []map[string]any{
 			templateComponentPayload(missingCategoryID, "Hook Assembly", []string{testID}),
 		},
@@ -1195,6 +1200,7 @@ func TestConfigureTemplateWithNonExistentTestType(t *testing.T) {
 	missingTestID := uuid.NewString()
 
 	body := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration", map[string]any{
+		"version": 1,
 		"components": []map[string]any{
 			templateComponentPayload(categoryID, "Hook Assembly", []string{missingTestID}),
 		},
@@ -1211,6 +1217,7 @@ func TestReconfigureTemplateReplacesComponents(t *testing.T) {
 	templateID := createTemplate(t, h, "Replace Template")
 
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration", map[string]any{
+		"version": 1,
 		"components": []map[string]any{
 			templateComponentPayload(categoryID, "First Component", []string{testID}),
 			templateComponentPayload(categoryID, "Second Component", []string{testID}),
@@ -1218,6 +1225,7 @@ func TestReconfigureTemplateReplacesComponents(t *testing.T) {
 	}, http.StatusOK)
 
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration", map[string]any{
+		"version": 2,
 		"components": []map[string]any{
 			templateComponentPayload(categoryID, "Replacement Component", []string{testID}),
 		},
@@ -1265,6 +1273,7 @@ func TestConfigureTemplateRepairsDriftedTemplateComponentTestDisplayIDSequence(t
 	templateID := createTemplate(t, h, "Sequence Drift Template")
 
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration", map[string]any{
+		"version": 1,
 		"components": []map[string]any{
 			templateComponentPayload(categoryID, "Hook Assembly", []string{testOneID}),
 		},
@@ -1279,6 +1288,7 @@ func TestConfigureTemplateRepairsDriftedTemplateComponentTestDisplayIDSequence(t
 	}
 
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration", map[string]any{
+		"version": 2,
 		"components": []map[string]any{
 			templateComponentPayload(categoryID, "Hook Assembly", []string{testOneID, testTwoID}),
 		},
@@ -2114,6 +2124,7 @@ func createConfiguredTemplate(t *testing.T, h *integrationHarness, categoryID, t
 
 	templateID := createTemplate(t, h, templateName)
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration", map[string]any{
+		"version": 1,
 		"components": []map[string]any{
 			templateComponentPayload(categoryID, componentName, testIDs),
 		},

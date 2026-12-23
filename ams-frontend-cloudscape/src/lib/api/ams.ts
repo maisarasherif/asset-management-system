@@ -1008,6 +1008,17 @@ export async function getTemplateConfiguration(
   }));
 }
 
+export async function getVersionedTemplateConfiguration(templateId: string) {
+  const { version, components } = await apiRequest<{
+    version: number;
+    components: TemplateConfigurationComponentApi[];
+  }>(`/v1/template/${templateId}/configuration?include_version=true`);
+  return {
+    version,
+    components: components.map((component) => ({ ...component, tests: component.tests ?? [] })),
+  };
+}
+
 export async function getTemplatePreview(templateId: string) {
   const components = await getTemplateConfiguration(templateId);
 

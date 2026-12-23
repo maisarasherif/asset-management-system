@@ -12,6 +12,37 @@ import (
 	"github.com/google/uuid"
 )
 
+const advanceTemplateConfigurationVersion = `-- name: AdvanceTemplateConfigurationVersion :execrows
+UPDATE asset_templates
+SET version = version + 1
+WHERE template_id = $1 AND version = $2
+`
+
+type AdvanceTemplateConfigurationVersionParams struct {
+	TemplateID uuid.UUID `json:"template_id"`
+	Version    int64     `json:"version"`
+}
+
+func (q *Queries) AdvanceTemplateConfigurationVersion(ctx context.Context, arg AdvanceTemplateConfigurationVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceTemplateConfigurationVersion, arg.TemplateID, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const bumpTemplateConfigurationVersion = `-- name: BumpTemplateConfigurationVersion :one
+UPDATE asset_templates SET version = version + 1 WHERE template_id = $1
+RETURNING template_id
+`
+
+func (q *Queries) BumpTemplateConfigurationVersion(ctx context.Context, templateID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, bumpTemplateConfigurationVersion, templateID)
+	var template_id uuid.UUID
+	err := row.Scan(&template_id)
+	return template_id, err
+}
+
 const countAssetsByTemplateID = `-- name: CountAssetsByTemplateID :one
 SELECT COUNT(*)
 FROM assets
@@ -153,7 +184,8 @@ SELECT
     template_name,
     description,
     created_at,
-    updated_at
+    updated_at,
+    version
 FROM asset_templates
 WHERE template_id = $1
 LIMIT 1
@@ -166,6 +198,7 @@ type GetAssetTemplateByIDRow struct {
 	Description  string    `json:"description"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	Version      int64     `json:"version"`
 }
 
 func (q *Queries) GetAssetTemplateByID(ctx context.Context, templateID uuid.UUID) (GetAssetTemplateByIDRow, error) {
@@ -178,16 +211,17 @@ func (q *Queries) GetAssetTemplateByID(ctx context.Context, templateID uuid.UUID
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Version,
 	)
 	return i, err
 }
 
-const lockAssetTemplate = `-- name: LockAssetTemplate :one
-SELECT template_id FROM asset_templates WHERE template_id = $1 FOR UPDATE
+const lockAssetTemplateForSpinUp = `-- name: LockAssetTemplateForSpinUp :one
+SELECT template_id FROM asset_templates WHERE template_id = $1 FOR SHARE
 `
 
-func (q *Queries) LockAssetTemplate(ctx context.Context, templateID uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockAssetTemplate, templateID)
+func (q *Queries) LockAssetTemplateForSpinUp(ctx context.Context, templateID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockAssetTemplateForSpinUp, templateID)
 	var template_id uuid.UUID
 	err := row.Scan(&template_id)
 	return template_id, err
@@ -260,7 +294,7 @@ func (q *Queries) SearchAssetTemplates(ctx context.Context, arg SearchAssetTempl
 
 const updateAssetTemplate = `-- name: UpdateAssetTemplate :execrows
 UPDATE asset_templates
-SET template_name = $1, description = $2, updated_at = NOW()
+SET template_name = $1, description = $2, updated_at = NOW(), version = version + 1
 WHERE template_id = $3
 `
 

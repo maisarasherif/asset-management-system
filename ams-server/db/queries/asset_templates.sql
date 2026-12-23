@@ -27,14 +27,15 @@ SELECT
     template_name,
     description,
     created_at,
-    updated_at
+    updated_at,
+    version
 FROM asset_templates
 WHERE template_id = $1
 LIMIT 1;
 
 -- name: UpdateAssetTemplate :execrows
 UPDATE asset_templates
-SET template_name = $1, description = $2, updated_at = NOW()
+SET template_name = $1, description = $2, updated_at = NOW(), version = version + 1
 WHERE template_id = sqlc.arg(template_id);
 
 -- name: DeleteAssetTemplate :execrows
@@ -69,5 +70,14 @@ WHERE strpos(lower(concat_ws(' ', display_id, template_name, description)), lowe
     SELECT 1 FROM assets a WHERE a.template_id = asset_templates.template_id AND lower(project_assignment_label(a.assigned_project_id, a.assigned_project)) = lower(sqlc.arg(filter_project))
   ));
 
--- name: LockAssetTemplate :one
-SELECT template_id FROM asset_templates WHERE template_id = $1 FOR UPDATE;
+-- name: AdvanceTemplateConfigurationVersion :execrows
+UPDATE asset_templates
+SET version = version + 1
+WHERE template_id = sqlc.arg(template_id) AND version = sqlc.arg(version);
+
+-- name: BumpTemplateConfigurationVersion :one
+UPDATE asset_templates SET version = version + 1 WHERE template_id = $1
+RETURNING template_id;
+
+-- name: LockAssetTemplateForSpinUp :one
+SELECT template_id FROM asset_templates WHERE template_id = $1 FOR SHARE;

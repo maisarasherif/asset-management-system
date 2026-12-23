@@ -387,6 +387,7 @@ function createMockState() {
     singleAsset,
     singleCertificate,
     template,
+    templateConfigurationVersion: 1,
     templateConfiguration: [templateComponent, templateComponentWithoutTests],
     testTypes: [testType, secondaryTestType],
     unexpected: [] as string[],
@@ -1005,11 +1006,15 @@ async function installMockApi(page: Page) {
     }
 
     if (path === "/template/tpl-1/configuration" && method === "GET") {
+      if (url.searchParams.get("include_version") === "true") {
+        return fulfillJson(route, { version: state.templateConfigurationVersion, components: state.templateConfiguration });
+      }
       return fulfillJson(route, state.templateConfiguration);
     }
 
     if (path === "/template/tpl-1/configuration" && method === "PUT") {
       const payload = request.body as {
+        version: number;
         components: Array<
           Partial<(typeof state.templateConfiguration)[number]> & {
             test_ids?: string[];
@@ -1017,6 +1022,8 @@ async function installMockApi(page: Page) {
         >;
       };
 
+      expect(payload.version).toBe(state.templateConfigurationVersion);
+      state.templateConfigurationVersion++;
       state.templateConfiguration = payload.components.map(
         (componentPayload, index) => {
           const existing = state.templateConfiguration.find(

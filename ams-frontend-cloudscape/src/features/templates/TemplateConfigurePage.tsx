@@ -29,7 +29,7 @@ import { TableCellText } from "../../components/shared/TableCells";
 import {
   configureTemplate,
   getTemplate,
-  getTemplateConfiguration,
+  getVersionedTemplateConfiguration,
   listAllCatalogScopeCategories,
   listCatalogScopeCategories,
   searchCatalogScopes,
@@ -38,6 +38,7 @@ import {
   listCatalogScopes,
   listTestTypes,
 } from "../../lib/api/ams";
+import { ApiError } from "../../lib/api/client";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type {
   AssetTemplate,
@@ -240,8 +241,8 @@ function useTemplateConfigureData(templateId: string | undefined, requestedScope
   });
 
   const configurationQuery = useQuery({
-    queryKey: ["template-configuration", templateId],
-    queryFn: () => getTemplateConfiguration(templateId!),
+    queryKey: ["template-configuration", templateId, "versioned"],
+    queryFn: () => getVersionedTemplateConfiguration(templateId!),
     enabled: Boolean(templateId),
   });
 
@@ -408,13 +409,13 @@ function useTemplateComponentColumns({
 }
 
 type UseTemplateComponentMutationsOptions = {
-  configuration: TemplateConfigurationComponent[];
+  configuration: Awaited<ReturnType<typeof getVersionedTemplateConfiguration>> | undefined;
   deletingComponent: TemplateConfigurationComponent | null;
   editingComponentId: string | null;
   editorMode: EditorMode;
-  onDeleteSuccess: () => void;
+  onDeleteClose: () => void;
+  onEditorClose: () => void;
   onSaveError: (message: string) => void;
-  onSaveSuccess: () => void;
   templateId: string | undefined;
 };
 
@@ -423,9 +424,9 @@ function useTemplateComponentMutations({
   deletingComponent,
   editingComponentId,
   editorMode,
-  onDeleteSuccess,
+  onDeleteClose,
+  onEditorClose,
   onSaveError,
-  onSaveSuccess,
   templateId,
 }: UseTemplateComponentMutationsOptions) {
   const queryClient = useQueryClient();
@@ -442,40 +443,57 @@ function useTemplateComponentMutations({
         throw new Error("The selected component could not be found.");
       }
 
-      const nextConfiguration = buildNextConfiguration(configuration, draft, editingComponentId);
+      if (!configuration) {
+        throw new Error("Reopen the template to load its current version and try again.");
+      }
+      const nextConfiguration = buildNextConfiguration(configuration.components, draft, editingComponentId);
 
-      await configureTemplate(templateId!, { components: nextConfiguration });
+      await configureTemplate(templateId!, { version: configuration.version, components: nextConfiguration });
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["template-configuration", templateId] });
-      onSaveSuccess();
+      onEditorClose();
       success(
         editorMode === "create" ? "Template component added" : "Template component updated",
         "The template component list has been refreshed."
       );
     },
-    onError: (mutationError: Error) => {
-      onSaveError(mutationError.message);
+    onError: async (mutationError: Error) => {
+      if (mutationError instanceof ApiError && mutationError.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: ["template-configuration", templateId] });
+        onEditorClose();
+      } else {
+        onSaveError(mutationError.message);
+      }
       error("Template component save failed", mutationError.message);
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () =>
-      configureTemplate(templateId!, {
-        components: configuration
+    mutationFn: () => {
+      if (!configuration) {
+        throw new Error("Reopen the template to load its current version and try again.");
+      }
+      return configureTemplate(templateId!, {
+        version: configuration.version,
+        components: configuration.components
           .filter(
             (component) =>
               component.template_component_id !== deletingComponent!.template_component_id
           )
           .map((component) => toConfigurationPayload(component)),
-      }),
+      });
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["template-configuration", templateId] });
-      onDeleteSuccess();
+      onDeleteClose();
       success("Template component deleted", "The component was removed from this template.");
     },
-    onError: (mutationError: Error) => {
+    onError: async (mutationError: Error) => {
+      if (mutationError instanceof ApiError && mutationError.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: ["template-configuration", templateId] });
+        onDeleteClose();
+      }
       error("Template component delete failed", mutationError.message);
     },
   });
@@ -494,6 +512,9 @@ export function TemplateConfigurePage() {
   const [selectedScopeId, setSelectedScopeId] = useState("");
   const [formError, setFormError] = useState("");
   const [deletingComponent, setDeletingComponent] = useState<TemplateConfigurationComponent | null>(null);
+  const [actionConfiguration, setActionConfiguration] = useState<
+    Awaited<ReturnType<typeof getVersionedTemplateConfiguration>>
+  >();
 
   const {
     allScopeCategoriesQuery,
@@ -511,6 +532,7 @@ export function TemplateConfigurePage() {
   } = useTemplateConfigureData(templateId, selectedScopeId);
 
   const openEditEditor = (component: TemplateConfigurationComponent) => {
+    setActionConfiguration(configurationQuery.data);
     setEditorMode("edit");
     setEditingComponentId(component.template_component_id);
     setDraft(toDraft(component));
@@ -524,18 +546,21 @@ export function TemplateConfigurePage() {
 
   const componentColumns = useTemplateComponentColumns({
     categoryMap,
-    onDeleteComponent: setDeletingComponent,
+    onDeleteComponent: (component) => {
+      setActionConfiguration(configurationQuery.data);
+      setDeletingComponent(component);
+    },
     onEditComponent: openEditEditor,
   });
 
   const { deleteMutation, saveMutation } = useTemplateComponentMutations({
-    configuration: configurationQuery.data || [],
+    configuration: actionConfiguration,
     deletingComponent,
     editingComponentId,
     editorMode,
-    onDeleteSuccess: () => setDeletingComponent(null),
+    onDeleteClose: () => setDeletingComponent(null),
     onSaveError: setFormError,
-    onSaveSuccess: () => {
+    onEditorClose: () => {
       setEditorVisible(false);
       setEditingComponentId(null);
       setDraft(createEmptyDraft());
@@ -581,6 +606,7 @@ export function TemplateConfigurePage() {
     testTypesQuery.isError ||
     competencyCategoriesQuery.isError ||
     !templateQuery.data ||
+    !configurationQuery.data ||
     !catalogScopesQuery.data ||
     !testTypesQuery.data ||
     !competencyCategoriesQuery.data
@@ -619,12 +645,13 @@ export function TemplateConfigurePage() {
   }
 
   const template = templateQuery.data;
-  const configuredComponents = configurationQuery.data || [];
+  const configuredComponents = configurationQuery.data.components;
   const totalTests = configuredComponents.reduce(
     (count, component) => count + (component.tests ?? []).length,
     0
   );
   const openCreateEditor = () => {
+    setActionConfiguration(configurationQuery.data);
     setEditorMode("create");
     setEditingComponentId(null);
     setDraft(createEmptyDraft());

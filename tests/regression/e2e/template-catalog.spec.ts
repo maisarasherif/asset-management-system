@@ -504,6 +504,30 @@ test.describe("template and catalog browser flow", () => {
         names.testName
       );
 
+      await expect(componentDialog).toBeHidden();
+      const secondTab = await page.context().newPage();
+      try {
+        await secondTab.goto(page.url());
+        const edit = (tab: Page) => tab.getByRole("row").filter({ hasText: componentName })
+          .getByRole("button", { name: "Edit", exact: true });
+        const editor = (tab: Page) => tab.getByRole("dialog", { name: "Edit template component" });
+        await edit(page).click();
+        await edit(secondTab).click();
+        const winningDescription = "Saved by the first editor";
+        await editor(page).getByRole("textbox", { name: "Description" }).fill(winningDescription);
+        await editor(page).getByRole("button", { name: "Save component" }).click();
+        await expect(editor(page)).toBeHidden();
+
+        await editor(secondTab).getByLabel("Component name").fill("Stale component name");
+        await editor(secondTab).getByRole("button", { name: "Save component" }).click();
+        await expect(secondTab.getByText("The template changed. Reopen it and try again.")).toBeVisible();
+        await expect(editor(secondTab)).toBeHidden();
+        await edit(secondTab).click();
+        await expect(editor(secondTab).getByRole("textbox", { name: "Description" })).toHaveValue(winningDescription);
+      } finally {
+        await secondTab.close();
+      }
+
       const alternateScope = await createCatalogEntry("/catalog-scope", { scope_name: alternateScopeName });
       alternateScopeId = alternateScope.scope_id;
       const alternateMain = await createCatalogEntry(`/catalog-scope/${alternateScopeId}/main-category`, {
