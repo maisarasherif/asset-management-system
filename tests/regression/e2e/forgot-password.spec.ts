@@ -219,7 +219,7 @@ test.describe("forgot-password API and reset semantics", () => {
     }
   });
 
-  test("full reset flow updates password and revokes the old session", async () => {
+  test("mixed-case email recovery updates the password and revokes the old session", async ({ page }) => {
     test.skip(
       !DATABASE_URL || !RESET_EMAIL_JOB_ENCRYPTION_KEY,
       "Set PLAYWRIGHT_DATABASE_URL/DATABASE_URL and RESET_EMAIL_JOB_ENCRYPTION_KEY to run the full reset flow."
@@ -239,24 +239,26 @@ test.describe("forgot-password API and reset semantics", () => {
       user = await createUser(api, superAdminToken, {
         first_name: "Forgot",
         last_name: "Reset",
-        email: `forgot-reset-${suffix}@example.com`,
+        email: `Forgot-Reset-${suffix}@Example.com`,
         password: oldPassword,
         role: "USER",
       });
 
+      const emailVariant = user.email.toLowerCase();
       const userLogin = await api.post(`${API_BASE_URL}/login`, {
-        data: { email: user.email, password: oldPassword },
+        data: { email: emailVariant, password: oldPassword },
       });
       expect(userLogin.status()).toBe(200);
       const userSession = (await userLogin.json()) as LoginResponse;
       expect(userSession.token).toBeTruthy();
 
-      const forgotPassword = await api.post(`${API_BASE_URL}/forgot-password`, {
-        data: { email: user.email },
-      });
-      expect(forgotPassword.status()).toBe(200);
+      await page.goto("/forgot-password");
+      await page.getByLabel("Email").fill(emailVariant);
+      await page.getByRole("button", { name: "Send reset link" }).click();
+      await expect(page.getByText(genericForgotPasswordMessage)).toBeVisible();
 
       const args = await waitForPasswordResetJobArgs(user.email);
+      expect(args.to_address).toBe(user.email);
       expect(args.payload_encrypted).toBeTruthy();
       expect(JSON.stringify(args)).not.toContain("/reset-password?token=");
 
@@ -266,23 +268,19 @@ test.describe("forgot-password API and reset semantics", () => {
       const rawToken = resetURL.searchParams.get("token");
       expect(rawToken).toBeTruthy();
 
-      const reset = await api.post(`${API_BASE_URL}/reset-password`, {
-        data: { token: rawToken, new_password: newPassword },
-      });
-      expect(reset.status()).toBe(200);
-      await expect(reset.json()).resolves.toMatchObject({
-        message: "password reset successfully",
-      });
+      await page.goto(resetURL.pathname + resetURL.search);
+      await page.getByLabel("New password", { exact: true }).fill(newPassword);
+      await page.getByLabel("Confirm new password", { exact: true }).fill(newPassword);
+      await page.getByRole("button", { name: "Reset password" }).click();
+      await expect(page).toHaveURL(/\/login$/);
 
       const oldPasswordLogin = await api.post(`${API_BASE_URL}/login`, {
         data: { email: user.email, password: oldPassword },
       });
       expect(oldPasswordLogin.status()).toBe(401);
 
-      const newPasswordLogin = await api.post(`${API_BASE_URL}/login`, {
-        data: { email: user.email, password: newPassword },
-      });
-      expect(newPasswordLogin.status()).toBe(200);
+      await loginStaff(page, emailVariant, newPassword);
+      await expect(page).toHaveURL(/\/dashboard$/);
 
       const oldSession = await api.get(`${API_BASE_URL}/session`, {
         headers: { Authorization: `Bearer ${userSession.token}` },

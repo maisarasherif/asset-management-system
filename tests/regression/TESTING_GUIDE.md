@@ -8,6 +8,10 @@ Use the maintained [isolated runner](./run-vps-isolated-tests.sh) for Go integra
 
 Run Go regression, Newman API tests, and Playwright locally or in the isolated Fedora checkout. Use a focused run for diagnosis and the complete release profile when broader coverage is needed. Keep test databases and storage isolated in both environments.
 
+## Focused Fedora command for every change
+
+When handing off any implemented feature, fix, or update, include one copy-pasteable command to run its focused regression checks from the isolated Fedora test checkout as `ams_test_runner`. Provide it as part of the handoff, even if the checks already passed locally. The command should use the maintained runner and select the relevant Go tests, Newman collections, and Playwright cases. Disable layers that do not apply. If the change includes a database migration, include its focused upgrade check in the same command.
+
 ## Test layers and maintained files
 
 | Layer | Checks | Maintained location |

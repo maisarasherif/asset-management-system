@@ -345,7 +345,7 @@ SELECT
     created_at,
     updated_at
 FROM users
-WHERE email = $1
+WHERE lower(email) = lower($1::text)
 LIMIT 1
 `
 

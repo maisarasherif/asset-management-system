@@ -509,6 +509,9 @@ func SeedAdminUser(pool *pgxpool.Pool) {
 
 	existingUser, err := queries.GetUserByEmail(ctx, email)
 	if err == nil {
+		if existingUser.Email != email && existingUser.Role != "SUPER_ADMIN" {
+			logger.Log.Fatal().Msg("configured super admin email matches another account when case is ignored")
+		}
 		if _, err := queries.UpdateUser(ctx, db.UpdateUserParams{
 			UserID:    existingUser.UserID,
 			FirstName: existingUser.FirstName,

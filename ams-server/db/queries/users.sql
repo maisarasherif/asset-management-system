@@ -60,7 +60,7 @@ SELECT
     created_at,
     updated_at
 FROM users
-WHERE email = $1
+WHERE lower(email) = lower(sqlc.arg(email)::text)
 LIMIT 1;
 
 -- name: GetUserByID :one

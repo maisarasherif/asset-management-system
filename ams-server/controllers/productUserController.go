@@ -41,7 +41,8 @@ func writeUserError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
-	case errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "users_email_key":
+	case errors.As(err, &pgErr) && pgErr.Code == "23505" &&
+		(pgErr.ConstraintName == "users_email_key" || pgErr.ConstraintName == "users_email_lower_key"):
 		c.JSON(http.StatusConflict, gin.H{"error": "email already exists"})
 	default:
 		logger.Log.Error().Err(err).Msg("user management operation failed")

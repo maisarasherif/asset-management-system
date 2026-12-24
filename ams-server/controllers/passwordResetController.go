@@ -78,8 +78,8 @@ func ForgotPassword(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) gin.H
 			}
 		}
 
-		user, err := findPasswordResetUser(ctx, pool, normalizedEmail)
-		if errors.Is(err, pgx.ErrNoRows) {
+		account, err := db.New(pool).GetUserByEmail(ctx, strings.TrimSpace(input.Email))
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && account.Status != "ACTIVE") {
 			c.JSON(http.StatusOK, gin.H{"message": forgotPasswordSuccessMessage})
 			return
 		}
@@ -101,6 +101,7 @@ func ForgotPassword(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) gin.H
 			return
 		}
 
+		user := resetTokenUser{UserID: account.UserID, Email: account.Email, PasswordHash: account.Password}
 		if err := createResetTokenAndEmailJob(ctx, pool, riverClient, user, rawToken); err != nil {
 			logger.Log.Error().Err(err).Str("user_id", user.UserID.String()).Msg("reset token creation failed")
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Something went wrong. Please try again."})
@@ -277,17 +278,6 @@ func createResetTokenAndEmailJob(ctx context.Context, pool *pgxpool.Pool, riverC
 	}
 
 	return tx.Commit(ctx)
-}
-
-func findPasswordResetUser(ctx context.Context, pool *pgxpool.Pool, normalizedEmail string) (resetTokenUser, error) {
-	var user resetTokenUser
-	err := pool.QueryRow(ctx, `
-		SELECT user_id, email, password
-		FROM users
-		WHERE LOWER(email) = $1 AND status = 'ACTIVE'
-		LIMIT 1
-	`, normalizedEmail).Scan(&user.UserID, &user.Email, &user.PasswordHash)
-	return user, err
 }
 
 func checkForgotPasswordLimit(ctx context.Context, pool *pgxpool.Pool, key string) (bool, error) {
