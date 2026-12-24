@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-
 	"net/http/httptest"
+	"os"
 	"sort"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 	"github.com/maisarasherif/asset-management-system/ams-server/maintenance"
 )
 
@@ -19,6 +20,127 @@ const maintenanceAPI = "/v1/maintenance"
 func maintenanceJSON(t *testing.T, h *integrationHarness, token, method, path string, body any, want int) map[string]any {
 	t.Helper()
 	return decodeObject(t, performJSONRequest(t, h.router, token, method, path, body, want))
+}
+
+func TestMaintenancePlanRejectsStaleSchedule(t *testing.T) {
+	const stale = "This maintenance plan changed. Reopen it and try again."
+	for _, reading := range []bool{true, false} {
+		name := "calendar"
+		if reading {
+			name = "meter"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := setupIntegrationTest(t)
+			disableExternalMaintenanceNotifications(t)
+			assetID := stringField(t, createAsset(t, h, map[string]any{"name": "Service " + name, "status": "ACTIVE"}), "asset_id")
+			request := func(method, path string, payload any, want int) map[string]any {
+				t.Helper()
+				return maintenanceJSON(t, h, h.adminToken, method, path, payload, want)
+			}
+			path := maintenanceAPI + "/plans"
+			draft := map[string]any{"asset_id": assetID, "title": "Original service", "active": true, "quarantine_when_due": true}
+			dueField := "next_due_date"
+			if reading {
+				draft["interval_hours"], draft["next_due_hours"] = 100, 100
+				dueField = "next_due_hours"
+			} else {
+				draft["interval_months"], draft["next_due_date"] = 6, "2000-01-31"
+			}
+			plan := request("POST", path, draft, 201)
+			assertField(t, plan, "version", 1)
+			id := stringField(t, plan, "plan_id")
+			if reading {
+				request("PATCH", "/v1/asset/"+assetID+"/working-hours", map[string]any{"working_hours": 125}, 200)
+			}
+			orderPath := maintenanceAPI + "/work-orders"
+			assetFilter := "?asset_id=" + assetID
+			orders := dataArray(t, request("GET", orderPath+assetFilter, nil, 200))
+			if len(orders) != 1 {
+				t.Fatalf("expected one due work order, got %d", len(orders))
+			}
+			orderID := stringField(t, orders[0], "work_order_id")
+			request("POST", orderPath+"/"+orderID+"/complete", map[string]any{"notes": "Service completed"}, 200)
+			holdPath := maintenanceAPI + "/quarantine"
+			holds := dataArray(t, request("GET", holdPath+assetFilter, nil, 200))
+			if len(holds) != 1 {
+				t.Fatalf("expected one service hold, got %d", len(holds))
+			}
+			hold := holds[0]
+			request("POST", holdPath+"/"+stringField(t, hold, "quarantine_id")+"/release",
+				map[string]any{"notes": "Ready for service", "expected_report_revision": hold["report_revision"]}, 200)
+
+			readPlan := func() map[string]any {
+				return findByStringField(t, dataArray(t, request("GET", path+assetFilter, nil, 200)), "plan_id", id)
+			}
+			current := readPlan()
+			assertField(t, current, "version", 2)
+			if reading {
+				assertField(t, current, dueField, 225)
+			} else if date := stringField(t, current, dueField); date <= time.Now().UTC().Format(time.DateOnly) {
+				t.Fatalf("calendar completion did not advance the schedule: %s", date)
+			}
+			notifications := "/v1/scheduler/certificate-notifications?source_type=routine_maintenance"
+			before := objectField(t, request("GET", notifications, nil, 200), "meta")["total"]
+			draft["title"] = "Renamed service"
+			assertField(t, request("PUT", path+"/"+id, draft, 409), "error", stale)
+			draft["version"] = plan["version"]
+			assertField(t, request("PUT", path+"/"+id, draft, 409), "error", stale)
+			after := readPlan()
+			assertField(t, after, "title", "Original service")
+			assertField(t, after, dueField, current[dueField])
+			assertField(t, after, "version", 2)
+			orders = dataArray(t, request("GET", orderPath+assetFilter, nil, 200))
+			if len(orders) != 1 {
+				t.Fatalf("stale save created an extra work order: %v", orders)
+			}
+			assertField(t, orders[0], "status", "COMPLETED")
+			assertField(t, objectField(t, request("GET", holdPath+assetFilter, nil, 200), "meta"), "total", 0)
+			assertField(t, objectField(t, request("GET", notifications, nil, 200), "meta"), "total", before)
+
+			draft["version"], draft[dueField] = current["version"], current[dueField]
+			saved := request("PUT", path+"/"+id, draft, 200)
+			assertField(t, saved, "version", 3)
+			assertField(t, saved, "title", draft["title"])
+			assertField(t, saved, dueField, current[dueField])
+			assertField(t, request("PUT", path+"/"+id, draft, 409), "error", stale)
+		})
+	}
+}
+
+func TestMaintenancePlanVersionUpgradePreservesExistingSchedule(t *testing.T) {
+	h := setupIntegrationTest(t)
+	assetID := stringField(t, createAsset(t, h, map[string]any{"name": "Legacy service asset", "status": "ACTIVE"}), "asset_id")
+	ctx := context.Background()
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	migrate := func(direction string) {
+		t.Helper()
+		sql, err := os.ReadFile("db/migrations/000075_maintenance_plan_version." + direction + ".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, string(sql)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrate("down")
+	var id uuid.UUID
+	if err := tx.QueryRow(ctx, `INSERT INTO maintenance_plans (asset_id, title, interval_hours, next_due_hours, interval_months, next_due_date)
+		VALUES ($1, 'Legacy service', 100, 225, 6, '2099-01-31') RETURNING plan_id`, assetID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	migrate("up")
+	plan, err := db.New(tx).GetMaintenancePlan(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Version != 1 || plan.Title != "Legacy service" || plan.NextDueHours == nil || *plan.NextDueHours != 225 ||
+		!plan.NextDueDate.Valid || plan.NextDueDate.Time.Format(time.DateOnly) != "2099-01-31" {
+		t.Fatalf("migration did not preserve the legacy plan and its due thresholds: %+v", plan)
+	}
 }
 
 func TestMaintenanceRoutinePlansAndQuarantine(t *testing.T) {

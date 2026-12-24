@@ -13,7 +13,7 @@ import (
 )
 
 const advanceMaintenancePlan = `-- name: AdvanceMaintenancePlan :exec
-UPDATE maintenance_plans SET next_due_hours = $2, next_due_date = $3 WHERE plan_id = $1
+UPDATE maintenance_plans SET next_due_hours = $2, next_due_date = $3, version = version + 1 WHERE plan_id = $1
 `
 
 type AdvanceMaintenancePlanParams struct {
@@ -133,7 +133,7 @@ func (q *Queries) CountMaintenanceWorkOrders(ctx context.Context, arg CountMaint
 const createMaintenancePlan = `-- name: CreateMaintenancePlan :one
 INSERT INTO maintenance_plans (asset_id, component_id, title, interval_hours, interval_months,
     next_due_hours, next_due_date, quarantine_when_due, active)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING plan_id, asset_id, component_id, title, interval_hours, interval_months, next_due_hours, next_due_date, quarantine_when_due, active
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING plan_id, asset_id, component_id, title, interval_hours, interval_months, next_due_hours, next_due_date, quarantine_when_due, active, version
 `
 
 type CreateMaintenancePlanParams struct {
@@ -172,6 +172,7 @@ func (q *Queries) CreateMaintenancePlan(ctx context.Context, arg CreateMaintenan
 		&i.NextDueDate,
 		&i.QuarantineWhenDue,
 		&i.Active,
+		&i.Version,
 	)
 	return i, err
 }
@@ -243,7 +244,7 @@ func (q *Queries) GetMaintenanceComponent(ctx context.Context, componentID uuid.
 }
 
 const getMaintenancePlan = `-- name: GetMaintenancePlan :one
-SELECT plan_id, asset_id, component_id, title, interval_hours, interval_months, next_due_hours, next_due_date, quarantine_when_due, active FROM maintenance_plans WHERE plan_id = $1
+SELECT plan_id, asset_id, component_id, title, interval_hours, interval_months, next_due_hours, next_due_date, quarantine_when_due, active, version FROM maintenance_plans WHERE plan_id = $1
 `
 
 func (q *Queries) GetMaintenancePlan(ctx context.Context, planID uuid.UUID) (MaintenancePlan, error) {
@@ -260,6 +261,7 @@ func (q *Queries) GetMaintenancePlan(ctx context.Context, planID uuid.UUID) (Mai
 		&i.NextDueDate,
 		&i.QuarantineWhenDue,
 		&i.Active,
+		&i.Version,
 	)
 	return i, err
 }
@@ -337,7 +339,7 @@ func (q *Queries) IsMaintenanceTechnician(ctx context.Context, userID uuid.UUID)
 }
 
 const listMaintenancePlans = `-- name: ListMaintenancePlans :many
-SELECT p.plan_id, p.asset_id, p.component_id, p.title, p.interval_hours, p.interval_months, p.next_due_hours, p.next_due_date, p.quarantine_when_due, p.active, a.name AS asset_name, COALESCE(c.name, '') AS component_name, a.working_hours
+SELECT p.plan_id, p.asset_id, p.component_id, p.title, p.interval_hours, p.interval_months, p.next_due_hours, p.next_due_date, p.quarantine_when_due, p.active, p.version, a.name AS asset_name, COALESCE(c.name, '') AS component_name, a.working_hours
 FROM maintenance_plans p JOIN assets a USING (asset_id) LEFT JOIN components c USING (component_id)
 WHERE ($1::uuid IS NULL OR p.asset_id = $1)
   AND (NOT $2::boolean OR p.active)
@@ -365,6 +367,7 @@ type ListMaintenancePlansRow struct {
 	NextDueDate       pgtype.Date `json:"next_due_date"`
 	QuarantineWhenDue bool        `json:"quarantine_when_due"`
 	Active            bool        `json:"active"`
+	Version           int64       `json:"version"`
 	AssetName         string      `json:"asset_name"`
 	ComponentName     string      `json:"component_name"`
 	WorkingHours      int64       `json:"working_hours"`
@@ -396,6 +399,7 @@ func (q *Queries) ListMaintenancePlans(ctx context.Context, arg ListMaintenanceP
 			&i.NextDueDate,
 			&i.QuarantineWhenDue,
 			&i.Active,
+			&i.Version,
 			&i.AssetName,
 			&i.ComponentName,
 			&i.WorkingHours,
@@ -546,7 +550,7 @@ func (q *Queries) ListMaintenanceWorkOrders(ctx context.Context, arg ListMainten
 }
 
 const lockDueMaintenancePlans = `-- name: LockDueMaintenancePlans :many
-SELECT plan_id, asset_id, component_id, title, interval_hours, interval_months, next_due_hours, next_due_date, quarantine_when_due, active FROM maintenance_plans p
+SELECT plan_id, asset_id, component_id, title, interval_hours, interval_months, next_due_hours, next_due_date, quarantine_when_due, active, version FROM maintenance_plans p
 WHERE p.asset_id = $1 AND p.active
 AND (p.next_due_date <= $2::date OR p.next_due_hours <= $3::bigint)
 AND NOT EXISTS (SELECT 1 FROM maintenance_work_orders w WHERE w.plan_id = p.plan_id AND w.status IN ('OPEN','IN_PROGRESS'))
@@ -579,6 +583,7 @@ func (q *Queries) LockDueMaintenancePlans(ctx context.Context, arg LockDueMainte
 			&i.NextDueDate,
 			&i.QuarantineWhenDue,
 			&i.Active,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -720,8 +725,9 @@ func (q *Queries) UpdateMaintenanceAssignee(ctx context.Context, arg UpdateMaint
 
 const updateMaintenancePlan = `-- name: UpdateMaintenancePlan :one
 UPDATE maintenance_plans SET title = $2, interval_hours = $3, interval_months = $4,
-    next_due_hours = $5, next_due_date = $6, quarantine_when_due = $7, active = $8
-WHERE plan_id = $1 RETURNING plan_id, asset_id, component_id, title, interval_hours, interval_months, next_due_hours, next_due_date, quarantine_when_due, active
+    next_due_hours = $5, next_due_date = $6, quarantine_when_due = $7, active = $8,
+    version = version + 1
+WHERE plan_id = $1 AND version = $9 RETURNING plan_id, asset_id, component_id, title, interval_hours, interval_months, next_due_hours, next_due_date, quarantine_when_due, active, version
 `
 
 type UpdateMaintenancePlanParams struct {
@@ -733,6 +739,7 @@ type UpdateMaintenancePlanParams struct {
 	NextDueDate       pgtype.Date `json:"next_due_date"`
 	QuarantineWhenDue bool        `json:"quarantine_when_due"`
 	Active            bool        `json:"active"`
+	ExpectedVersion   int64       `json:"expected_version"`
 }
 
 func (q *Queries) UpdateMaintenancePlan(ctx context.Context, arg UpdateMaintenancePlanParams) (MaintenancePlan, error) {
@@ -745,6 +752,7 @@ func (q *Queries) UpdateMaintenancePlan(ctx context.Context, arg UpdateMaintenan
 		arg.NextDueDate,
 		arg.QuarantineWhenDue,
 		arg.Active,
+		arg.ExpectedVersion,
 	)
 	var i MaintenancePlan
 	err := row.Scan(
@@ -758,6 +766,7 @@ func (q *Queries) UpdateMaintenancePlan(ctx context.Context, arg UpdateMaintenan
 		&i.NextDueDate,
 		&i.QuarantineWhenDue,
 		&i.Active,
+		&i.Version,
 	)
 	return i, err
 }

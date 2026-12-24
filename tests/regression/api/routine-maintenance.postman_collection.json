@@ -284,6 +284,7 @@
               "pm.test(\"Response data\", function () {",
               "  pm.expect(pm.response.json()).to.have.property(\"plan_id\");",
               "  pm.collectionVariables.set(\"plan\", pm.response.json().plan_id);",
+              "  pm.collectionVariables.set(\"initialPlanVersion\", pm.response.json().version);",
               " });"
             ]
           }
@@ -820,9 +821,85 @@
             "exec": [
               "pm.test(\"Response data\", function () {",
               "  const rows = pm.response.json().data;",
-              "  pm.expect(rows.find((plan) => plan.plan_id === pm.collectionVariables.get(\"plan\")).next_due_hours).to.equal(225);",
+              "  const advanced = rows.find((plan) => plan.plan_id === pm.collectionVariables.get(\"plan\"));",
+              "  pm.expect(advanced.next_due_hours).to.equal(225);",
+              "  pm.expect(advanced.version).to.equal(Number(pm.collectionVariables.get(\"initialPlanVersion\")) + 1);",
+              "  pm.collectionVariables.set(\"advancedPlanVersion\", advanced.version);",
               "  pm.expect(rows.find((plan) => plan.plan_id === pm.collectionVariables.get(\"calendarPlan\")).next_due_date).to.equal(\"2001-01-01\");",
               " });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject the stale maintenance plan save",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/plans/{{plan}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{initialPlanVersion}},\n  \"title\": \"Oil service after completion\",\n  \"interval_hours\": 100,\n  \"next_due_hours\": 100,\n  \"quarantine_when_due\": true,\n  \"active\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('A stale plan form cannot restore the old due reading', () => {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json().error).to.eql('This maintenance plan changed. Reopen it and try again.');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Save the reopened maintenance plan",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/plans/{{plan}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{advancedPlanVersion}},\n  \"title\": \"Oil service after completion\",\n  \"interval_hours\": 100,\n  \"next_due_hours\": 225,\n  \"quarantine_when_due\": true,\n  \"active\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('The fresh plan saves and keeps the advanced due reading', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const plan = pm.response.json();",
+              "  pm.expect(plan.next_due_hours).to.eql(225);",
+              "  pm.expect(plan.title).to.eql('Oil service after completion');",
+              "  pm.expect(plan.version).to.eql(Number(pm.collectionVariables.get('advancedPlanVersion')) + 1);",
+              "});"
             ]
           }
         }

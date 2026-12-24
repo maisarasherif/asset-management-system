@@ -505,6 +505,7 @@ type MaintenancePlan struct {
 	NextDueDate       pgtype.Date `json:"next_due_date"`
 	QuarantineWhenDue bool        `json:"quarantine_when_due"`
 	Active            bool        `json:"active"`
+	Version           int64       `json:"version"`
 }
 
 type MaintenanceQuarantine struct {

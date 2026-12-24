@@ -43,6 +43,10 @@ func nextHours(reading int64, interval *int64) (*int64, error) {
 }
 
 func (s Service) SavePlan(ctx context.Context, id *uuid.UUID, input dto.MaintenancePlanInput) (db.MaintenancePlan, error) {
+	const stalePlan = Conflict("This maintenance plan changed. Reopen it and try again.")
+	if id != nil && input.Version < 1 {
+		return db.MaintenancePlan{}, stalePlan
+	}
 	title := strings.TrimSpace(input.Title)
 	if title == "" || input.IntervalHours == nil && input.IntervalMonths == nil {
 		return db.MaintenancePlan{}, InputError("Enter a title and at least one service interval")
@@ -94,9 +98,12 @@ func (s Service) SavePlan(ctx context.Context, id *uuid.UUID, input dto.Maintena
 			})
 		} else {
 			plan, err = q.UpdateMaintenancePlan(ctx, db.UpdateMaintenancePlanParams{
-				PlanID: *id, Title: title, IntervalHours: input.IntervalHours, IntervalMonths: input.IntervalMonths,
+				PlanID: *id, ExpectedVersion: input.Version, Title: title, IntervalHours: input.IntervalHours, IntervalMonths: input.IntervalMonths,
 				NextDueHours: hours, NextDueDate: date, QuarantineWhenDue: input.QuarantineWhenDue, Active: input.Active,
 			})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return plan, stalePlan
+			}
 		}
 		if err != nil {
 			return plan, err

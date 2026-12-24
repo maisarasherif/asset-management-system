@@ -21,6 +21,7 @@ type WorkOrderAction struct {
 
 type MaintenancePlanInput struct {
 	MaintenanceTarget
+	Version           int64  `json:"version"`
 	Title             string `json:"title"`
 	IntervalHours     *int64 `json:"interval_hours"`
 	IntervalMonths    *int32 `json:"interval_months"`

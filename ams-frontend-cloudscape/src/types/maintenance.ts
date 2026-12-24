@@ -31,6 +31,7 @@ export interface WorkOrderDetail extends WorkOrder {
 
 export interface RoutinePlan extends MaintenanceTarget {
   plan_id: string;
+  version: number;
   asset_name: string;
   component_name: string;
   working_hours: number;

@@ -5,6 +5,45 @@ import { chooseOption, maintenanceEnabled, requestMaintenance, signInForMaintena
 test.describe("Central routine and non-routine maintenance", () => {
   test.skip(!maintenanceEnabled, "Run against the isolated maintenance stack");
 
+  test("stale routine plan changes require reopening after service", async ({ page, request }) => {
+    const token = await signInForMaintenance(page);
+    const asset = await requestMaintenance<{ asset_id: string }>(request, token, "/asset", {
+      method: "POST", status: 201, data: { name: "Plan revision fixture " + Date.now(), status: "ACTIVE" },
+    });
+    await requestMaintenance(request, token, "/maintenance/plans", {
+      method: "POST", status: 201,
+      data: { asset_id: asset.asset_id, title: "Service revision", interval_hours: 100, active: true },
+    });
+    await requestMaintenance(request, token, `/asset/${asset.asset_id}/working-hours`, {
+      method: "PATCH", data: { working_hours: 125 },
+    });
+    await page.goto(`/maintenance/plans?asset_id=${asset.asset_id}`);
+    const plan = page.getByRole("button", { name: "Service revision", exact: true });
+    await plan.click();
+    const edit = page.getByRole("dialog", { name: "Edit routine plan" });
+    await expect(edit.getByRole("textbox", { name: "Next due reading" })).toHaveValue("100");
+
+    const orders = await requestMaintenance<{ data: { work_order_id: string }[] }>(
+      request, token, `/maintenance/work-orders?asset_id=${asset.asset_id}`);
+    expect(orders.data).toHaveLength(1);
+    await requestMaintenance(request, token, `/maintenance/work-orders/${orders.data[0].work_order_id}/complete`, {
+      method: "POST", data: { notes: "Completed while the plan editor was open" },
+    });
+    await edit.getByRole("textbox", { name: "Plan name" }).fill("Renamed service");
+    const save = edit.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await expect(edit.getByText("This maintenance plan changed. Reopen it and try again.")).toBeVisible();
+    await expect(save).toBeDisabled();
+    await edit.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    await plan.click();
+    await expect(edit.getByRole("textbox", { name: "Next due reading" })).toHaveValue("225");
+    await edit.getByRole("textbox", { name: "Plan name" }).fill("Renamed service");
+    await save.click();
+    await expect(edit).toBeHidden();
+    await expect(page.getByRole("row", { name: /Renamed service/ })).toContainText("225 h");
+  });
+
   test("records working hours, completes two jobs, and releases the red tag", async ({ page, request }) => {
     const token = await signInForMaintenance(page);
     await page.getByRole("link", { name: "Work Orders", exact: true }).click();

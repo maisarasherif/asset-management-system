@@ -1,9 +1,10 @@
 
 import { Button, Checkbox, ColumnLayout, ContentLayout, DatePicker, FormField, Header, Input, SpaceBetween, StatusIndicator } from "@cloudscape-design/components";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useListControls } from "../../components/shared/useListControls";
 import { RouterLink } from "../../components/shared/RouterLink";
+import { ApiError } from "../../lib/api/client";
 import { listPlans, maintenanceWrite } from "../../lib/api/maintenance";
 import { useAuth } from "../../providers/auth-context";
 import type { RoutinePlan } from "../../types/maintenance";
@@ -40,6 +41,7 @@ export function RoutinePlansPage() {
 }
 
 function PlanDialog({ plan, initialAsset, close }: { plan?: RoutinePlan; initialAsset: string; close: () => void }) {
+  const cache = useQueryClient();
   const [assetId, setAssetId] = useState(plan?.asset_id ?? initialAsset);
   const [componentId, setComponentId] = useState<string | null>(plan?.component_id ?? null);
   const [title, setTitle] = useState(plan?.title ?? "");
@@ -49,16 +51,30 @@ function PlanDialog({ plan, initialAsset, close }: { plan?: RoutinePlan; initial
   const [nextDate, setNextDate] = useState(plan?.next_due_date ?? "");
   const [quarantine, setQuarantine] = useState(plan?.quarantine_when_due ?? false);
   const [active, setActive] = useState(plan?.active ?? true);
+  const [stale, setStale] = useState(false);
   const valid = Boolean(assetId && title.trim() && (hours || months)) &&
     (!hours || wholeUnits(hours, 1) && (!nextHours || wholeUnits(nextHours))) &&
     (!months || wholeUnits(months, 1) && Number(months) <= 1200);
 
-  return <Dialog title={plan ? "Edit routine plan" : "Add routine plan"} close={close} disabled={!valid}
-    submit={() => maintenanceWrite(plan ? `plans/${plan.plan_id}` : "plans", {
-      asset_id: assetId, component_id: componentId, title, active, quarantine_when_due: quarantine,
-      interval_hours: hours ? Number(hours) : null, interval_months: months ? Number(months) : null,
-      next_due_hours: hours && nextHours ? Number(nextHours) : null, next_due_date: months ? nextDate : "",
-    }, plan ? "PUT" : "POST")}>
+  async function savePlan() {
+    try {
+      await maintenanceWrite(plan ? `plans/${plan.plan_id}` : "plans", {
+        version: plan?.version,
+        asset_id: assetId, component_id: componentId, title, active, quarantine_when_due: quarantine,
+        interval_hours: hours ? Number(hours) : null, interval_months: months ? Number(months) : null,
+        next_due_hours: hours && nextHours ? Number(nextHours) : null, next_due_date: months ? nextDate : "",
+      }, plan ? "PUT" : "POST");
+    } catch (error) {
+      if (plan && error instanceof ApiError && error.status === 409) {
+        setStale(true);
+        await cache.invalidateQueries({ queryKey: ["maintenance", "plans"] });
+      }
+      throw error;
+    }
+  }
+
+  return <Dialog title={plan ? "Edit routine plan" : "Add routine plan"} close={close} disabled={!valid || stale}
+    submit={savePlan}>
     {plan ? <FormField label="Equipment">{[plan.asset_name, plan.component_name].filter(Boolean).join(" / ")}</FormField> : <>
       <AssetPicker assetId={assetId} onChange={(id) => { setAssetId(id); setComponentId(null); }} />
       <ComponentPicker key={assetId} assetId={assetId} onChange={setComponentId} />

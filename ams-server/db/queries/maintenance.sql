@@ -16,14 +16,15 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *;
 
 -- name: UpdateMaintenancePlan :one
 UPDATE maintenance_plans SET title = $2, interval_hours = $3, interval_months = $4,
-    next_due_hours = $5, next_due_date = $6, quarantine_when_due = $7, active = $8
-WHERE plan_id = $1 RETURNING *;
+    next_due_hours = $5, next_due_date = $6, quarantine_when_due = $7, active = $8,
+    version = version + 1
+WHERE plan_id = $1 AND version = sqlc.arg(expected_version) RETURNING *;
 
 -- name: GetMaintenancePlan :one
 SELECT * FROM maintenance_plans WHERE plan_id = $1;
 
 -- name: AdvanceMaintenancePlan :exec
-UPDATE maintenance_plans SET next_due_hours = $2, next_due_date = $3 WHERE plan_id = $1;
+UPDATE maintenance_plans SET next_due_hours = $2, next_due_date = $3, version = version + 1 WHERE plan_id = $1;
 
 -- name: ListMaintenancePlans :many
 SELECT p.*, a.name AS asset_name, COALESCE(c.name, '') AS component_name, a.working_hours
