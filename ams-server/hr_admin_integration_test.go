@@ -65,6 +65,21 @@ func TestHRAdminQueuedEmailSkipsClearedRecipients(t *testing.T) {
 	}
 }
 
+func TestHRAdminNotificationRecipientValidation(t *testing.T) {
+	h := setupIntegrationTest(t)
+	const path = "/v1/hr-admin/notification-configuration"
+	call := func(method string, body any, status int) map[string]any {
+		t.Helper()
+		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, method, path, body, status))
+	}
+	const valid = "ops@example.com, hr@example.com"
+	assertField(t, call(http.MethodPut, map[string]string{"email_recipients": valid}, http.StatusOK), "email_recipients", valid)
+	rejected := call(http.MethodPut, map[string]string{"email_recipients": "ops@example.com, broken-address"}, http.StatusBadRequest)
+	assertField(t, rejected, "error", `Check email recipient "broken-address".`)
+	assertField(t, call(http.MethodGet, nil, http.StatusOK), "email_recipients", valid)
+	assertField(t, call(http.MethodPut, map[string]string{"email_recipients": ""}, http.StatusOK), "email_recipients", "")
+}
+
 func TestHRAdminProductAccessAndComplianceRecordVersionFlow(t *testing.T) {
 	h := setupIntegrationTest(t)
 

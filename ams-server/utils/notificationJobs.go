@@ -129,15 +129,20 @@ func notificationEmailRecipients(
 	if err != nil {
 		return nil, fmt.Errorf("failed to load current HR/Admin email recipients: %w", err)
 	}
+	return ParseHRAdminEmailRecipients(config.EmailRecipients)
+}
+
+// ParseHRAdminEmailRecipients validates the comma-separated mailbox list used by HR/Admin.
+func ParseHRAdminEmailRecipients(list string) ([]string, error) {
 	var recipients []string
-	for _, value := range strings.Split(config.EmailRecipients, ",") {
+	for _, value := range strings.Split(list, ",") {
 		value = strings.TrimSpace(value)
 		if value == "" {
 			continue
 		}
 		address, err := mail.ParseAddress(value)
 		if err != nil || address.Address != value {
-			return nil, errors.New("HR/Admin email recipient list contains an invalid address")
+			return nil, fmt.Errorf("Check email recipient %q.", value)
 		}
 		recipients = append(recipients, value)
 	}

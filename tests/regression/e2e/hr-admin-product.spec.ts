@@ -526,13 +526,20 @@ test.describe("HR/Admin product E2E", () => {
         await destinations.goto("/hr-admin/notification-config");
         const recipients = destinations.getByLabel("Email recipients");
         await expect(recipients).toHaveValue("keep@example.com, remove@example.com");
+        const read = () => getJson<NotificationConfiguration>(page.request, "/hr-admin/notification-configuration");
+        await recipients.fill("keep@example.com, <remove@example.com>");
+        const rejectedSave = destinations.waitForResponse(response =>
+          response.url().endsWith("/hr-admin/notification-configuration") && response.request().method() === "PUT");
+        await destinations.getByRole("button", { name: "Save config" }).click();
+        expect((await rejectedSave).status()).toBe(400);
+        await expect(destinations.getByText('Check email recipient "<remove@example.com>".')).toBeVisible();
+        expect(await read()).toMatchObject({ email_recipients: "keep@example.com, remove@example.com" });
         await recipients.fill("keep@example.com");
         await destinations.getByRole("button", { name: "Save config" }).click();
         await expect(destinations.getByText("Notification config saved")).toBeVisible();
         await page.getByLabel("Default reminder days").fill("14");
         await page.getByRole("button", { name: "Save policy" }).click();
         await expect(page.getByText("Reminder policy saved")).toBeVisible();
-        const read = () => getJson<NotificationConfiguration>(page.request, "/hr-admin/notification-configuration");
         expect(await read()).toMatchObject({ email_recipients: "keep@example.com", default_reminder_days: [14] });
 
         await recipients.fill("");

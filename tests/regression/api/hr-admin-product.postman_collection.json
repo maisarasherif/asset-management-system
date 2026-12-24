@@ -846,6 +846,35 @@
           ]
         },
         {
+          "name": "Reject a notification recipient typo",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/notification-configuration",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email_recipients\": \"hr-api@example.com, broken-address\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(400);",
+                  "pm.expect(pm.response.json().error).to.eql('Check email recipient \"broken-address\".');"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Admin Reads Notification Configuration",
           "request": {
             "method": "GET",

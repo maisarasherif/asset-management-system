@@ -1053,6 +1053,10 @@ func UpdateHRAdminNotificationConfiguration(pool *pgxpool.Pool) gin.HandlerFunc 
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Reload the page to save notification destinations and reminder timing separately."})
 			return
 		}
+		if _, err := utils.ParseHRAdminEmailRecipients(*input.EmailRecipients); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 		var listID, assignees pgtype.Text
