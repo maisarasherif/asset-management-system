@@ -2,13 +2,21 @@ package main_test
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/maisarasherif/asset-management-system/ams-server/routes"
 	"github.com/maisarasherif/asset-management-system/ams-server/utils"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivermigrate"
 )
 
 func seedRecoveryLink(t *testing.T, h *integrationHarness, id uuid.UUID) string {
@@ -94,4 +102,116 @@ func TestPasswordRecoveryConcurrentAdminReset(t *testing.T) {
 	}
 	performJSONRequest(t, h.router, "", http.MethodPost, "/v1/login", map[string]string{"email": email, "password": adminPassword}, http.StatusOK)
 	performJSONRequest(t, h.router, "", http.MethodPost, "/v1/reset-password", map[string]string{"token": link, "new_password": "Retry-Password123!"}, http.StatusBadRequest)
+}
+
+func TestPasswordRecoveryOverlappingRequestsLeaveOnlyNewestLink(t *testing.T) {
+	h := setupIntegrationTest(t)
+	t.Setenv("RESET_EMAIL_JOB_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	email := "reset-overlap-" + uuid.NewString() + "@example.com"
+	user := createIntegrationUser(t, h.pool, "Reset", "Overlap", email, "Original-Password123!", "USER")
+	driver := riverpgxv5.New(h.pool)
+	migrator, err := rivermigrate.New(driver, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrator.Migrate(context.Background(), rivermigrate.DirectionUp, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Queue real jobs without running the email worker.
+	client, err := river.NewClient(driver, &river.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.router = gin.New()
+	routes.SetupUnprotectedRoutesWithRiver(h.router, h.pool, client)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	if _, err := tx.Exec(ctx, "SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE", user.UserID); err != nil {
+		t.Fatal(err)
+	}
+	responses := make(chan int, 2)
+	for range 2 {
+		go func() {
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/forgot-password",
+				strings.NewReader(`{"email":"`+email+`"}`))
+			req.Header.Set("Content-Type", "application/json")
+			res := httptest.NewRecorder()
+			h.router.ServeHTTP(res, req)
+			responses <- res.Code
+		}()
+	}
+	// Release the lock only after both requests have reached issuance.
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var waiting int
+		if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'
+			AND query LIKE 'SELECT email, password FROM users WHERE user_id = % FOR UPDATE'`).Scan(&waiting); err != nil {
+			t.Fatalf("waiting for both reset requests to block: %v", err)
+		}
+		if waiting == 2 {
+			break
+		}
+		select {
+		case status := <-responses:
+			t.Fatalf("reset request returned HTTP %d before both requests reached issuance", status)
+		case <-ctx.Done():
+			t.Fatal("both reset requests did not reach issuance")
+		case <-ticker.C:
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case status := <-responses:
+			if status != http.StatusOK {
+				t.Fatalf("reset request returned HTTP %d, want 200", status)
+			}
+		case <-ctx.Done():
+			t.Fatal("reset requests did not finish after releasing the account lock")
+		}
+	}
+
+	rows, err := h.pool.Query(ctx, `SELECT args->>'payload_encrypted', args->>'payload_nonce'
+		FROM river_job WHERE kind = $1 AND args->>'to_address' = $2 ORDER BY id`, utils.PasswordResetEmailKind, email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var tokens []string
+	for rows.Next() {
+		var encrypted, nonce string
+		if err := rows.Scan(&encrypted, &nonce); err != nil {
+			t.Fatal(err)
+		}
+		payload, err := utils.DecryptPasswordResetPayload(encrypted, nonce)
+		if err != nil {
+			t.Fatal(err)
+		}
+		link, err := url.Parse(payload.ResetURL)
+		if err != nil || link.Query().Get("token") == "" {
+			t.Fatal("queued recovery email did not contain a reset token")
+		}
+		tokens = append(tokens, link.Query().Get("token"))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(tokens) != 2 {
+		t.Fatalf("got %d queued reset links, want 2", len(tokens))
+	}
+	const nextPassword = "Changed-Password123!"
+	for i, want := range []int{http.StatusBadRequest, http.StatusOK} {
+		performJSONRequest(t, h.router, "", http.MethodPost, "/v1/reset-password",
+			map[string]string{"token": tokens[i], "new_password": nextPassword}, want)
+	}
 }
