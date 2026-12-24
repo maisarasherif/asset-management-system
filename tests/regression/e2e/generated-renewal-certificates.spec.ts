@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page, type Request as BrowserRequest, type Response, type Route } from "@playwright/test";
+import { requestMaintenance, signInForMaintenance } from "../support/maintenance-playwright";
 
 const api = process.env.PLAYWRIGHT_API_BASE_URL || "http://127.0.0.1:18082/v1";
 const pdf = readFileSync(resolve(__dirname, "../fixtures/sample-certificate.pdf"));
@@ -226,6 +227,73 @@ test("saved approvals recover through history without replacing approved details
     if (headers) for (const path of cleanup.reverse()) { try { const response = await request.delete(`${api}${path}`, { headers, timeout: 5_000 }); if (![200, 404].includes(response.status())) errors.push(`${path}: HTTP ${response.status()}`); } catch (error) { errors.push(`${path}: ${String(error)}`); } }
     if (errors.length) { await test.info().attach("recovery-cleanup-errors", { body: errors.join("\n"), contentType: "text/plain" }); if (!failed) throw new Error(errors.join("\n")); }
   }
+});
+
+test("switching renewal sources clears the selected external file", async ({ page, request }) => {
+  const token = await signInForMaintenance(page);
+  const suffix = `Source switch ${Date.now()}`;
+  const create = <T,>(path: string, data: object) =>
+    requestMaintenance<T>(request, token, path, { method: "POST", status: 201, data });
+  const scope = await create<{ scope_id: string }>("/catalog-scope", { scope_name: suffix });
+  const catalog = `/catalog-scope/${scope.scope_id}`;
+  const main = await create<{ main_category_id: string }>(catalog + "/main-category", {
+    main_category_name: suffix, sort_order: 1,
+  });
+  const category = await create<{ category_id: string; scope_category_id: string }>(catalog + "/category", {
+    main_category_id: main.main_category_id, category_name: suffix, sort_order: 1,
+  });
+  const type = await create<{ test_id: string }>("/test-type", { test_name: suffix, validity_duration: 12 });
+  const signingCategory = await create<{ competency_category_id: string }>("/competency-category", {
+    category_code: `SWITCH-${Date.now()}`, category_name: suffix, active: true,
+  });
+  await create("/competent-person", {
+    full_name: suffix, person_type: "Internal", organization: "PMS",
+    competency_category_id: signingCategory.competency_category_id, active: true,
+  });
+  const asset = await create<{ asset_id: string }>("/asset", { name: suffix, status: "ACTIVE" });
+  const component = await create<{ component_id: string }>("/component", {
+    ...category, asset_id: asset.asset_id, name: suffix, safety_critical: "NO",
+  });
+  const cert = await create<{ certificate_id: string }>("/certificate", {
+    component_id: component.component_id, certificate_name: suffix, test_id: type.test_id,
+    issuing_authority: "PMS",
+    issue_date: "2026-01-02T00:00:00Z", expiry_date: "2027-01-02T00:00:00Z",
+    competency_category_ids: [signingCategory.competency_category_id],
+  });
+
+  await page.goto(`/assets/${asset.asset_id}/components/${component.component_id}/certificates/${cert.certificate_id}`);
+  const external = page.getByRole("button", { name: "Upload external document", exact: true });
+  const generated = page.getByRole("button", { name: "Generate examination certificate", exact: true });
+  const file = page.getByLabel("Certificate renewal file");
+  const renew = page.getByRole("button", { name: "Renew/change certificate", exact: true });
+  await external.click();
+  await file.setInputFiles({ name: "discarded.png", mimeType: "image/png", buffer: signaturePNG });
+  await page.getByText("Select competent person", { exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(suffix) }).click();
+  await expect(page.getByText("discarded.png", { exact: true })).toBeVisible();
+  await expect(renew).toBeEnabled();
+
+  await generated.click();
+  await expect(file).toHaveCount(0);
+  await external.click();
+  await expect(file).toHaveValue("");
+  await expect(page.getByText("discarded.png", { exact: true })).toHaveCount(0);
+  await expect(renew).toBeDisabled();
+
+  await file.setInputFiles({ name: "replacement.pdf", mimeType: "application/pdf", buffer: pdf });
+  await expect(renew).toBeEnabled();
+  await renew.click();
+  await expect(page.getByText("Certificate renewed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "replacement.pdf", exact: true })).toBeVisible();
+  const certPath = `/certificate/${cert.certificate_id}`;
+  const history = await requestMaintenance<{ data: { history_id: string; source: string }[] }>(
+    request, token, certPath + "/history?page=1&limit=20");
+  expect(history.data.map(({ source }) => source)).toEqual(["EXTERNAL"]);
+  const download = await requestMaintenance<{ url: string }>(
+    request, token, `${certPath}/history/${history.data[0].history_id}/file`);
+  const saved = await request.get(download.url);
+  await expect(saved).toBeOK();
+  expect(await saved.body()).toEqual(pdf);
 });
 
 test("external renewal publishes dates and original bytes in one request and preserves legacy history", async ({ page, request }) => {

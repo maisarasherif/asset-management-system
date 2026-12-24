@@ -87,7 +87,7 @@ export function CertificateDetailPage({ inline }: {
   const { error, success } = useFlashbar();
   const approvalId = useRef<string | null>(null);
   const [generatedIssuing, setGeneratedIssuing] = useState(false);
-  const [renewalSource,setRenewalSource] = useState("GENERATED");
+  const [renewalSource, setRenewalSource] = useState("GENERATED");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedCompetentPersonId, setSelectedCompetentPersonId] =
     useState("");
@@ -147,6 +147,11 @@ export function CertificateDetailPage({ inline }: {
       return;
     }
     setSelectedFile(file);
+  };
+  const handleRenewalSourceChange = (source: string) => {
+    if (source === renewalSource) return;
+    handleFileChange(null);
+    setRenewalSource(source);
   };
 
   const downloadMutation = useMutation({
@@ -319,7 +324,7 @@ export function CertificateDetailPage({ inline }: {
     uploadPending: uploadMutation.isPending,
     fileInputKey,
     renewalSource,
-    onRenewalSourceChange: setRenewalSource,
+    onRenewalSourceChange: handleRenewalSourceChange,
     generatedIssuing,
     onGeneratedIssuingChange: setGeneratedIssuing,
   });
