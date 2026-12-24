@@ -701,6 +701,227 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Atomic catalog saves",
+      "item": [
+        {
+          "name": "Create catalog for the shared-name conflict",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/catalog-scope",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope_name\":\"A6 Original {{suffix}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Original catalog created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('a6Scope', pm.response.json().scope_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create the shared main category",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/catalog-scope/{{a6Scope}}/main-category",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"main_category_name\":\"A6 Shared {{suffix}}\",\"sort_order\":1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Shared category created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('a6Shared', pm.response.json().main_category_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Occupy the conflicting sort position",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/catalog-scope/{{a6Scope}}/main-category",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"main_category_name\":\"A6 Other {{suffix}}\",\"sort_order\":2}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sort position occupied', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate the catalog",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/catalog-scope/{{a6Scope}}/duplicate",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope_name\":\"A6 Copy {{suffix}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Catalog duplicated', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('a6Copy', pm.response.json().scope_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Locate the shared category in the copy",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/catalog-scope/{{a6Copy}}/main-categories"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Shared name and order are preserved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const shared = pm.response.json().data.find(item => item.main_category_id === pm.collectionVariables.get('a6Shared'));",
+                  "  pm.expect(shared.main_category_name).to.eql(pm.variables.replaceIn('A6 Shared {{suffix}}'));",
+                  "  pm.expect(shared.sort_order).to.eql(1);",
+                  "  pm.collectionVariables.set('a6CopyMember', shared.scope_main_category_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject a shared rename with a conflicting sort order",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/catalog-scope-main-category/{{a6CopyMember}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"main_category_name\":\"Rejected {{suffix}}\",\"sort_order\":2}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Conflicting order rejects the save', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error).to.eql('main category order already exists in this catalog scope');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read the original catalog after the conflict",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/catalog-scope/{{a6Scope}}/main-categories"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Shared name and order are preserved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const shared = pm.response.json().data.find(item => item.main_category_id === pm.collectionVariables.get('a6Shared'));",
+                  "  pm.expect(shared.main_category_name).to.eql(pm.variables.replaceIn('A6 Shared {{suffix}}'));",
+                  "  pm.expect(shared.sort_order).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read the copy after the conflict",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/catalog-scope/{{a6Copy}}/main-categories"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Shared name and order are preserved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const shared = pm.response.json().data.find(item => item.main_category_id === pm.collectionVariables.get('a6Shared'));",
+                  "  pm.expect(shared.main_category_name).to.eql(pm.variables.replaceIn('A6 Shared {{suffix}}'));",
+                  "  pm.expect(shared.sort_order).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

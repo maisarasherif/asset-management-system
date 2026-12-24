@@ -6,12 +6,94 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 )
+
+func TestCatalogScopeCategorySavesAreAtomic(t *testing.T) {
+	h := setupIntegrationTest(t)
+	const scopes = "/v1/catalog-scope"
+	call := func(t *testing.T, method, path string, payload any, status int) map[string]any {
+		t.Helper()
+		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, method, path, payload, status))
+	}
+	source := scopes + "/" + stringField(t, call(t, http.MethodPost, scopes,
+		map[string]string{"scope_name": "A6 original catalog"}, http.StatusCreated), "scope_id")
+	main := func(name string, order int) map[string]any {
+		return map[string]any{"main_category_name": name, "sort_order": order, "description": "Main description"}
+	}
+	mainID := stringField(t, call(t, http.MethodPost, source+"/main-category", main("A6 main", 1), http.StatusCreated), "main_category_id")
+	otherMainID := stringField(t, call(t, http.MethodPost, source+"/main-category", main("A6 other main", 2), http.StatusCreated), "main_category_id")
+	category := func(name string, order int) map[string]any {
+		return map[string]any{"category_name": name, "sort_order": order, "main_category_id": mainID, "description": "Child description"}
+	}
+	categoryID := stringField(t, call(t, http.MethodPost, source+"/category", category("A6 child", 1), http.StatusCreated), "category_id")
+	call(t, http.MethodPost, source+"/category", category("A6 other child", 2), http.StatusCreated)
+	copyScope := scopes + "/" + stringField(t, call(t, http.MethodPost, source+"/duplicate",
+		map[string]string{"scope_name": "A6 catalog copy"}, http.StatusCreated), "scope_id")
+
+	for _, level := range []struct {
+		name, listPath, memberID, dictionaryID, originalID, originalName string
+		input                                                            func(string, int) map[string]any
+	}{
+		{"main-category", "/main-categories", "scope_main_category_id", "main_category_id", mainID, "A6 main", main},
+		{"category", "/categories", "scope_category_id", "category_id", categoryID, "A6 child", category},
+	} {
+		t.Run(level.name, func(t *testing.T) {
+			read := func(scope string) map[string]any {
+				t.Helper()
+				for _, row := range dataArray(t, call(t, http.MethodGet, scope+level.listPath, nil, http.StatusOK)) {
+					if row[level.dictionaryID] == level.originalID {
+						return row
+					}
+				}
+				t.Fatalf("shared %s is missing from %s", level.name, scope)
+				return nil
+			}
+			nameField := strings.ReplaceAll(level.name, "-", "_") + "_name"
+			path := scopes + "-" + level.name + "/" + stringField(t, read(copyScope), level.memberID)
+			rejected := level.input("Rejected rename", 2)
+			rejected["description"] = "Rejected description"
+			call(t, http.MethodPut, path, rejected, http.StatusConflict)
+			for _, scope := range []string{source, copyScope} {
+				row := read(scope)
+				assertField(t, row, nameField, level.originalName)
+				assertField(t, row, "description", level.input(level.originalName, 1)["description"])
+				assertField(t, row, "sort_order", 1)
+			}
+
+			orphanName := "Rejected new " + level.name
+			call(t, http.MethodPost, copyScope+"/"+level.name, level.input(orphanName, 2), http.StatusConflict)
+			var orphan bool
+			if err := h.pool.QueryRow(context.Background(), `SELECT EXISTS (
+				SELECT 1 FROM main_categories WHERE main_category_name = $1
+				UNION ALL SELECT 1 FROM categories WHERE category_name = $1
+			)`, orphanName).Scan(&orphan); err != nil || orphan {
+				t.Fatalf("rejected creation must leave no dictionary row: found=%t, error=%v", orphan, err)
+			}
+
+			renamed := level.originalName + " renamed"
+			valid := level.input(renamed, 3)
+			if level.name == "category" {
+				valid["main_category_id"] = otherMainID
+			}
+			call(t, http.MethodPut, path, valid, http.StatusOK)
+			originalRow, copyRow := read(source), read(copyScope)
+			assertField(t, originalRow, nameField, renamed)
+			assertField(t, copyRow, nameField, renamed)
+			assertField(t, originalRow, "sort_order", 1)
+			assertField(t, copyRow, "sort_order", 3)
+			if level.name == "category" {
+				assertField(t, originalRow, "main_category_id", mainID)
+				assertField(t, copyRow, "main_category_id", otherMainID)
+			}
+		})
+	}
+}
 
 func TestTemplateConfigurationRejectsStaleSave(t *testing.T) {
 	h := setupIntegrationTest(t)

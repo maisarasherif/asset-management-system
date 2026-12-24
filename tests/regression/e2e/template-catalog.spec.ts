@@ -204,6 +204,61 @@ test.describe("template and catalog browser flow", () => {
     "Set PLAYWRIGHT_ADMIN_EMAIL and PLAYWRIGHT_ADMIN_PASSWORD to run E2E tests."
   );
 
+  test("catalog save conflict leaves the shared name unchanged", async ({ page, request }) => {
+    const token = await signInForMaintenance(page);
+    const suffix = Date.now();
+    const sourceName = `Original catalog ${suffix}`;
+    const copyName = `Copy catalog ${suffix}`;
+    const originalName = `Shared main category ${suffix}`;
+    const newName = `Renamed main category ${suffix}`;
+    const { scope_id } = await requestMaintenance<{ scope_id: string }>(request, token, "/catalog-scope", {
+      method: "POST", status: 201, data: { scope_name: sourceName },
+    });
+    for (const [name, sortOrder] of [[originalName, 1], [`Other main category ${suffix}`, 2]] as const) {
+      await requestMaintenance(request, token, `/catalog-scope/${scope_id}/main-category`, {
+        method: "POST", status: 201, data: { main_category_name: name, sort_order: sortOrder },
+      });
+    }
+    await requestMaintenance(request, token, `/catalog-scope/${scope_id}/duplicate`, {
+      method: "POST", status: 201, data: { scope_name: copyName },
+    });
+    await page.goto("/catalog");
+
+    async function selectCatalog(name: string) {
+      await page.getByRole("button", { name: /^Selected scope/ }).click();
+      await page.getByRole("option", { name: new RegExp(`^${escapeRegExp(name)}(?:$|\\s)`) }).click();
+    }
+    function row(name: string) {
+      return page.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
+    }
+    async function editSharedCategory(sortOrder: string) {
+      await row(originalName).getByRole("button", { name: "Edit", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit main category" });
+      await expect(dialog.getByText("Renaming this main category updates its name in every catalog that uses it.")).toBeVisible();
+      await dialog.getByLabel("Main category name").fill(newName);
+      await dialog.getByLabel("Main category order").fill(sortOrder);
+      await dialog.getByRole("button", { name: "Save changes" }).click();
+      return dialog;
+    }
+
+    await selectCatalog(copyName);
+    const rejected = await editSharedCategory("2");
+    await expect(rejected.getByText("main category order already exists in this catalog scope", { exact: true })).toBeVisible();
+    await page.reload();
+    for (const name of [copyName, sourceName]) {
+      await selectCatalog(name);
+      await expect(row(originalName).getByRole("cell", { name: "1", exact: true })).toBeVisible();
+      await expect(row(newName)).toHaveCount(0);
+    }
+
+    await selectCatalog(copyName);
+    const accepted = await editSharedCategory("3");
+    await expect(accepted).toBeHidden();
+    await expect(row(newName).getByRole("cell", { name: "3", exact: true })).toBeVisible();
+    await selectCatalog(sourceName);
+    await expect(row(newName).getByRole("cell", { name: "1", exact: true })).toBeVisible();
+  });
+
   test("asset workspace groups components in the configured catalog order", async ({ page, request }) => {
     const token = await signInForMaintenance(page);
     const suffix = Date.now();

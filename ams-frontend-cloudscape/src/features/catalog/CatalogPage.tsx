@@ -1664,7 +1664,10 @@ function MainCategoryEditorModal({
     >
       <SpaceBetween direction="vertical" size="l">
         {errorMessage ? <Alert type="error">{errorMessage}</Alert> : null}
-        <FormField label="Main category name">
+        <FormField
+          label="Main category name"
+          description={draft?.mode === "edit" ? "Renaming this main category updates its name in every catalog that uses it." : undefined}
+        >
           <Input
             value={draft?.main_category_name || ""}
             onChange={({ detail }) =>
@@ -1782,7 +1785,10 @@ function CategoryEditorModal({
             }
           />
         </FormField>
-        <FormField label="Category name">
+        <FormField
+          label="Category name"
+          description={draft?.mode === "edit" ? "Renaming this category updates its name in every catalog that uses it." : undefined}
+        >
           <Input
             value={draft?.category_name || ""}
             onChange={({ detail }) =>

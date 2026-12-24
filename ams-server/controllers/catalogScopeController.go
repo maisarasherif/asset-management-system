@@ -402,7 +402,13 @@ func AddCatalogScopeMainCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		queries := db.New(pool)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start main category creation"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
 
 		if _, err := queries.GetCatalogScopeByID(ctx, scopeID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -433,7 +439,11 @@ func AddCatalogScopeMainCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		item, err := queries.GetCatalogScopeMainCategoryByID(ctx, created.ScopeMainCategoryID)
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit main category creation"})
+			return
+		}
+		item, err := db.New(pool).GetCatalogScopeMainCategoryByID(ctx, created.ScopeMainCategoryID)
 		if err != nil {
 			c.JSON(http.StatusCreated, created)
 			return
@@ -461,7 +471,13 @@ func UpdateCatalogScopeMainCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		queries := db.New(pool)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start main category update"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
 
 		existing, err := queries.GetCatalogScopeMainCategoryByID(ctx, scopeMainCategoryID)
 		if err != nil {
@@ -500,6 +516,10 @@ func UpdateCatalogScopeMainCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit main category update"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"message": "catalog scope main category updated successfully"})
 	}
 }
@@ -626,7 +646,13 @@ func AddCatalogScopeCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		queries := db.New(pool)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start category creation"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
 
 		if _, err := queries.GetCatalogScopeByID(ctx, scopeID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -667,7 +693,11 @@ func AddCatalogScopeCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		item, err := queries.GetCatalogScopeCategoryByID(ctx, created.ScopeCategoryID)
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit category creation"})
+			return
+		}
+		item, err := db.New(pool).GetCatalogScopeCategoryByID(ctx, created.ScopeCategoryID)
 		if err != nil {
 			c.JSON(http.StatusCreated, created)
 			return
@@ -701,7 +731,13 @@ func UpdateCatalogScopeCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		queries := db.New(pool)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start category update"})
+			return
+		}
+		defer tx.Rollback(ctx)
+		queries := db.New(tx)
 
 		existing, err := queries.GetCatalogScopeCategoryByID(ctx, scopeCategoryID)
 		if err != nil {
@@ -751,6 +787,10 @@ func UpdateCatalogScopeCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		if err := tx.Commit(ctx); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to commit category update"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"message": "catalog scope category updated successfully"})
 	}
 }
