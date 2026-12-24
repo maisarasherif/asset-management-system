@@ -261,19 +261,19 @@ FROM components comp
 JOIN assets asset ON asset.asset_id = comp.asset_id
 LEFT JOIN categories cat ON cat.category_id = comp.category_id
 LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
-LEFT JOIN template_components tc ON tc.template_component_id = comp.template_component_id
+LEFT JOIN asset_component_template_positions cp ON cp.component_id = comp.component_id
 LEFT JOIN certificates cert ON cert.component_id = comp.component_id AND cert.archived_at IS NULL
 LEFT JOIN test_types test ON test.test_id = cert.test_id
-LEFT JOIN template_component_tests tct ON tct.template_component_test_id = cert.template_component_test_id
+LEFT JOIN asset_certificate_template_positions ctp ON ctp.certificate_id = cert.certificate_id
 WHERE comp.asset_id = $1
 ORDER BY
     CASE WHEN mc.sort_order IS NULL THEN 1 ELSE 0 END,
     mc.sort_order ASC NULLS LAST,
     cat.sort_order ASC,
-    tc.position ASC NULLS LAST,
+    cp.position ASC NULLS LAST,
     comp.created_at ASC,
     comp.display_id ASC,
-    tct.position ASC NULLS LAST,
+    ctp.position ASC NULLS LAST,
     cert.expiry_date ASC NULLS LAST,
     cert.created_at ASC NULLS LAST,
     cert.display_id ASC NULLS LAST;

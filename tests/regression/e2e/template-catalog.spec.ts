@@ -204,6 +204,54 @@ test.describe("template and catalog browser flow", () => {
     "Set PLAYWRIGHT_ADMIN_EMAIL and PLAYWRIGHT_ADMIN_PASSWORD to run E2E tests."
   );
 
+  test("an existing asset stays editable after its source template is deleted", async ({ page, request }) => {
+    const token = await signInForMaintenance(page);
+    const suffix = Date.now();
+    const catalog = await requestMaintenance<{ scope_id: string }>(request, token, "/catalog-scope", {
+      method: "POST", status: 201, data: { scope_name: `Detachment catalog ${suffix}` },
+    });
+    const scope = `/catalog-scope/${catalog.scope_id}`;
+    const main = await requestMaintenance<{ main_category_id: string }>(request, token, scope + "/main-category", {
+      method: "POST", status: 201, data: { main_category_name: `Detachment parent ${suffix}`, sort_order: 1 },
+    });
+    const category = await requestMaintenance<{ category_id: string; scope_category_id: string }>(request, token, scope + "/category", {
+      method: "POST", status: 201,
+      data: { main_category_id: main.main_category_id, category_name: `Detachment child ${suffix}`, sort_order: 1 },
+    });
+    const template = await requestMaintenance<{ template_id: string }>(request, token, "/template", {
+      method: "POST", status: 201, data: { template_name: `Detachment template ${suffix}` },
+    });
+    const testType = await requestMaintenance<{ test_id: string }>(request, token, "/test-type", {
+      method: "POST", status: 201, data: { test_name: `Load Test ${suffix}`, validity_duration: 12 },
+    });
+    const templatePath = `/template/${template.template_id}`;
+    await requestMaintenance(request, token, templatePath + "/configuration", {
+      method: "PUT",
+      data: { version: 1, components: [{ ...category, name: "Copied component", safety_critical: "NO", test_ids: [testType.test_id] }] },
+    });
+    const assetName = `Detached asset ${suffix}`;
+    const asset = await requestMaintenance<{ asset_id: string }>(request, token, "/asset", {
+      method: "POST", status: 201, data: { name: assetName, status: "ACTIVE", template_id: template.template_id },
+    });
+    await requestMaintenance(request, token, templatePath, { method: "DELETE" });
+
+    await page.goto(`/assets/${asset.asset_id}/edit`);
+    await expect(page.getByRole("heading", { name: "Edit system" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Asset template/ })).toHaveCount(0);
+    await page.getByLabel("Asset name").fill(assetName + " edited");
+    const saved = page.waitForResponse(response =>
+      response.url() === `${API_BASE_URL}/asset/${asset.asset_id}` && response.request().method() === "PUT");
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    expect((await saved).status()).toBe(200);
+
+    const components = await getPaginated<{ component_id: string; name: string }>(
+      request, token, `/components/asset/${asset.asset_id}`);
+    expect(components.map(({ name }) => name)).toEqual(["Copied component"]);
+    const certificates = await getPaginated<{ test_id: string; status: string }>(
+      request, token, `/certificates/component/${components[0].component_id}`);
+    expect(certificates).toMatchObject([{ test_id: testType.test_id, status: "PENDING" }]);
+  });
+
   test("catalog save conflict leaves the shared name unchanged", async ({ page, request }) => {
     const token = await signInForMaintenance(page);
     const suffix = Date.now();

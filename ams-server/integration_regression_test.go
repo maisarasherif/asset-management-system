@@ -142,8 +142,8 @@ func TestTemplateConfigurationAndSpinUpRegression(t *testing.T) {
 	spunUpCertificate := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, fmt.Sprintf("/v1/certificate/%s", spunUpCertificateID), nil, http.StatusOK))
 	assertField(t, spunUpCertificate, "competency_category_ids", []any{expertCategoryID})
 
-	deleteUsedTemplateResponse := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, fmt.Sprintf("/v1/template/%s", templateID), nil, http.StatusConflict))
-	assertField(t, deleteUsedTemplateResponse, "error", "template is in use by existing assets")
+	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/template/"+templateID, nil, http.StatusOK)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/certificate/"+spunUpCertificateID, nil, http.StatusOK)
 }
 
 func TestTemplateConfigurationUsesCatalogScopeOrdering(t *testing.T) {
@@ -505,13 +505,13 @@ func TestDeleteAsset(t *testing.T) {
 	performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/asset/"+assetID, nil, http.StatusNotFound)
 }
 
-func TestDeleteAssetBlockedWhenTemplateInUse(t *testing.T) {
+func TestTemplateDetachmentAllowsDeletingTemplateWithAssets(t *testing.T) {
 	h := setupIntegrationTest(t)
 	mainCategoryID := createMainCategory(t, h, "Operations")
 	categoryID := createCategory(t, h, mainCategoryID, "Winches")
 	testID := createTestType(t, h, "Inspection", 6)
 	templateID := createConfiguredTemplate(t, h, categoryID, "Operational Template", "Configured Part", []string{testID})
-	createAsset(t, h, map[string]any{
+	asset := createAsset(t, h, map[string]any{
 		"name":             "Asset Using Template",
 		"photo":            "",
 		"datasheet":        "",
@@ -522,8 +522,8 @@ func TestDeleteAssetBlockedWhenTemplateInUse(t *testing.T) {
 		"template_id":      templateID,
 	})
 
-	body := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/template/"+templateID, nil, http.StatusConflict))
-	assertField(t, body, "error", "template is in use by existing assets")
+	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/template/"+templateID, nil, http.StatusOK)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/asset/"+stringField(t, asset, "asset_id"), nil, http.StatusOK)
 }
 
 func TestCreateComponent(t *testing.T) {
@@ -1435,7 +1435,7 @@ func TestDisplayIDAllocatorSerializesConcurrentInserts(t *testing.T) {
 	}
 }
 
-func TestDeleteTemplateBlockedWhenAssetsExist(t *testing.T) {
+func TestTemplateDetachmentRejectsCreationFromDeletedTemplate(t *testing.T) {
 	h := setupIntegrationTest(t)
 	mainCategoryID := createMainCategory(t, h, "Mechanical")
 	categoryID := createCategory(t, h, mainCategoryID, "Hooks")
@@ -1452,8 +1452,9 @@ func TestDeleteTemplateBlockedWhenAssetsExist(t *testing.T) {
 		"template_id":      templateID,
 	})
 
-	body := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/template/"+templateID, nil, http.StatusConflict))
-	assertField(t, body, "error", "template is in use by existing assets")
+	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/template/"+templateID, nil, http.StatusOK)
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/asset",
+		map[string]any{"name": "New asset", "status": "ACTIVE", "template_id": templateID}, http.StatusNotFound)
 }
 
 func TestLoginSuccess(t *testing.T) {

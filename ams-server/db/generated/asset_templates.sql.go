@@ -43,19 +43,6 @@ func (q *Queries) BumpTemplateConfigurationVersion(ctx context.Context, template
 	return template_id, err
 }
 
-const countAssetsByTemplateID = `-- name: CountAssetsByTemplateID :one
-SELECT COUNT(*)
-FROM assets
-WHERE template_id = $1
-`
-
-func (q *Queries) CountAssetsByTemplateID(ctx context.Context, templateID *uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countAssetsByTemplateID, templateID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countSearchAssetTemplates = `-- name: CountSearchAssetTemplates :one
 SELECT COUNT(*)
 FROM asset_templates

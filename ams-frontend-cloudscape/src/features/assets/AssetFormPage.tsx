@@ -24,7 +24,6 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   createAsset,
   getAsset,
-  getTemplate,
   listAllEquipmentTypes,
   searchTestTypes,
   searchTemplates,
@@ -57,12 +56,10 @@ type AssetFormViewProps = {
   equipment?: EquipmentEditor;
   onCloseModal?: () => void;
   selectedStatusOption: SelectProps.Option | null;
-  selectedTemplateId: string | null;
   selectedTemplateOption: SelectProps.Option | null;
   setTemplateOption: (option: SelectProps.Option | null) => void;
   setTestOptions: (options: MultiselectProps.Option[]) => void;
   selectedTestOptions: MultiselectProps.Option[];
-  templateLocked: boolean;
 };
 
 const DEFAULT_FORM: AssetInput = {
@@ -230,13 +227,7 @@ function AssetEditor({ assetId, equipment, system }: { assetId?: string; equipme
     },
   });
 
-  const existingTemplate = useQuery({
-    queryKey: ["template", selectedTemplateId],
-    queryFn: () => getTemplate(selectedTemplateId!),
-    enabled: Boolean(isEditing && selectedTemplateId),
-  });
-  const selectedTemplateOption = existingTemplate.data ? toTemplateOption(existingTemplate.data) :
-    templateOption?.value === selectedTemplateId ? templateOption : null;
+  const selectedTemplateOption = templateOption?.value === selectedTemplateId ? templateOption : null;
   const selectedStatusOption = STATUS_OPTIONS.find((option) => option.value === form.status) ?? null;
   const selectedAssetKindOption = ASSET_KIND_OPTIONS.find((option) => option.value === form.asset_kind) ?? null;
   const selectedTestOptions = testOptions.filter((option) => form.single_equipment?.test_type_ids.includes(option.value ?? ""));
@@ -252,7 +243,6 @@ function AssetEditor({ assetId, equipment, system }: { assetId?: string; equipme
   if (isEditing) {
     pageTitle = showEquipmentFields ? "Edit equipment" : isDivingSystem ? "Edit system" : "Edit asset";
   }
-  const templateLocked = isEditing || isSingleEquipment;
 
   const handleSubmit = () => {
     if (!form.name.trim()) {
@@ -308,12 +298,10 @@ function AssetEditor({ assetId, equipment, system }: { assetId?: string; equipme
       equipment={equipment}
       onCloseModal={system?.onClose ?? equipment?.onClose}
       selectedStatusOption={selectedStatusOption}
-      selectedTemplateId={selectedTemplateId}
       selectedTemplateOption={selectedTemplateOption}
       selectedTestOptions={selectedTestOptions}
       setTemplateOption={setTemplateOption}
       setTestOptions={setTestOptions}
-      templateLocked={templateLocked}
     />
   );
 }
@@ -519,9 +507,8 @@ function AssetModeFields({
   selectedTestOptions,
   setTemplateOption,
   setTestOptions,
-  templateLocked,
 }: AssetFormViewProps) {
-  if (isSingleEquipment && isEditing) return null;
+  if (isEditing) return null;
   if (isSingleEquipment) {
     return (
       <SpaceBetween size="xs">
@@ -550,15 +537,11 @@ function AssetModeFields({
   return (
     <ColumnLayout columns={2}>
       <FormField
-        description={
-          templateLocked
-            ? "Templates can only be assigned during asset creation."
-            : "Optional. A template can prebuild the asset's components and tests."
-        }
+        description="Optional. A template supplies the asset's initial components and tests."
         label="Template"
       >
         <PagedSelect label="Asset template" queryKey={["templates", "asset-picker"]}
-          allLabel="No template" disabled={templateLocked} selected={selectedTemplateOption}
+          allLabel="No template" selected={selectedTemplateOption}
           load={(page, search) => searchTemplates({ page, search, limit: 20 })} getOption={toTemplateOption}
           onSelect={(option) => {
             setTemplateOption(option);

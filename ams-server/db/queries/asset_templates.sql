@@ -41,11 +41,6 @@ WHERE template_id = sqlc.arg(template_id);
 -- name: DeleteAssetTemplate :execrows
 DELETE FROM asset_templates WHERE template_id = $1;
 
--- name: CountAssetsByTemplateID :one
-SELECT COUNT(*)
-FROM assets
-WHERE template_id = $1;
-
 -- name: SearchAssetTemplates :many
 SELECT
     template_id,

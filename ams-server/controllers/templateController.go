@@ -495,26 +495,6 @@ func DeleteTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 
 		queries := db.New(pool)
 
-		_, err := queries.GetAssetTemplateByID(ctx, templateID)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				c.JSON(http.StatusNotFound, gin.H{"error": "template not found"})
-				return
-			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch template"})
-			return
-		}
-
-		assetCount, err := queries.CountAssetsByTemplateID(ctx, &templateID)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check template usage"})
-			return
-		}
-		if assetCount > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": "template is in use by existing assets"})
-			return
-		}
-
 		rows, err := queries.DeleteAssetTemplate(ctx, templateID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete template"})

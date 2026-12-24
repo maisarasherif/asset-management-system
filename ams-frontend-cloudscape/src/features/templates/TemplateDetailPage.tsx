@@ -570,8 +570,8 @@ function TemplateDetailView({
       >
         <SpaceBetween direction="vertical" size="m">
           <Alert type="warning">
-            Delete this template only if it is no longer needed. Templates that are already assigned
-            to existing assets cannot be deleted.
+            Deleting this template removes it from asset creation. Existing assets keep their
+            components and certificates.
           </Alert>
           <Box>
             You are deleting{" "}

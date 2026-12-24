@@ -46,6 +46,16 @@ type Asset struct {
 	AssignedProjectID  *uuid.UUID `json:"assigned_project_id"`
 }
 
+type AssetCertificateTemplatePosition struct {
+	CertificateID uuid.UUID `json:"certificate_id"`
+	Position      int32     `json:"position"`
+}
+
+type AssetComponentTemplatePosition struct {
+	ComponentID uuid.UUID `json:"component_id"`
+	Position    int32     `json:"position"`
+}
+
 type AssetEquipmentClassification struct {
 	AssetID         uuid.UUID `json:"asset_id"`
 	EquipmentTypeID uuid.UUID `json:"equipment_type_id"`

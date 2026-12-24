@@ -922,6 +922,133 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Assets detached from templates",
+      "item": [
+        {
+          "name": "Create an asset from the configured template",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/asset",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"T2 Asset {{suffix}}\",\"status\":\"ACTIVE\",\"template_id\":\"{{templateId}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Asset created', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set('detachedAsset', pm.response.json().asset_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record the installed component before deletion",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/components/asset/{{detachedAsset}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Component was copied', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows = pm.response.json().data;",
+                  "  pm.expect(rows).to.have.lengthOf(2);",
+                  "  const component = rows.find(row => row.name === 'Component in default scope');",
+                  "  pm.collectionVariables.set('detachedComponent', component.component_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record the installed certificate before deletion",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/certificates/component/{{detachedComponent}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Certificate was copied', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows = pm.response.json().data;",
+                  "  pm.expect(rows).to.have.lengthOf(1);",
+                  "  pm.collectionVariables.set('detachedCertificate', rows[0].certificate_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete the template used to create the asset",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/template/{{templateId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Template can be deleted', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read the installed certificate after template deletion",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/certificates/component/{{detachedComponent}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Installed certificate is still available', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows = pm.response.json().data;",
+                  "  pm.expect(rows).to.have.lengthOf(1);",
+                  "  pm.expect(rows[0].certificate_id).to.eql(pm.collectionVariables.get('detachedCertificate'));",
+                  "  pm.expect(rows[0].test_id).to.eql(pm.collectionVariables.get('testId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
