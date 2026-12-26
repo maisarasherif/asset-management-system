@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -294,9 +295,28 @@ func ConfigureTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		if err := validateActiveCompetencyCategoryIDs(ctx, queries, competencyCategoryUUIDs); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		prior, err := queries.ListTemplateRequirements(ctx, templateID)
+		if err != nil {
+			c.JSON(500, gin.H{"error": "Could not read template requirements"})
 			return
+		}
+		saved := make(map[db.ListTemplateRequirementsRow]bool)
+		for _, r := range prior {
+			saved[r] = true
+		}
+		inactive := map[uuid.UUID]bool{}
+		for _, r := range prior {
+			if !slices.Contains(competencyCategoryUUIDs, r.CompetencyCategoryID) {
+				competencyCategoryUUIDs = append(competencyCategoryUUIDs, r.CompetencyCategoryID)
+			}
+		}
+		for _, id := range competencyCategoryUUIDs {
+			cat, err := queries.GetCompetencyCategoryByID(ctx, id)
+			if err != nil {
+				c.JSON(400, gin.H{"error": "Unknown competency category"})
+				return
+			}
+			inactive[id] = !cat.Active
 		}
 
 		existingComponents, err := queries.GetTemplateComponentsByTemplateID(ctx, templateID)
@@ -431,6 +451,20 @@ func ConfigureTemplate(pool *pgxpool.Pool) gin.HandlerFunc {
 					return
 				}
 
+				// Older forms can silently drop inactive options. Require an explicit removal.
+				for _, r := range prior {
+					if r.TemplateComponentID == templateComponentID && r.TestID == testID && inactive[r.CompetencyCategoryID] &&
+						!slices.Contains(testCompetencyCategoryIDs, r.CompetencyCategoryID) && !slices.Contains(testItem.RemovedInactiveIDs, r.CompetencyCategoryID.String()) {
+						c.JSON(http.StatusConflict, gin.H{"error": "An inactive signer requirement is missing. Reopen the template and try again."})
+						return
+					}
+				}
+				for _, id := range testCompetencyCategoryIDs {
+					if inactive[id] && !saved[db.ListTemplateRequirementsRow{TemplateComponentID: templateComponentID, TestID: testID, CompetencyCategoryID: id}] {
+						c.JSON(400, gin.H{"error": "New competency categories must be active"})
+						return
+					}
+				}
 				tct, err := queries.CreateTemplateComponentTest(ctx, db.CreateTemplateComponentTestParams{
 					TemplateComponentID: templateComponentID,
 					TestID:              testID,

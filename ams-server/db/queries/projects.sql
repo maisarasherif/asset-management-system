@@ -61,8 +61,9 @@ UPDATE projects
 SET project_name = sqlc.arg(project_name),
     description = sqlc.arg(description),
     status = sqlc.arg(status),
-    updated_at = NOW()
-WHERE project_id = sqlc.arg(project_id);
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+WHERE project_id = sqlc.arg(project_id)
+  AND updated_at = sqlc.arg(expected_updated_at);
 
 -- name: ListAllUserProjectAccess :many
 SELECT

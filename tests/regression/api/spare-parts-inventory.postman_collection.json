@@ -1027,6 +1027,233 @@
       ]
     },
     {
+      "name": "Open a second order for a return",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/work-orders",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"asset_id\": \"{{siteAsset}}\",\n  \"title\": \"Replace filters\",\n  \"description\": \"Filters are worn\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () {",
+              "  pm.response.to.have.status(201);",
+              " });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); throw new Error(\"Prerequisite failed\"); }"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Response data\", function () {",
+              "  pm.expect(pm.response.json()).to.have.property(\"work_order_id\");",
+              "  pm.collectionVariables.set(\"order\", pm.response.json().work_order_id);",
+              " });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Issue two filters from the warehouse",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/work-orders/{{order}}/usage",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"request_id\": \"{{usageRequest}}\",\n  \"store_id\": \"{{warehouse}}\",\n  \"part_id\": \"{{part}}\",\n  \"quantity\": 2\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"usageRequest\", pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", function () {",
+              "  pm.response.to.have.status(201);",
+              " });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); throw new Error(\"Prerequisite failed\"); }"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Response data\", function () {",
+              "  pm.expect(pm.response.json()).to.have.property(\"usage_id\");",
+              "  pm.collectionVariables.set(\"usage\", pm.response.json().usage_id);",
+              " });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancel with a partial return",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/work-orders/{{order}}/cancel",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"notes\":\"One returned\",\"returns\":[{\"usage_id\":\"{{usage}}\",\"version\":1,\"quantity\":1}]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Cancel with a partial return\", () => {",
+              "  pm.response.to.have.status(200);",
+              "",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject a repeated return",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/work-orders/{{order}}/cancel",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"notes\":\"One returned\",\"returns\":[{\"usage_id\":\"{{usage}}\",\"version\":1,\"quantity\":1}]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reject a repeated return\", () => {",
+              "  pm.response.to.have.status(409);",
+              "",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Confirm the original store received one filter",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/stores/{{warehouse}}/stock?limit=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () {",
+              "  pm.response.to.have.status(200);",
+              " });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Response data\", function () {",
+              "  const row = pm.response.json().data.find((part) => part.part_id === pm.collectionVariables.get(\"part\"));",
+              "  pm.expect(row.quantity).to.equal(4);",
+              " });"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Create maintenance technician",
       "request": {
         "method": "POST",

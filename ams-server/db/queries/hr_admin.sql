@@ -101,8 +101,10 @@ SET
     full_name = $2,
     department = $3,
     role_title = $4,
-    updated_at = NOW()
-WHERE person_id = sqlc.arg(person_id);
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+WHERE person_id = sqlc.arg(person_id)
+  AND status = 'ACTIVE'
+  AND updated_at = sqlc.arg(expected_updated_at);
 
 -- name: ArchiveHRAdminPerson :execrows
 UPDATE hr_admin_persons
@@ -193,8 +195,10 @@ SET
     make = $2,
     model = $3,
     vehicle_year = $4,
-    updated_at = NOW()
-WHERE vehicle_id = sqlc.arg(vehicle_id);
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+WHERE vehicle_id = sqlc.arg(vehicle_id)
+  AND status = 'ACTIVE'
+  AND updated_at = sqlc.arg(expected_updated_at);
 
 -- name: ArchiveHRAdminVehicle :execrows
 UPDATE hr_admin_vehicles
@@ -285,8 +289,10 @@ SET
     company_name = $2,
     company_kind = $3,
     location = $4,
-    updated_at = NOW()
-WHERE company_id = sqlc.arg(company_id);
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+WHERE company_id = sqlc.arg(company_id)
+  AND status = 'ACTIVE'
+  AND updated_at = sqlc.arg(expected_updated_at);
 
 -- name: ArchiveHRAdminCompany :execrows
 UPDATE hr_admin_companies
@@ -639,7 +645,7 @@ RETURNING
     document_number;
 
 -- name: GetCurrentComplianceDocumentNumber :one
-SELECT v.version_id, v.document_number
+SELECT v.version_id, v.document_number, v.updated_at
 FROM compliance_record_versions v
 JOIN compliance_records r ON r.record_id = v.record_id
 WHERE r.record_id = $1 AND r.status = 'ACTIVE' AND v.is_current;
@@ -662,10 +668,11 @@ WHERE version_id = sqlc.arg(version_id) AND is_current;
 -- name: CorrectComplianceDocumentNumber :execrows
 UPDATE compliance_record_versions
 SET document_number = sqlc.narg(document_number)::text,
-    updated_at = NOW()
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 WHERE record_id = sqlc.arg(record_id)
   AND version_id = sqlc.arg(version_id)
-  AND is_current;
+  AND is_current
+  AND updated_at = sqlc.arg(expected_updated_at);
 
 -- name: GetComplianceRecordVersions :many
 SELECT

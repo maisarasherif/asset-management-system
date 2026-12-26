@@ -119,3 +119,9 @@ export async function apiRequest<T>(
 
   return (await parseBody(response)) as T;
 }
+
+export function isStaleEdit(error: unknown) {
+  return error instanceof ApiError && error.status === 409 &&
+    typeof error.body === "object" && error.body !== null &&
+    "code" in error.body && error.body.code === "STALE_EDIT";
+}

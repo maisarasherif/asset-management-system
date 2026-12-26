@@ -19,8 +19,8 @@ Verify that saving an older title edit cannot start another completed cycle. Rac
 
 **Planning references**
 
-- [A stale plan form can reopen maintenance immediately after completion](../../../docs/audits/bug-audit.md#L600) · High (W1)
-- [A second manual red tag silently loses the new reason](../../../docs/audits/bug-audit.md#L616) · High (W2)
+- [A stale plan form can reopen maintenance immediately after completion](../../../docs/audits/bug-audit.md#L566) · High (W1)
+- [A second manual red tag silently loses the new reason](../../../docs/audits/bug-audit.md#L582) · High (W2)
 
 ## Comments
 

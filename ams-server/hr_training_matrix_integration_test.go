@@ -43,10 +43,11 @@ func TestHRTrainingMatrixDocumentNumbers(t *testing.T) {
 	assertField(t, first, "document_number", nil)
 	correctionPath := versionPath + "/versions/" + versionID + "/document-number"
 	performJSONRequest(t, h.router, viewer, http.MethodGet, versionPath+"/document-number", nil, http.StatusForbidden)
-	performJSONRequest(t, h.router, viewer, http.MethodPut, correctionPath, map[string]any{"document_number": "999"}, http.StatusForbidden)
+	performJSONRequest(t, h.router, viewer, http.MethodPut, correctionPath, map[string]any{"updated_at": first["updated_at"], "document_number": "999"}, http.StatusForbidden)
 	performJSONRequest(t, h.router, viewer, http.MethodGet, versionPath+"/current-version", nil, http.StatusForbidden)
 	performJSONRequest(t, h.router, viewer, http.MethodPut, versionPath+"/current-version", map[string]any{}, http.StatusForbidden)
-	performJSONRequest(t, h.router, user, http.MethodPut, correctionPath, map[string]any{"document_number": "  00012345  "}, http.StatusNoContent)
+	performJSONRequest(t, h.router, user, http.MethodPut, correctionPath, map[string]any{"updated_at": first["updated_at"], "document_number": "  00012345  "}, http.StatusNoContent)
+	performJSONRequest(t, h.router, user, http.MethodPut, correctionPath, map[string]any{"updated_at": first["updated_at"], "document_number": "stale"}, 409)
 
 	selection := map[string]any{
 		"person_ids": []string{person}, "expiry_type_ids": []string{contractType}, "number_type_ids": []string{passportType},
@@ -92,7 +93,7 @@ func TestHRTrainingMatrixDocumentNumbers(t *testing.T) {
 	version := decodeObject(t, performJSONRequest(t, h.router, user, http.MethodPost, versionPath+"/versions", renewal, http.StatusCreated))
 	assertField(t, version, "version_number", 2)
 	assertField(t, version, "document_number", "00023456")
-	performJSONRequest(t, h.router, user, http.MethodPut, correctionPath, map[string]any{"document_number": "STALE"}, http.StatusConflict)
+	performJSONRequest(t, h.router, user, http.MethodPut, correctionPath, map[string]any{"updated_at": first["updated_at"], "document_number": "STALE"}, http.StatusConflict)
 	assertField(t, preview()[passportType], "document_number", "00023456")
 
 	var oldNumber string
@@ -101,7 +102,7 @@ func TestHRTrainingMatrixDocumentNumbers(t *testing.T) {
 		t.Fatalf("superseded issued version did not retain its number: %q (%v)", oldNumber, err)
 	}
 	numberPath := versionPath + "/versions/" + stringField(t, version, "version_id") + "/document-number"
-	performJSONRequest(t, h.router, user, http.MethodPut, numberPath, map[string]any{"document_number": ""}, http.StatusNoContent)
+	performJSONRequest(t, h.router, user, http.MethodPut, numberPath, map[string]any{"updated_at": decodeObject(t, performJSONRequest(t, h.router, user, http.MethodGet, versionPath+"/document-number", nil, 200))["updated_at"], "document_number": ""}, http.StatusNoContent)
 	assertField(t, preview()[passportType], "document_number", "")
 
 	delete(selection, "expiry_type_ids")

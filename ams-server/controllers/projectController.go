@@ -87,7 +87,11 @@ func UpdateProject(pool *pgxpool.Pool) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 
-		rows, err := db.New(pool).UpdateProject(ctx, db.UpdateProjectParams{
+		if input.UpdatedAt.IsZero() {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Missing update timestamp. Reopen the form and try again."})
+			return
+		}
+		rows, err := db.New(pool).UpdateProject(ctx, db.UpdateProjectParams{ExpectedUpdatedAt: input.UpdatedAt,
 			ProjectName: input.ProjectName,
 			Description: input.Description,
 			Status:      input.Status,
@@ -98,7 +102,14 @@ func UpdateProject(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "project not found"})
+			if _, readErr := db.New(pool).GetProjectByID(ctx, projectID); errors.Is(readErr, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "project not found"})
+				return
+			} else if readErr != nil {
+				c.JSON(500, gin.H{"error": "Could not check project."})
+				return
+			}
+			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This record has changed. Reopen it and try again."})
 			return
 		}
 

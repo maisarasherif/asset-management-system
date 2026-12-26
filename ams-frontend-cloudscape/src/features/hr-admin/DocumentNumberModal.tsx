@@ -1,3 +1,4 @@
+import { isStaleEdit } from "../../lib/api/client";
 import { Alert, Box, Button, FormField, Input, Modal, SpaceBetween } from "@cloudscape-design/components";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -8,9 +9,9 @@ import type { ComplianceRecord } from "../../types/ams";
 
 export function DocumentNumberModal({ record, onDismiss }: { record: ComplianceRecord; onDismiss: () => void }) {
   const { session } = useAuth();
-  const { success } = useFlashbar();
+  const { success, error } = useFlashbar();
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<{ versionId: string; number: string } | null>(null);
+  const [draft, setDraft] = useState<{ versionId: string; updatedAt: string; number: string } | null>(null);
   const numberQuery = useQuery({
     queryKey: ["hr-admin", "document-number", session?.userId, record.record_id],
     queryFn: ({ signal }) => getComplianceDocumentNumber(record.record_id, signal),
@@ -18,8 +19,14 @@ export function DocumentNumberModal({ record, onDismiss }: { record: ComplianceR
     staleTime: 0,
   });
   const save = useMutation({
-    mutationFn: ({ versionId, number }: { versionId: string; number: string }) =>
-      correctComplianceDocumentNumber(record.record_id, versionId, number),
+    mutationFn: ({ versionId, number, updatedAt }: { versionId: string; updatedAt: string; number: string }) =>
+      correctComplianceDocumentNumber(record.record_id, versionId, number, updatedAt),
+    onError: (err) => {
+      if (isStaleEdit(err)) {
+        error("Document number not saved", err.message);
+        onDismiss();
+      }
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["hr-admin"] });
       success("Document number saved", "The current issued version was updated.");
@@ -72,8 +79,8 @@ export function DocumentNumberModal({ record, onDismiss }: { record: ComplianceR
               spellcheck={false}
               disabled={save.isPending}
               onChange={({ detail }) => {
-                const versionId = numberQuery.data.version_id;
-                setDraft((current) => ({ versionId: current?.versionId ?? versionId, number: detail.value }));
+                const { version_id: versionId, updated_at: updatedAt } = numberQuery.data;
+                setDraft((current) => ({ updatedAt: current?.updatedAt ?? updatedAt, versionId: current?.versionId ?? versionId, number: detail.value }));
               }}
             />
           </FormField>

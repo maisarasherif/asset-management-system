@@ -19,8 +19,8 @@ Open B from A and navigate back with a count pending. Verify both balances, chan
 
 **Planning references**
 
-- [Browser Back can submit a count to the previous store](../../../docs/audits/bug-audit.md#L704) · High (I1)
-- [An unknown store looks like a valid store with zero stock](../../../docs/audits/bug-audit.md#L737) · Low (I3)
+- [Browser Back can submit a count to the previous store](../../../docs/audits/bug-audit.md#L654) · High (I1)
+- [An unknown store looks like a valid store with zero stock](../../../docs/audits/bug-audit.md#L671) · Low (I3)
 
 ## Comments
 
@@ -48,4 +48,4 @@ The owner chose to close the count form and discard unsaved input when the selec
 
 #### Effect on earlier and later decisions
 
-The AMS access decision continues to govern who may set counts. Store identity follows the existing permanent store ID across project name changes. The [stock history ordering decision](./22-stock-history.md) can build on the fixed store and part pair for pagination and change order.
+The AMS access decision continues to govern who may set counts. Store identity follows the existing permanent store ID across project name changes.

@@ -1,3 +1,4 @@
+import { addMonths } from "../../utils/addMonths";
 import { CompetentPersonPicker } from "../../components/shared/CompetentPersonPicker";
 import {
   Box,
@@ -48,24 +49,6 @@ import {
   certificateFileTooLargeMessage,
   isCertificateFileTooLarge,
 } from "./certificateUploadLimits";
-
-function addMonths(dateValue: string, months: number) {
-  const nextDate = new Date(`${dateValue}T00:00:00.000Z`);
-  if (Number.isNaN(nextDate.getTime())) {
-    return "";
-  }
-
-  const targetYear = nextDate.getUTCFullYear();
-  const targetMonth = nextDate.getUTCMonth() + months;
-  const lastDayOfTargetMonth = new Date(
-    Date.UTC(targetYear, targetMonth + 1, 0),
-  ).getUTCDate();
-  nextDate.setUTCMonth(
-    targetMonth,
-    Math.min(nextDate.getUTCDate(), lastDayOfTargetMonth),
-  );
-  return nextDate.toISOString().slice(0, 10);
-}
 
 function testTypeRequiresExpiry(testType: TestType | null | undefined) {
   return testType?.requires_renewal ?? true;

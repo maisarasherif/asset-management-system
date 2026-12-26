@@ -1,3 +1,4 @@
+import { addMonths } from "../../utils/addMonths";
 import { CompetentPersonPicker } from "../../components/shared/CompetentPersonPicker";
 import { PagedSelect } from "../../components/shared/PagedSelect";
 import {
@@ -71,18 +72,6 @@ type FormDraftSetter = Dispatch<SetStateAction<CertificateFormDraft>>;
 type PatchableCertificateFormField = Exclude<keyof CertificateFormState, "competency_category_ids">;
 
 type SaveCertificateInput = CertificateInput | PatchCertificateInput;
-
-function addMonths(dateValue: string, months: number) {
-  if (!dateValue || !Number.isFinite(months) || months <= 0) {
-    return "";
-  }
-  const date = new Date(`${dateValue}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  date.setUTCMonth(date.getUTCMonth() + months);
-  return date.toISOString().slice(0, 10);
-}
 
 function testTypeRequiresExpiry(testType: TestType | null | undefined) {
   return testType?.requires_renewal ?? true;

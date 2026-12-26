@@ -267,7 +267,7 @@ func TestHRAdminRenewalRejectsStaleVersion(t *testing.T) {
 	winnerBeforeCorrection := readCurrent()
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut,
 		base+"/versions/"+stringField(t, winner, "version_id")+"/document-number",
-		map[string]any{"document_number": "corrected"}, http.StatusNoContent)
+		map[string]any{"updated_at": winnerBeforeCorrection["updated_at"], "document_number": "corrected"}, http.StatusNoContent)
 	assertField(t, renew(winnerBeforeCorrection, "stale-after-correction.pdf", 4, http.StatusConflict), "error", conflict)
 	current := readCurrent()
 	assertField(t, current, "version_id", winner["version_id"])
@@ -305,13 +305,14 @@ func TestHRAdminProductRolesEnforceWriteArchiveAndConfigurationAccess(t *testing
 	personID := stringField(t, person, "person_id")
 	assertUUID(t, personID)
 
-	updatedPerson := decodeObject(t, performJSONRequest(t, h.router, hrUserToken, http.MethodPut, "/v1/hr-admin/persons/"+personID, map[string]any{
+	updatedPerson := decodeObject(t, performJSONRequest(t, h.router, hrUserToken, http.MethodPut, "/v1/hr-admin/persons/"+personID, map[string]any{"updated_at": person["updated_at"],
 		"person_code": "HRP-ROLE-USER",
 		"full_name":   "HR Product User Updated",
 		"department":  "HR & Administration",
 		"role_title":  "Coordinator",
 	}, http.StatusOK))
 	assertField(t, updatedPerson, "message", "HR/Admin person updated successfully")
+	performJSONRequest(t, h.router, hrUserToken, http.MethodPut, "/v1/hr-admin/persons/"+personID, person, 409)
 
 	performJSONRequest(t, h.router, hrUserToken, http.MethodPatch, "/v1/hr-admin/persons/"+personID+"/archive", map[string]any{
 		"archive_reason": "USER cannot archive",

@@ -21,7 +21,7 @@ Switch sources twice with a previously selected file. Submit truncated and valid
 
 - [Switching renewal sources hides the file that will be submitted](../../../docs/audits/bug-audit.md#L427) · High (C4)
 - [Unreadable evidence can complete an inspection](../../../docs/audits/bug-audit.md#L442) · High (C5)
-- [Certificate creation accepts an empty issuing authority until submission](../../../docs/audits/bug-audit.md#L494) · Low (C8)
+- [Certificate creation accepts an empty issuing authority until submission](../../../docs/audits/bug-audit.md#L460) · Low (C8)
 
 ## Comments
 
@@ -44,8 +44,4 @@ The owner chose to clear the selected external file when switching renewal metho
 
 #### Effect on other decisions
 
-The [certificate write decision](./03-certificate-write.md) still protects the current document and allows only the agreed legacy attachments. The [inspection history decision](./04-inspection-history.md) keeps previously issued evidence and recorded approvals reachable. Report unlinked attachment objects through the [upload detection decision](./19-recovery-storage.md).
-
-### 14 December 2026 · Renewal retry verification
-
-Keep the existing Retry action available after a temporary source-read error. A verified revision mismatch remains a stale conflict, and a confirmed missing source remains unavailable for retry. Exercise a timeout and a real conflict through the approval history and confirm that retrying the original request preserves the approval and its reserved number. [A temporary source-read failure disables normal retry](../../../docs/audits/bug-audit.md#L460) · Medium (C6)
+The [certificate write decision](./03-certificate-write.md) still protects the current document and allows only the agreed legacy attachments. The [inspection history decision](./04-inspection-history.md) keeps previously issued evidence and recorded approvals reachable.

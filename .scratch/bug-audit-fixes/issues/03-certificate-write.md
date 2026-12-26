@@ -47,7 +47,7 @@ A certificate save based on an earlier version is cancelled. Tell the operator t
 
 #### Effect on earlier and later decisions
 
-The earlier AMS access decision governs each writer and the final publication check. Client downloads continue to follow the parent asset's permanent project ID. Carry the version fence into the open decisions for [inspection and issuance history](./04-inspection-history.md), [stable template test identity](./08-template-consistency.md), [renewal evidence](./14-evidence-input.md), [inspection cycle closure](./16-inspection-cycle.md), and [storage recovery](./19-recovery-storage.md). Deliberate certificate type transitions have their own decision. [In-use type changes](./17-type-transitions.md)
+The earlier AMS access decision governs each writer and the final publication check. Client downloads continue to follow the parent asset's permanent project ID. Carry the version fence into the open decisions for [inspection and issuance history](./04-inspection-history.md), [stable template test identity](./08-template-consistency.md), [renewal evidence](./14-evidence-input.md) and [inspection cycle closure](./16-inspection-cycle.md). Deliberate certificate type transitions have their own decision. [In-use type changes](./17-type-transitions.md)
 
 ### Certificate archive dependency
 

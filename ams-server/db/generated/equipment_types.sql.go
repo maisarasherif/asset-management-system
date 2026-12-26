@@ -13,6 +13,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countAssignedEquipment = `-- name: CountAssignedEquipment :one
+SELECT COUNT(*)
+FROM (
+    SELECT asset_id FROM single_asset_equipment WHERE single_asset_equipment.equipment_type_id = $1
+    UNION SELECT asset_id FROM assets WHERE assets.equipment_type_id = $1
+) assigned
+`
+
+func (q *Queries) CountAssignedEquipment(ctx context.Context, equipmentTypeID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countAssignedEquipment, equipmentTypeID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countEquipmentTypes = `-- name: CountEquipmentTypes :one
 SELECT COUNT(*) FROM equipment_types
 WHERE strpos(lower(concat_ws(' ', display_id, equipment_type_name, description)), lower($1::text)) > 0
@@ -20,19 +35,6 @@ WHERE strpos(lower(concat_ws(' ', display_id, equipment_type_name, description))
 
 func (q *Queries) CountEquipmentTypes(ctx context.Context, searchText string) (int64, error) {
 	row := q.db.QueryRow(ctx, countEquipmentTypes, searchText)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countSingleAssetEquipmentByEquipmentTypeID = `-- name: CountSingleAssetEquipmentByEquipmentTypeID :one
-SELECT COUNT(*)
-FROM single_asset_equipment
-WHERE equipment_type_id = $1
-`
-
-func (q *Queries) CountSingleAssetEquipmentByEquipmentTypeID(ctx context.Context, equipmentTypeID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countSingleAssetEquipmentByEquipmentTypeID, equipmentTypeID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

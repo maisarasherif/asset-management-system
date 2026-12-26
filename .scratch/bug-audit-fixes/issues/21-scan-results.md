@@ -19,9 +19,9 @@ Compare the scheduler response and UI to the queue and delivery records after a 
 
 **Planning references**
 
-- [A partial scan can be reported as completed](../../../docs/audits/bug-audit.md#L963) · Medium (N7)
-- [Historical delivery rows display the latest expiry](../../../docs/audits/bug-audit.md#L980) · Medium (N8)
-- [A trailing comma creates an unintended expiry-day reminder](../../../docs/audits/bug-audit.md#L996) · Low (N9)
+- [A partial scan can be reported as completed](../../../docs/audits/bug-audit.md#L860) · Medium (N7)
+- [Historical delivery rows display the latest expiry](../../../docs/audits/bug-audit.md#L877) · Medium (N8)
+- [A trailing comma creates an unintended expiry-day reminder](../../../docs/audits/bug-audit.md#L893) · Low (N9)
 
 ## Comments
 

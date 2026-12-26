@@ -26,8 +26,8 @@ func computeCertificateStatus(expiryDate time.Time) string {
 }
 
 func computeCertificateStatusAt(expiryDate time.Time, now time.Time) string {
-	expiryYear, expiryMonth, expiryDay := expiryDate.Date()
-	nowYear, nowMonth, nowDay := now.Date()
+	expiryYear, expiryMonth, expiryDay := expiryDate.UTC().Date()
+	nowYear, nowMonth, nowDay := utils.DubaiTime(now).Date()
 	expiryCalendarDate := time.Date(expiryYear, expiryMonth, expiryDay, 0, 0, 0, 0, time.UTC)
 	todayCalendarDate := time.Date(nowYear, nowMonth, nowDay, 0, 0, 0, 0, time.UTC)
 	daysUntilExpiry := int(expiryCalendarDate.Sub(todayCalendarDate).Hours() / 24)
@@ -280,7 +280,7 @@ func GetCertificatesByComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		now := time.Now()
 		certificates, err := queries.SearchComponentCertificates(ctx, db.SearchComponentCertificatesParams{
 			SortByRisk:   sortBy == "RISK",
-			FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: now.Format(time.DateOnly), ComponentID: componentID, PageLimit: limit, PageOffset: offset,
+			FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: utils.DubaiDocumentDate(now), ComponentID: componentID, PageLimit: limit, PageOffset: offset,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch certificates"})
@@ -290,7 +290,7 @@ func GetCertificatesByComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			certificates[i].Status = currentCertificateStatusAt(certificates[i].Status, certificates[i].ExpiryDate, now)
 		}
 
-		total, err := queries.CountSearchComponentCertificates(ctx, db.CountSearchComponentCertificatesParams{FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: now.Format(time.DateOnly), ComponentID: componentID})
+		total, err := queries.CountSearchComponentCertificates(ctx, db.CountSearchComponentCertificatesParams{FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: utils.DubaiDocumentDate(now), ComponentID: componentID})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count certificates"})
 			return
@@ -682,15 +682,18 @@ func GetExpiringCertificates(pool *pgxpool.Pool) gin.HandlerFunc {
 			}
 		}
 
-		thresholdDate := time.Now().AddDate(0, 0, daysThreshold)
+		now := utils.DubaiTime(time.Now())
 		queries := db.New(pool)
 
-		certificates, err := queries.GetExpiringCertificates(ctx, &thresholdDate)
+		certificates, err := queries.GetExpiringCertificates(ctx, db.GetExpiringCertificatesParams{Today: now.Format(time.DateOnly), Through: now.AddDate(0, 0, daysThreshold).Format(time.DateOnly)})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch expiring certificates"})
 			return
 		}
 
+		for i := range certificates {
+			certificates[i].Status = currentCertificateStatusAt(certificates[i].Status, certificates[i].ExpiryDate, now)
+		}
 		c.JSON(http.StatusOK, dto.NormalizeListData(certificates))
 	}
 }
@@ -1203,7 +1206,7 @@ func GetCertificatesWithContext(pool *pgxpool.Pool) gin.HandlerFunc {
 		now := time.Now()
 		includeArchived := asset != uuid.Nil && c.Query("include_archived") == "true"
 		certificates, err := queries.SearchCertificatesWithContext(ctx, db.SearchCertificatesWithContextParams{
-			IncludeArchived: includeArchived, FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: now.Format(time.DateOnly), FilterAsset: asset, FilterComponent: component, FilterCategory: category, PageLimit: limit, PageOffset: offset,
+			IncludeArchived: includeArchived, FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: utils.DubaiDocumentDate(now), FilterAsset: asset, FilterComponent: component, FilterCategory: category, PageLimit: limit, PageOffset: offset,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch certificates"})
@@ -1213,7 +1216,7 @@ func GetCertificatesWithContext(pool *pgxpool.Pool) gin.HandlerFunc {
 			certificates[i].Status = currentCertificateStatusAt(certificates[i].Status, certificates[i].ExpiryDate, now)
 		}
 
-		total, err := queries.CountSearchCertificatesWithContext(ctx, db.CountSearchCertificatesWithContextParams{IncludeArchived: includeArchived, FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: now.Format(time.DateOnly), FilterAsset: asset, FilterComponent: component, FilterCategory: category})
+		total, err := queries.CountSearchCertificatesWithContext(ctx, db.CountSearchCertificatesWithContextParams{IncludeArchived: includeArchived, FilterStatus: status, FilterTest: testID, SearchText: search, AsOf: utils.DubaiDocumentDate(now), FilterAsset: asset, FilterComponent: component, FilterCategory: category})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count certificates"})
 			return

@@ -56,6 +56,7 @@ type EditorMode = "create" | "edit";
 type TemplateTestRequirementDraft = {
   test_id: string;
   competency_category_ids: string[];
+  inactiveNames?: Record<string, string>;
 };
 
 interface TemplateComponentFormState extends TemplateComponentInput {
@@ -156,6 +157,7 @@ function toDraft(component: TemplateConfigurationComponent): TemplateComponentFo
     tests: (component.tests ?? []).map((test) => ({
       test_id: test.test_id,
       competency_category_ids: test.competency_category_ids ?? [],
+      inactiveNames: Object.fromEntries((test.allowed_competency_categories ?? []).filter(c => !c.active).map(c => [c.competency_category_id, c.category_name])),
     })),
   };
 }
@@ -188,7 +190,11 @@ function toConfigurationPayload(
   return {
     template_component_id: component.template_component_id,
     ...buildPayload(source),
-    tests: source.tests,
+    tests: source.tests.map(({ test_id, competency_category_ids, inactiveNames }) => ({
+      test_id,
+      competency_category_ids,
+      removed_inactive_ids: Object.keys(inactiveNames ?? {}).filter(id => !competency_category_ids.includes(id)),
+    })),
   };
 }
 
@@ -1131,8 +1137,9 @@ function TemplateComponentClassificationFields({
         <SpaceBetween size="s">
           {draft.tests.map((testRequirement) => {
             const testOption = testOptions.find((option) => option.value === testRequirement.test_id);
-            const selectedCategoryOptions = competencyCategoryOptions.filter((option) =>
-              testRequirement.competency_category_ids.includes(option.value ?? "")
+            const selectedCategoryOptions = testRequirement.competency_category_ids.map(value =>
+              competencyCategoryOptions.find(option => option.value === value) ??
+              { value, label: `${testRequirement.inactiveNames?.[value] ?? value} (Inactive)` }
             );
 
             return (

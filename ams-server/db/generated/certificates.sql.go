@@ -1113,9 +1113,14 @@ SELECT
     created_at,
     updated_at
 FROM certificates
-WHERE archived_at IS NULL AND expiry_date <= $1 AND expiry_date >= NOW()
+WHERE archived_at IS NULL AND (expiry_date AT TIME ZONE 'UTC')::date BETWEEN $1::text::date AND $2::text::date
 ORDER BY expiry_date ASC
 `
+
+type GetExpiringCertificatesParams struct {
+	Today   string `json:"today"`
+	Through string `json:"through"`
+}
 
 type GetExpiringCertificatesRow struct {
 	CertificateID    uuid.UUID  `json:"certificate_id"`
@@ -1135,8 +1140,8 @@ type GetExpiringCertificatesRow struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
-func (q *Queries) GetExpiringCertificates(ctx context.Context, expiryDate *time.Time) ([]GetExpiringCertificatesRow, error) {
-	rows, err := q.db.Query(ctx, getExpiringCertificates, expiryDate)
+func (q *Queries) GetExpiringCertificates(ctx context.Context, arg GetExpiringCertificatesParams) ([]GetExpiringCertificatesRow, error) {
+	rows, err := q.db.Query(ctx, getExpiringCertificates, arg.Today, arg.Through)
 	if err != nil {
 		return nil, err
 	}

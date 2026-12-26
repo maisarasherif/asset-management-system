@@ -198,9 +198,10 @@ type CertificateNotificationFailureResponse struct {
 // ==================== Project Access DTOs ====================
 
 type ProjectInput struct {
-	ProjectName string `json:"project_name" validate:"required,min=2,max=200"`
-	Description string `json:"description"`
-	Status      string `json:"status" validate:"required,oneof=ACTIVE ARCHIVED"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	ProjectName string    `json:"project_name" validate:"required,min=2,max=200"`
+	Description string    `json:"description"`
+	Status      string    `json:"status" validate:"required,oneof=ACTIVE ARCHIVED"`
 }
 
 type UserProjectAccessInput struct {
@@ -228,24 +229,27 @@ type CompetentPersonInput struct {
 // ==================== HR/Admin DTOs ====================
 
 type HRAdminPersonInput struct {
-	PersonCode string `json:"person_code"`
-	FullName   string `json:"full_name" validate:"required,min=2,max=160"`
-	Department string `json:"department"`
-	RoleTitle  string `json:"role_title"`
+	UpdatedAt  time.Time `json:"updated_at"`
+	PersonCode string    `json:"person_code"`
+	FullName   string    `json:"full_name" validate:"required,min=2,max=160"`
+	Department string    `json:"department"`
+	RoleTitle  string    `json:"role_title"`
 }
 
 type HRAdminVehicleInput struct {
-	PlateNumber string `json:"plate_number" validate:"required,min=2,max=60"`
-	Make        string `json:"make"`
-	Model       string `json:"model"`
-	VehicleYear *int32 `json:"vehicle_year" validate:"omitempty,min=1900,max=2200"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	PlateNumber string    `json:"plate_number" validate:"required,min=2,max=60"`
+	Make        string    `json:"make"`
+	Model       string    `json:"model"`
+	VehicleYear *int32    `json:"vehicle_year" validate:"omitempty,min=1900,max=2200"`
 }
 
 type HRAdminCompanyInput struct {
-	CompanyCode string `json:"company_code"`
-	CompanyName string `json:"company_name" validate:"required,min=2,max=200"`
-	CompanyKind string `json:"company_kind" validate:"required,oneof=LEGAL_ENTITY OFFICE STAFF_HOUSING WAREHOUSE YARD OTHER"`
-	Location    string `json:"location"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	CompanyCode string    `json:"company_code"`
+	CompanyName string    `json:"company_name" validate:"required,min=2,max=200"`
+	CompanyKind string    `json:"company_kind" validate:"required,oneof=LEGAL_ENTITY OFFICE STAFF_HOUSING WAREHOUSE YARD OTHER"`
+	Location    string    `json:"location"`
 }
 
 type ArchiveInput struct {
@@ -385,14 +389,15 @@ type AssetWorkingHoursInput struct {
 // ==================== Component DTOs ====================
 
 type ComponentInput struct {
-	AssetID         string `json:"asset_id" validate:"required,uuid"`
-	CategoryID      string `json:"category_id" validate:"required,uuid"`
-	ScopeCategoryID string `json:"scope_category_id" validate:"omitempty,uuid"`
-	Name            string `json:"name" validate:"required,min=2,max=200"`
-	SerialNumber    string `json:"serial_number"`
-	Manufacturer    string `json:"manufacturer"`
-	Description     string `json:"description"`
-	Location        string `json:"location"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	AssetID         string    `json:"asset_id" validate:"required,uuid"`
+	CategoryID      string    `json:"category_id" validate:"required,uuid"`
+	ScopeCategoryID string    `json:"scope_category_id" validate:"omitempty,uuid"`
+	Name            string    `json:"name" validate:"required,min=2,max=200"`
+	SerialNumber    string    `json:"serial_number"`
+	Manufacturer    string    `json:"manufacturer"`
+	Description     string    `json:"description"`
+	Location        string    `json:"location"`
 	ProjectAssignmentInput
 	EquipmentType  string `json:"equipment_type"`
 	Structure      string `json:"structure"`
@@ -403,13 +408,14 @@ type ComponentInput struct {
 }
 
 type PatchComponentInput struct {
-	CategoryID      *string `json:"category_id" validate:"omitempty,uuid"`
-	ScopeCategoryID *string `json:"scope_category_id" validate:"omitempty,uuid"`
-	Name            *string `json:"name" validate:"omitempty,min=2,max=200"`
-	SerialNumber    *string `json:"serial_number"`
-	Manufacturer    *string `json:"manufacturer"`
-	Description     *string `json:"description"`
-	Location        *string `json:"location"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	CategoryID      *string   `json:"category_id" validate:"omitempty,uuid"`
+	ScopeCategoryID *string   `json:"scope_category_id" validate:"omitempty,uuid"`
+	Name            *string   `json:"name" validate:"omitempty,min=2,max=200"`
+	SerialNumber    *string   `json:"serial_number"`
+	Manufacturer    *string   `json:"manufacturer"`
+	Description     *string   `json:"description"`
+	Location        *string   `json:"location"`
 	ProjectAssignmentInput
 	EquipmentType  *string `json:"equipment_type"`
 	Structure      *string `json:"structure"`
@@ -544,6 +550,7 @@ type TemplateComponentTestInput struct {
 }
 
 type ConfigureTemplateComponentTestItem struct {
+	RemovedInactiveIDs    []string `json:"removed_inactive_ids" validate:"omitempty,dive,uuid"`
 	TestID                string   `json:"test_id" validate:"required,uuid"`
 	CompetencyCategoryIDs []string `json:"competency_category_ids" validate:"omitempty,dive,uuid"`
 }

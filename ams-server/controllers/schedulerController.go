@@ -302,13 +302,12 @@ func RunCertificateExpiryScheduler(pool *pgxpool.Pool, riverClient *river.Client
 	return func(c *gin.Context) {
 		processed, err := utils.RunExpiryCheck(c.Request.Context(), pool, riverClient)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to run certificate expiry scheduler"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Scan incomplete. Could not load certificate expiry candidates.", "summary": processed})
 			return
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"message":                "certificate expiry scheduler run completed",
-			"processed_certificates": processed,
+			"message": processed.Message("certificate expiry scheduler run completed"), "summary": processed, "processed_certificates": processed.Eligible,
 		})
 	}
 }
@@ -317,13 +316,12 @@ func RunHRAdminReminderScheduler(pool *pgxpool.Pool, riverClient *river.Client[p
 	return func(c *gin.Context) {
 		processed, err := utils.RunHRAdminReminderCheck(c.Request.Context(), pool, riverClient)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to run HR/Admin reminder scheduler"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Scan incomplete. Could not load HR/Admin reminder candidates.", "summary": processed})
 			return
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"message":           "HR/Admin reminder scheduler run completed",
-			"processed_records": processed,
+			"message": processed.Message("HR/Admin reminder scheduler run completed"), "summary": processed, "processed_records": processed.Eligible,
 		})
 	}
 }

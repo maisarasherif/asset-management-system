@@ -1,3 +1,4 @@
+import { isStaleEdit } from "../../lib/api/client";
 import { ProjectAssignmentField } from "../../components/shared/ProjectAssignmentField";
 import { useOpenedProjectAssignment } from "../../components/shared/useOpenedProjectAssignment";
 import { PagedSelect } from "../../components/shared/PagedSelect";
@@ -123,24 +124,28 @@ function ComponentEditor({ assetId, componentId, onClose }: { assetId?: string; 
     enabled: Boolean(activeScopeId),
   });
 
-  const baseForm: ComponentInput = componentQuery.data
+  const [opened, setOpened] = useState<typeof componentQuery.data>();
+  if (componentQuery.data && opened?.component_id !== componentId) setOpened(componentQuery.data);
+  const original = opened?.component_id === componentId ? opened : componentQuery.data;
+  const baseForm: ComponentInput = original
     ? {
-      asset_id: componentQuery.data.asset_id,
-      category_id: componentQuery.data.category_id || "",
-      scope_category_id: componentQuery.data.scope_category_id || undefined,
-      name: componentQuery.data.name,
-      serial_number: componentQuery.data.serial_number || "",
-      manufacturer: componentQuery.data.manufacturer || "",
-      description: componentQuery.data.description || "",
-      location: componentQuery.data.location || "",
+      asset_id: original.asset_id,
+      updated_at: String(original.updated_at),
+      category_id: original.category_id || "",
+      scope_category_id: original.scope_category_id || undefined,
+      name: original.name,
+      serial_number: original.serial_number || "",
+      manufacturer: original.manufacturer || "",
+      description: original.description || "",
+      location: original.location || "",
       assigned_project: openedProject?.name ?? "",
       assigned_project_id: openedProject?.id ?? "",
-      equipment_type: componentQuery.data.equipment_type || "",
-      structure: componentQuery.data.structure || "",
-      model: componentQuery.data.model || "",
-      class: componentQuery.data.class || "",
-      class_code: componentQuery.data.class_code || "",
-      safety_critical: componentQuery.data.safety_critical,
+      equipment_type: original.equipment_type || "",
+      structure: original.structure || "",
+      model: original.model || "",
+      class: original.class || "",
+      class_code: original.class_code || "",
+      safety_critical: original.safety_critical,
     }
     : {
       asset_id: assetId ?? "",
@@ -228,6 +233,11 @@ function ComponentEditor({ assetId, componentId, onClose }: { assetId?: string; 
     onError: (mutationError: Error) => {
       setErrorMessage(mutationError.message);
       error("Component save failed", mutationError.message);
+      if (isStaleEdit(mutationError)) {
+        void queryClient.invalidateQueries({ queryKey: ["component", componentId] });
+        if (onClose) onClose();
+        else navigate(`/assets/${assetId}?component=${componentId}`);
+      }
     },
   });
 

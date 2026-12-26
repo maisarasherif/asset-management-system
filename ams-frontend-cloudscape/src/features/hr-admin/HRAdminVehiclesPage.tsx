@@ -1,3 +1,4 @@
+import { isStaleEdit } from "../../lib/api/client";
 import { activeArchived } from "../../components/shared/listFacetOptions";
 import { ListFilters, ListPagination, TextFacet } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
@@ -38,6 +39,7 @@ type VehicleEditor =
   | {
       mode: "create" | "edit";
       id?: string;
+      updated_at?: string;
       plate_number: string;
       make: string;
       model: string;
@@ -211,7 +213,7 @@ function ArchiveVehicleModal({
 
 export function HRAdminVehiclesPage() {
   const queryClient = useQueryClient();
-  const { success } = useFlashbar();
+  const { success, error } = useFlashbar();
   const { getProductRole } = useAuth();
   const hrRole = getProductRole("HR_ADMIN");
   const canWrite = hrRole === "ADMIN" || hrRole === "USER";
@@ -247,7 +249,7 @@ export function HRAdminVehiclesPage() {
   const saveVehicleMutation = useMutation<unknown, Error, NonNullable<VehicleEditor>>({
     mutationFn: (draft) =>
       draft.mode === "edit" && draft.id
-        ? updateHRAdminVehicle(draft.id, toVehicleInput(draft))
+        ? updateHRAdminVehicle(draft.id, { ...toVehicleInput(draft), updated_at: draft.updated_at })
         : createHRAdminVehicle(toVehicleInput(draft)),
     onSuccess: (_response, draft) => {
       setEditor(null);
@@ -259,6 +261,12 @@ export function HRAdminVehiclesPage() {
       void invalidateVehicles();
     },
     onError: (mutationError: Error) => {
+      if (isStaleEdit(mutationError)) {
+        setEditor(null);
+        void queryClient.invalidateQueries({ queryKey: ["hr-admin"] });
+        error("Changes not saved", mutationError.message);
+        return;
+      }
       setModalError(mutationError.message);
     },
   });
@@ -285,6 +293,7 @@ export function HRAdminVehiclesPage() {
       setEditor({
         mode: "edit",
         id: item.vehicle_id,
+        updated_at: String(item.updated_at),
         plate_number: item.plate_number,
         make: item.make || "",
         model: item.model || "",

@@ -128,6 +128,9 @@ func (s Service) WorkOrderAction(ctx context.Context, id, actor uuid.UUID, actio
 				if order.PlanID != nil {
 					return order, Conflict("Routine work orders must be completed to advance their service plan")
 				}
+				if err := returnParts(ctx, q, actor, id, input.Returns); err != nil {
+					return order, err
+				}
 				status = "CANCELLED"
 			}
 			if order.PlanID != nil {

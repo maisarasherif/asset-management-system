@@ -21,7 +21,7 @@ Rename, relocate and reassign through PUT and PATCH. Compare current asset, comp
 
 - [Editing standalone equipment leaves its certificate identity behind](../../../docs/audits/bug-audit.md#L212) · Medium (A3)
 - [Deleting an equipment type silently clears componentized classifications](../../../docs/audits/bug-audit.md#L230) · Medium (A4)
-- [Maintenance picker shows an internal SELF component as a separate target](../../../docs/audits/bug-audit.md#L684) · Low (W6)
+- [Maintenance picker shows an internal SELF component as a separate target](../../../docs/audits/bug-audit.md#L634) · Low (W6)
 
 ## Comments
 

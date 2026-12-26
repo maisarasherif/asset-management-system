@@ -113,10 +113,9 @@ export function SchedulerManagementPage() {
     onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: ["certificate-notification-tasks"] });
       await queryClient.invalidateQueries({ queryKey: ["certificate-notification-failures"] });
-      success(
-        "Scheduler run completed",
-        `${response.processed_certificates} certificate${response.processed_certificates === 1 ? "" : "s"} processed.`
-      );
+      const { eligible, queued, skipped, failed, unconfirmed, incomplete } = response.summary;
+      const notify = incomplete || failed ? error : success;
+      notify(incomplete || failed ? response.message : "Scheduler run completed", `Eligible records: ${eligible} · Queued: ${queued} · Skipped: ${skipped} · Failed: ${failed} · Unconfirmed: ${unconfirmed}`);
     },
     onError: (mutationError: Error) => {
       error("Scheduler run failed", mutationError.message);

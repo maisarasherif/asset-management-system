@@ -1,3 +1,4 @@
+import { addMonths } from "../../utils/addMonths";
 import {
   Alert,
   Box,
@@ -54,14 +55,7 @@ function calculatedExpiryDate(
     return "";
   }
 
-  const [year, month, day] = issueDate.split("-").map(Number);
-  if (!year || !month || !day) {
-    return "";
-  }
-
-  const date = new Date(Date.UTC(year, month - 1, day));
-  date.setUTCMonth(date.getUTCMonth() + validityMonths);
-  return date.toISOString().slice(0, 10);
+  return addMonths(issueDate, validityMonths);
 }
 
 async function loadSubjects(subjectType: HRAdminSubjectType, page: number, search: string) {

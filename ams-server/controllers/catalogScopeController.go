@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgconn"
 	"net/http"
 	"time"
 
@@ -685,6 +686,12 @@ func AddCatalogScopeCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 			Description:    input.Description,
 		})
 		if err != nil {
+			var fk *pgconn.PgError
+			if errors.As(err, &fk) && fk.ConstraintName == "catalog_parent_membership" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Choose a main category from this catalog."})
+				return
+			}
+
 			if isUniqueViolation(err) {
 				c.JSON(http.StatusConflict, gin.H{"error": "category or order already exists under this main category in this catalog scope"})
 				return
@@ -775,6 +782,12 @@ func UpdateCatalogScopeCategory(pool *pgxpool.Pool) gin.HandlerFunc {
 			ScopeCategoryID: scopeCategoryID,
 		})
 		if err != nil {
+			var fk *pgconn.PgError
+			if errors.As(err, &fk) && fk.ConstraintName == "catalog_parent_membership" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Choose a main category from this catalog."})
+				return
+			}
+
 			if isUniqueViolation(err) {
 				c.JSON(http.StatusConflict, gin.H{"error": "category or order already exists under this main category in this catalog scope"})
 				return

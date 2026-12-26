@@ -137,27 +137,35 @@
       "name": "03 Create Project",
       "request": {
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"project_name\": \"Newman Admin Surface Project {{runSuffix}}\",\n  \"description\": \"Created by Newman for admin surface regression.\",\n  \"status\": \"ACTIVE\"\n}"
         },
         "url": "{{baseUrl}}/project"
       },
-      "event": [{
-        "listen": "test",
-        "script": {
-          "type": "text/javascript",
-          "exec": [
-            "pm.test('project is created', function () {",
-            "  pm.response.to.have.status(201);",
-            "  const body = pm.response.json();",
-            "  pm.expect(body.project_id).to.match(/^[0-9a-f-]{36}$/i);",
-            "  pm.collectionVariables.set('project_id', body.project_id);",
-            "});"
-          ]
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('project is created', function () {",
+              "  pm.response.to.have.status(201);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.project_id).to.match(/^[0-9a-f-]{36}$/i);",
+              "  pm.collectionVariables.set('project_id', body.project_id);",
+              "});",
+              "pm.collectionVariables.set(\"editTimestamp5\", pm.response.json().updated_at);"
+            ]
+          }
         }
-      }]
+      ]
     },
     {
       "name": "04 List Projects",
@@ -176,19 +184,60 @@
       "name": "05 Update Project",
       "request": {
         "method": "PUT",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"project_name\": \"Newman Admin Surface Project Updated {{runSuffix}}\",\n  \"description\": \"Updated by Newman for admin surface regression.\",\n  \"status\": \"ACTIVE\"\n}"
+          "raw": "{\n  \"updated_at\": \"{{editTimestamp5}}\",\n  \"project_name\": \"Newman Admin Surface Project Updated {{runSuffix}}\",\n  \"description\": \"Updated by Newman for admin surface regression.\",\n  \"status\": \"ACTIVE\"\n}"
         },
         "url": "{{baseUrl}}/project/{{project_id}}"
       },
-      "event": [{
-        "listen": "test",
-        "script": { "type": "text/javascript", "exec": [
-          "pm.test('project update succeeds', function () { pm.response.to.have.status(200); });"
-        ] }
-      }]
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('project update succeeds', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject stale edit after 05 Update Project",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"updated_at\": \"{{editTimestamp5}}\",\n  \"project_name\": \"Newman Admin Surface Project Updated {{runSuffix}}\",\n  \"description\": \"Updated by Newman for admin surface regression.\",\n  \"status\": \"ACTIVE\"\n}"
+        },
+        "url": "{{baseUrl}}/project/{{project_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Old form cannot overwrite the saved record', function () {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json().code).to.eql('STALE_EDIT');",
+              "});"
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "06 Grant Client Project Access",
@@ -538,18 +587,29 @@
     },
     {
       "name": "25 Run Scheduler Now",
-      "request": { "method": "POST", "url": "{{baseUrl}}/scheduler/run" },
-      "event": [{
-        "listen": "test",
-        "script": { "type": "text/javascript", "exec": [
-          "pm.test('scheduler manual run succeeds', function () {",
-          "  pm.response.to.have.status(200);",
-          "  const body = pm.response.json();",
-          "  pm.expect(body.message).to.eql('certificate expiry scheduler run completed');",
-          "  pm.expect(body.processed_certificates).to.be.a('number');",
-          "});"
-        ] }
-      }]
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/scheduler/run"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('scheduler manual run succeeds', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.summary.incomplete).to.equal(false);",
+              "  pm.expect(body.summary.queued).to.be.a(\"number\");",
+              "  pm.expect(body.summary.failed).to.be.a(\"number\");",
+              "  if (body.summary.failed) pm.expect(body.message).to.equal(\"Completed with errors\");",
+              "  pm.expect(body.processed_certificates).to.be.a('number');",
+              "});"
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "26 Delete Equipment Type",

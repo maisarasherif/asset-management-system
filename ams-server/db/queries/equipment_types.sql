@@ -78,7 +78,9 @@ WHERE equipment_type_id = sqlc.arg(equipment_type_id);
 -- name: DeleteEquipmentType :execrows
 DELETE FROM equipment_types WHERE equipment_type_id = $1;
 
--- name: CountSingleAssetEquipmentByEquipmentTypeID :one
+-- name: CountAssignedEquipment :one
 SELECT COUNT(*)
-FROM single_asset_equipment
-WHERE equipment_type_id = $1;
+FROM (
+    SELECT asset_id FROM single_asset_equipment WHERE single_asset_equipment.equipment_type_id = $1
+    UNION SELECT asset_id FROM assets WHERE assets.equipment_type_id = $1
+) assigned;

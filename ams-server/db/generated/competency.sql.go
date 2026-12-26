@@ -727,6 +727,40 @@ func (q *Queries) GetCompetentPersonByID(ctx context.Context, competentPersonID 
 	return i, err
 }
 
+const listTemplateRequirements = `-- name: ListTemplateRequirements :many
+SELECT t.template_component_id, t.test_id, r.competency_category_id
+FROM template_component_tests t
+JOIN template_components c USING (template_component_id)
+JOIN template_component_test_competency_categories r USING (template_component_test_id)
+WHERE c.template_id = $1
+`
+
+type ListTemplateRequirementsRow struct {
+	TemplateComponentID  uuid.UUID `json:"template_component_id"`
+	TestID               uuid.UUID `json:"test_id"`
+	CompetencyCategoryID uuid.UUID `json:"competency_category_id"`
+}
+
+func (q *Queries) ListTemplateRequirements(ctx context.Context, templateID uuid.UUID) ([]ListTemplateRequirementsRow, error) {
+	rows, err := q.db.Query(ctx, listTemplateRequirements, templateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTemplateRequirementsRow
+	for rows.Next() {
+		var i ListTemplateRequirementsRow
+		if err := rows.Scan(&i.TemplateComponentID, &i.TestID, &i.CompetencyCategoryID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchActiveCompetentPersons = `-- name: SearchActiveCompetentPersons :many
 SELECT
     cp.competent_person_id,

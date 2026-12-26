@@ -190,7 +190,7 @@ SELECT
     created_at,
     updated_at
 FROM certificates
-WHERE archived_at IS NULL AND expiry_date <= $1 AND expiry_date >= NOW()
+WHERE archived_at IS NULL AND (expiry_date AT TIME ZONE 'UTC')::date BETWEEN sqlc.arg(today)::text::date AND sqlc.arg(through)::text::date
 ORDER BY expiry_date ASC;
 
 -- name: GetExpiringCertificatesWithContext :many

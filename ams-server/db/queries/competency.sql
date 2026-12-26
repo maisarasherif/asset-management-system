@@ -276,3 +276,10 @@ WHERE competent_person_id = sqlc.arg(competent_person_id);
 SELECT COUNT(*)
 FROM certificate_upload_audit
 WHERE competent_person_id = $1;
+
+-- name: ListTemplateRequirements :many
+SELECT t.template_component_id, t.test_id, r.competency_category_id
+FROM template_component_tests t
+JOIN template_components c USING (template_component_id)
+JOIN template_component_test_competency_categories r USING (template_component_test_id)
+WHERE c.template_id = $1;

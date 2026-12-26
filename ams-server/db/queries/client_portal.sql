@@ -100,7 +100,9 @@ SELECT
     project_assignment_label(c.assigned_project_id, c.assigned_project)::text AS assigned_project
 FROM components c
 LEFT JOIN categories cat ON cat.category_id = c.category_id
-LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
+LEFT JOIN catalog_scope_categories sc ON sc.scope_category_id = c.scope_category_id
+LEFT JOIN catalog_scope_main_categories sm ON sm.scope_id = sc.scope_id AND sm.main_category_id = sc.main_category_id
+LEFT JOIN main_categories mc ON mc.main_category_id = COALESCE(sc.main_category_id, cat.main_category_id)
 WHERE c.asset_id = sqlc.arg(asset_id)
   AND EXISTS (
       SELECT 1
@@ -114,7 +116,9 @@ WHERE c.asset_id = sqlc.arg(asset_id)
         AND p.status = 'ACTIVE'
         AND u.status = 'ACTIVE'
   )
-ORDER BY c.created_at DESC;
+ORDER BY COALESCE(sm.sort_order, mc.sort_order) NULLS LAST, mc.main_category_id, sc.scope_id,
+    COALESCE(sc.sort_order, cat.sort_order) NULLS LAST, COALESCE(c.scope_category_id, c.category_id),
+    c.created_at DESC, c.component_id;
 
 -- name: GetClientCertificatesByAsset :many
 SELECT
@@ -275,7 +279,9 @@ SELECT
     project_assignment_label(c.assigned_project_id, c.assigned_project)::text AS assigned_project
 FROM components c
 LEFT JOIN categories cat ON cat.category_id = c.category_id
-LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
+LEFT JOIN catalog_scope_categories sc ON sc.scope_category_id = c.scope_category_id
+LEFT JOIN catalog_scope_main_categories sm ON sm.scope_id = sc.scope_id AND sm.main_category_id = sc.main_category_id
+LEFT JOIN main_categories mc ON mc.main_category_id = COALESCE(sc.main_category_id, cat.main_category_id)
 WHERE c.asset_id = sqlc.arg(asset_id)
   AND EXISTS (
       SELECT 1
@@ -292,14 +298,18 @@ WHERE c.asset_id = sqlc.arg(asset_id)
   AND strpos(lower(concat_ws(' ', c.display_id, c.name, c.serial_number, c.manufacturer, cat.category_name)), lower(sqlc.arg(search_text)::text)) > 0
   AND (sqlc.arg(filter_kind)::text = '' OR c.component_kind = sqlc.arg(filter_kind))
   AND (sqlc.arg(filter_category)::uuid = '00000000-0000-0000-0000-000000000000' OR c.category_id = sqlc.arg(filter_category) OR c.scope_category_id = sqlc.arg(filter_category))
-ORDER BY c.created_at DESC, c.component_id
+ORDER BY COALESCE(sm.sort_order, mc.sort_order) NULLS LAST, mc.main_category_id, sc.scope_id,
+    COALESCE(sc.sort_order, cat.sort_order) NULLS LAST, COALESCE(c.scope_category_id, c.category_id),
+    c.created_at DESC, c.component_id
 LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 
 -- name: CountSearchClientAssetComponents :one
 SELECT COUNT(*)
 FROM components c
 LEFT JOIN categories cat ON cat.category_id = c.category_id
-LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
+LEFT JOIN catalog_scope_categories sc ON sc.scope_category_id = c.scope_category_id
+LEFT JOIN catalog_scope_main_categories sm ON sm.scope_id = sc.scope_id AND sm.main_category_id = sc.main_category_id
+LEFT JOIN main_categories mc ON mc.main_category_id = COALESCE(sc.main_category_id, cat.main_category_id)
 WHERE c.asset_id = sqlc.arg(asset_id)
   AND EXISTS (
       SELECT 1

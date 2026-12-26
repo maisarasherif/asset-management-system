@@ -484,15 +484,17 @@ UPDATE projects
 SET project_name = $1,
     description = $2,
     status = $3,
-    updated_at = NOW()
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 WHERE project_id = $4
+  AND updated_at = $5
 `
 
 type UpdateProjectParams struct {
-	ProjectName string    `json:"project_name"`
-	Description string    `json:"description"`
-	Status      string    `json:"status"`
-	ProjectID   uuid.UUID `json:"project_id"`
+	ProjectName       string    `json:"project_name"`
+	Description       string    `json:"description"`
+	Status            string    `json:"status"`
+	ProjectID         uuid.UUID `json:"project_id"`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
 }
 
 func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (int64, error) {
@@ -501,6 +503,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (i
 		arg.Description,
 		arg.Status,
 		arg.ProjectID,
+		arg.ExpectedUpdatedAt,
 	)
 	if err != nil {
 		return 0, err

@@ -14,9 +14,16 @@ type WorkOrderInput struct {
 	Quarantine  bool   `json:"quarantine"`
 }
 
+type PartReturn struct {
+	UsageID  uuid.UUID `json:"usage_id"`
+	Version  int64     `json:"version"`
+	Quantity int64     `json:"quantity"`
+}
+
 type WorkOrderAction struct {
-	AssigneeID *uuid.UUID `json:"assignee_id"`
-	Notes      string     `json:"notes"`
+	Returns    []PartReturn `json:"returns"`
+	AssigneeID *uuid.UUID   `json:"assignee_id"`
+	Notes      string       `json:"notes"`
 }
 
 type MaintenancePlanInput struct {

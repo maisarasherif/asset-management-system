@@ -17,6 +17,7 @@ interface CreatedUser {
 }
 
 interface CreatedProject {
+  updated_at: string;
   project_id: string;
 }
 
@@ -179,7 +180,12 @@ test.describe("client asset certificates browser flow", () => {
       await expect(page.getByRole("button", { name: "Assigned project" })).toContainText(projectName);
 
       const renamed = projectName + " Renamed";
-      await putJson(request, token, "/project/" + project.project_id, { project_name: renamed, status: "ACTIVE" });
+      await putJson(request, token, "/project/" + project.project_id, { project_name: renamed, status: "ACTIVE", updated_at: project.updated_at });
+      const stale = await request.put(`${API_BASE_URL}/project/${project.project_id}`, {
+        headers: { Authorization: "Bearer " + token },
+        data: { project_name: projectName, status: "ACTIVE", updated_at: project.updated_at },
+      });
+      expect(stale.status()).toBe(409);
       const replacement = await postJson<CreatedProject>(request, token, "/project", { project_name: projectName, status: "ACTIVE" });
       await page.getByLabel("Location", { exact: true }).fill("Project identity workshop");
       await page.getByRole("button", { name: /^Save (changes|asset)$/ }).click();

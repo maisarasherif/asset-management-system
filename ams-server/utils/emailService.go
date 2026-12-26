@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -91,7 +92,7 @@ func sendHTMLMailToRecipients(recipients []string, subject, body string) error {
 	return nil
 }
 
-func notifyExpiring(ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], cert db.GetExpiringCertificatesWithContextRow, recipientEmail, recipientName string) {
+func notifyExpiring(result *ScanResult, ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], cert db.GetExpiringCertificatesWithContextRow, recipientEmail, recipientName string, now time.Time) {
 	if cert.ExpiryDate == nil {
 		logger.Log.Warn().
 			Str("certificate_id", cert.CertificateID.String()).
@@ -100,44 +101,48 @@ func notifyExpiring(ctx context.Context, pool *pgxpool.Pool, riverClient *river.
 		return
 	}
 
-	daysUntilExpiry := daysUntilCertificateExpiry(*cert.ExpiryDate, time.Now())
+	// AMS stores the printed date in UTC. Only the scan clock follows Dubai time.
+	expiryDay := cert.ExpiryDate.UTC().Truncate(24 * time.Hour)
+	daysUntilExpiry := daysUntilCertificateExpiry(expiryDay, now)
 	tier, ok := notificationTierForDays(daysUntilExpiry)
 	if !ok {
 		return
 	}
 
-	expiryStr := DubaiDocumentDate(*cert.ExpiryDate)
+	result.Eligible++
+	expiryStr := expiryDay.Format(time.DateOnly)
 	if riverClient == nil {
-		recordCertificateNotificationConfigFailure(ctx, pool, cert, tier, expiryStr, NotificationChannelEmail, "River client is not configured")
-		recordCertificateNotificationConfigFailure(ctx, pool, cert, tier, expiryStr, NotificationChannelClickUp, "River client is not configured")
+		result.add(recordCertificateNotificationConfigFailure(ctx, pool, cert, tier, expiryStr, NotificationChannelEmail, "River client is not configured"))
+		if clickUpConfigured() {
+			result.add(recordCertificateNotificationConfigFailure(ctx, pool, cert, tier, expiryStr, NotificationChannelClickUp, "River client is not configured"))
+		}
 		return
 	}
 
-	if recipientEmail == "" {
+	if strings.TrimSpace(recipientEmail) == "" {
 		logger.Log.Warn().
 			Str("certificate_id", cert.CertificateID.String()).
 			Str("certificate", cert.CertificateName).
 			Str("tier", tier.Name).
 			Msg("ALERT_RECIPIENT_EMAIL not set, skipping expiry email")
-		recordCertificateNotificationConfigFailure(ctx, pool, cert, tier, expiryStr, NotificationChannelEmail, "ALERT_RECIPIENT_EMAIL not set")
+		result.add(recordCertificateNotificationConfigFailure(ctx, pool, cert, tier, expiryStr, NotificationChannelEmail, "ALERT_RECIPIENT_EMAIL not set"))
 	} else {
-		enqueueEmailNotification(ctx, pool, riverClient, cert, recipientEmail, recipientName, tier, expiryStr)
+		result.add(enqueueEmailNotification(ctx, pool, riverClient, cert, recipientEmail, recipientName, tier, expiryStr))
 	}
 
+	if result.cancelled(ctx) {
+		return
+	}
 	if !clickUpConfigured() {
-		logger.Log.Warn().
-			Str("certificate_id", cert.CertificateID.String()).
-			Str("certificate", cert.CertificateName).
-			Str("tier", tier.Name).
-			Msg("ClickUp configuration not set, skipping expiry ClickUp task")
+		logger.Log.Debug().Msg("ClickUp disabled")
 		recordCertificateNotificationConfigFailure(ctx, pool, cert, tier, expiryStr, NotificationChannelClickUp, "CLICKUP_API_TOKEN or CLICKUP_LIST_ID not set")
 		return
 	}
 
-	enqueueClickUpNotification(ctx, pool, riverClient, cert, tier, expiryStr)
+	result.add(enqueueClickUpNotification(ctx, pool, riverClient, cert, tier, expiryStr))
 }
 
-func recordCertificateNotificationConfigFailure(parent context.Context, pool *pgxpool.Pool, cert db.GetExpiringCertificatesWithContextRow, tier NotificationTier, expiryStr, channel, errorMessage string) {
+func recordCertificateNotificationConfigFailure(parent context.Context, pool *pgxpool.Pool, cert db.GetExpiringCertificatesWithContextRow, tier NotificationTier, expiryStr, channel, errorMessage string) deliveryOutcome {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
@@ -145,7 +150,7 @@ func recordCertificateNotificationConfigFailure(parent context.Context, pool *pg
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to begin certificate expiry notification failure transaction")
-		return
+		return deliveryFailed
 	}
 	defer tx.Rollback(ctx)
 
@@ -158,11 +163,11 @@ func recordCertificateNotificationConfigFailure(parent context.Context, pool *pg
 		IdempotencyKey: key,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return
+		return deliverySkipped
 	}
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to claim certificate expiry failed notification delivery")
-		return
+		return deliveryFailed
 	}
 
 	if err := queries.MarkNotificationDeliveryFailed(ctx, db.MarkNotificationDeliveryFailedParams{
@@ -170,22 +175,24 @@ func recordCertificateNotificationConfigFailure(parent context.Context, pool *pg
 		ErrorMessage: errorMessage,
 	}); err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to mark certificate expiry notification delivery failed")
-		return
+		return deliveryFailed
 	}
 
 	if err := tx.Commit(ctx); err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to commit certificate expiry notification failure")
+		return deliveryUnconfirmed
 	}
+	return deliveryFailed
 }
 
-func enqueueEmailNotification(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], cert db.GetExpiringCertificatesWithContextRow, recipientEmail, recipientName string, tier NotificationTier, expiryStr string) {
+func enqueueEmailNotification(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], cert db.GetExpiringCertificatesWithContextRow, recipientEmail, recipientName string, tier NotificationTier, expiryStr string) deliveryOutcome {
 	if riverClient == nil {
 		logger.Log.Error().
 			Str("certificate_id", cert.CertificateID.String()).
 			Str("certificate", cert.CertificateName).
 			Str("tier", tier.Name).
 			Msg("River client is not configured, skipping certificate expiry email")
-		return
+		return deliveryFailed
 	}
 
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
@@ -195,7 +202,7 @@ func enqueueEmailNotification(parent context.Context, pool *pgxpool.Pool, riverC
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to begin certificate expiry email enqueue transaction")
-		return
+		return deliveryFailed
 	}
 	defer tx.Rollback(ctx)
 
@@ -220,7 +227,7 @@ func enqueueEmailNotification(parent context.Context, pool *pgxpool.Pool, riverC
 			Str("channel", "EMAIL").
 			Str("tier", tier.Name).
 			Msg("notification slot already claimed, skipping email enqueue")
-		return
+		return deliverySkipped
 	}
 	if err != nil {
 		logger.Log.Error().
@@ -231,7 +238,7 @@ func enqueueEmailNotification(parent context.Context, pool *pgxpool.Pool, riverC
 			Str("channel", "EMAIL").
 			Str("tier", tier.Name).
 			Msg("failed to claim email notification slot")
-		return
+		return deliveryFailed
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -241,7 +248,7 @@ func enqueueEmailNotification(parent context.Context, pool *pgxpool.Pool, riverC
 			Str("certificate", cert.CertificateName).
 			Str("key", key).
 			Msg("failed to commit certificate expiry email enqueue")
-		return
+		return deliveryUnconfirmed
 	}
 
 	logger.Log.Info().
@@ -251,16 +258,17 @@ func enqueueEmailNotification(parent context.Context, pool *pgxpool.Pool, riverC
 		Str("channel", "EMAIL").
 		Str("tier", tier.Name).
 		Msg("certificate expiry email enqueued")
+	return deliveryQueued
 }
 
-func enqueueClickUpNotification(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], cert db.GetExpiringCertificatesWithContextRow, tier NotificationTier, expiryStr string) {
+func enqueueClickUpNotification(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], cert db.GetExpiringCertificatesWithContextRow, tier NotificationTier, expiryStr string) deliveryOutcome {
 	if riverClient == nil {
 		logger.Log.Error().
 			Str("certificate_id", cert.CertificateID.String()).
 			Str("certificate", cert.CertificateName).
 			Str("tier", tier.Name).
 			Msg("River client is not configured, skipping certificate expiry ClickUp task")
-		return
+		return deliveryFailed
 	}
 
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
@@ -270,7 +278,7 @@ func enqueueClickUpNotification(parent context.Context, pool *pgxpool.Pool, rive
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to begin certificate expiry ClickUp enqueue transaction")
-		return
+		return deliveryFailed
 	}
 	defer tx.Rollback(ctx)
 
@@ -296,7 +304,7 @@ func enqueueClickUpNotification(parent context.Context, pool *pgxpool.Pool, rive
 			Str("channel", "CLICKUP").
 			Str("tier", tier.Name).
 			Msg("notification slot already claimed, skipping ClickUp enqueue")
-		return
+		return deliverySkipped
 	}
 	if err != nil {
 		logger.Log.Error().
@@ -307,7 +315,7 @@ func enqueueClickUpNotification(parent context.Context, pool *pgxpool.Pool, rive
 			Str("channel", "CLICKUP").
 			Str("tier", tier.Name).
 			Msg("failed to claim ClickUp notification slot")
-		return
+		return deliveryFailed
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -317,7 +325,7 @@ func enqueueClickUpNotification(parent context.Context, pool *pgxpool.Pool, rive
 			Str("certificate", cert.CertificateName).
 			Str("key", key).
 			Msg("failed to commit certificate expiry ClickUp enqueue")
-		return
+		return deliveryUnconfirmed
 	}
 
 	logger.Log.Info().
@@ -327,9 +335,10 @@ func enqueueClickUpNotification(parent context.Context, pool *pgxpool.Pool, rive
 		Str("channel", "CLICKUP").
 		Str("tier", tier.Name).
 		Msg("certificate expiry ClickUp task enqueued")
+	return deliveryQueued
 }
 
-func RunExpiryCheck(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) (int, error) {
+func RunExpiryCheck(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) (ScanResult, error) {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
@@ -347,27 +356,34 @@ func RunExpiryCheck(parent context.Context, pool *pgxpool.Pool, riverClient *riv
 		}
 	}
 
-	thresholdDate := time.Now().In(certificateNotificationLocation).AddDate(0, 0, daysThreshold)
+	now := DubaiTime(time.Now())
+	thresholdDate := time.Date(now.Year(), now.Month(), now.Day()+daysThreshold+1, 0, 0, 0, 0, time.UTC).Add(-time.Microsecond)
 	certificates, err := queries.GetExpiringCertificatesWithContext(ctx, &thresholdDate)
 	if err != nil {
 		logger.Log.Error().Err(err).Msg("failed to fetch expiring certificates")
-		return 0, err
+		return ScanResult{Incomplete: true}, err
 	}
 
 	if len(certificates) == 0 {
 		logger.Log.Info().Msg("no expiring certificates found")
-		return 0, nil
+		return ScanResult{}, nil
 	}
 
 	logger.Log.Info().
 		Int("count", len(certificates)).
 		Msg("found expiring certificates, processing notifications")
 
+	var result ScanResult
 	for _, cert := range certificates {
-		notifyExpiring(ctx, pool, riverClient, cert, recipientEmail, recipientName)
+		if result.cancelled(ctx) {
+			break
+		}
+		notifyExpiring(&result, ctx, pool, riverClient, cert, recipientEmail, recipientName, now)
 	}
 
-	return len(certificates), nil
+	result.cancelled(ctx)
+	logger.Log.Info().Interface("result", result).Msg(result.Message("certificate expiry scheduler run completed"))
+	return result, nil
 }
 
 func runExpiryCheck(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) {
@@ -379,6 +395,8 @@ func runExpiryCheck(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) {
 func buildIdempotencyKey(certID, expiryDate, tier, channel string) string {
 	return fmt.Sprintf("cert-expiry:%s:%s:%s:%s", certID, expiryDate, tier, channel)
 }
+
+func DubaiTime(t time.Time) time.Time { return t.In(certificateNotificationLocation) }
 
 // DubaiDocumentDate returns the calendar date used for document validity and reminders.
 func DubaiDocumentDate(expiry time.Time) string {

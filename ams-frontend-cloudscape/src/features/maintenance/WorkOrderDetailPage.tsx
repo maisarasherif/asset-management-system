@@ -1,13 +1,13 @@
 
-import { Button, ColumnLayout, Container, ContentLayout, FormField, Header, SpaceBetween, StatusIndicator, Textarea, type SelectProps } from "@cloudscape-design/components";
+import { Input, Button, ColumnLayout, Container, ContentLayout, FormField, Header, SpaceBetween, StatusIndicator, Textarea, type SelectProps } from "@cloudscape-design/components";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { PagedSelect } from "../../components/shared/PagedSelect";
 import { PageError, PageLoading } from "../../components/shared/PageStates";
 import { RouterLink } from "../../components/shared/RouterLink";
-import { getWorkOrder, listTechnicians, maintenanceWrite } from "../../lib/api/maintenance";
-import type { WorkOrderDetail } from "../../types/maintenance";
+import { listPartUsage, getWorkOrder, listTechnicians, maintenanceWrite } from "../../lib/api/maintenance";
+import type { PartUsage, WorkOrderDetail } from "../../types/maintenance";
 import { formatDateTime, humanizeEnum } from "../../utils/format";
 import { Dialog } from "./shared";
 import { PartsUsageTable } from "./PartsUsagePage";
@@ -78,14 +78,45 @@ function OrderAction({ order, action, close }: { order: WorkOrderDetail; action:
   const [assignee, setAssignee] = useState<SelectProps.Option | null>(
     order.assignee_id ? { value: order.assignee_id, label: order.assignee_name } : null,
   );
+  const [returned, setReturned] = useState<Record<string, string>>({});
+  const usage = useQuery({
+    queryKey: ["maintenance", "cancel-usage", order.work_order_id],
+    enabled: action === "cancel",
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const rows: PartUsage[] = [];
+      for (let page = 1; ; page++) {
+        const result = await listPartUsage({ work_order_id: order.work_order_id, page });
+        rows.push(...result.data);
+        if (page >= result.meta.total_pages) return rows.filter(row => row.quantity > 0);
+      }
+    },
+  });
+  const returns = usage.data?.map(({ usage_id, version }) => ({
+    usage_id, version, quantity: Number(returned[usage_id] || 0),
+  }));
+  const invalidReturns = action === "cancel" && (!usage.data || usage.data.some(row => {
+    const value = returned[row.usage_id] || "0";
+    return !/^\d+$/.test(value) || Number(value) > row.quantity;
+  }));
   const needsNotes = action === "complete" || action === "cancel" || action === "quarantine";
   const notesLabel = action === "quarantine" ? "Quarantine reason" : action === "cancel" ? "Cancellation reason" : "Work performed";
   const submit = () => action === "quarantine"
     ? maintenanceWrite("quarantine", { asset_id: order.asset_id, component_id: order.component_id, work_order_id: order.work_order_id, reason: notes })
-    : maintenanceWrite(`work-orders/${order.work_order_id}/${action}`, { notes, assignee_id: assignee?.value ?? null });
+    : maintenanceWrite(`work-orders/${order.work_order_id}/${action}`, { notes, returns, assignee_id: assignee?.value ?? null });
 
   return <Dialog title={labels[action]} save={action === "cancel" ? "Confirm cancellation" : labels[action]}
-    close={close} disabled={needsNotes && !notes.trim()} submit={submit}>
+    close={close} disabled={invalidReturns || (needsNotes && !notes.trim())} submit={submit}>
+    {action === "cancel" && usage.isPending && <StatusIndicator type="loading">Checking issued parts</StatusIndicator>}
+    {action === "cancel" && usage.isError && <StatusIndicator type="error">Could not load issued parts. Reopen to try again.</StatusIndicator>}
+    {action === "cancel" && usage.data?.map(row => (
+      <FormField key={row.usage_id} label={`Returned · ${row.part_number} · ${row.part_name} · ${row.store_name}`}
+        constraintText={`Physically returned quantity (0 to ${row.quantity}). Leave at zero for parts used or kept.`}>
+        <Input type="number" value={returned[row.usage_id] ?? "0"}
+          onChange={({ detail }) => setReturned(current => ({ ...current, [row.usage_id]: detail.value }))} />
+      </FormField>
+    ))}
     {action === "assign" && <FormField label="Technician">
       <PagedSelect label="Technician" allLabel="Unassigned" selected={assignee} queryKey={["maintenance", "technicians"]}
         load={(page, search) => listTechnicians({ page, search })}

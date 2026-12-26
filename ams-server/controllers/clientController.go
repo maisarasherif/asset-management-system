@@ -220,7 +220,7 @@ func SearchClientAssetCertificates(pool *pgxpool.Pool) gin.HandlerFunc {
 		now := time.Now()
 		rows, err := queries.SearchClientAssetCertificates(ctx, db.SearchClientAssetCertificatesParams{
 			AssetID: assetID, UserID: userID, SearchText: search, FilterStatus: status, FilterTest: testID,
-			FilterComponent: component, FilterCategory: category, AsOf: now.Format(time.DateOnly),
+			FilterComponent: component, FilterCategory: category, AsOf: utils.DubaiDocumentDate(now),
 			PageLimit: limit, PageOffset: offset,
 		})
 		if err != nil {
@@ -229,7 +229,7 @@ func SearchClientAssetCertificates(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		total, err := queries.CountSearchClientAssetCertificates(ctx, db.CountSearchClientAssetCertificatesParams{
 			AssetID: assetID, UserID: userID, SearchText: search, FilterStatus: status, FilterTest: testID,
-			FilterComponent: component, FilterCategory: category, AsOf: now.Format(time.DateOnly),
+			FilterComponent: component, FilterCategory: category, AsOf: utils.DubaiDocumentDate(now),
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not count certificates."})

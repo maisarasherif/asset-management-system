@@ -19,8 +19,8 @@ Round-trip old and new email jobs through a test queue and inspect captured reci
 
 **Planning references**
 
-- [Configuring multiple HR recipients prevents email delivery](../../../docs/audits/bug-audit.md#L860) · High (N1)
-- [Saving reminder timing can restore removed recipients](../../../docs/audits/bug-audit.md#L898) · High (N3)
+- [Configuring multiple HR recipients prevents email delivery](../../../docs/audits/bug-audit.md#L774) · High (N1)
+- [Saving reminder timing can restore removed recipients](../../../docs/audits/bug-audit.md#L812) · High (N3)
 
 ## Comments
 

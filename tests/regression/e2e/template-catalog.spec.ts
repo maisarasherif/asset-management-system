@@ -500,7 +500,7 @@ test.describe("template and catalog browser flow", () => {
     let alternateScopeId: string | undefined;
     const alternateCatalogPaths: string[] = [];
 
-    async function createCatalogEntry(path: string, data: Record<string, string | number>) {
+    async function createCatalogEntry(path: string, data: Record<string, string | number | boolean>) {
       const response = await cleanupRequest.post(`${API_BASE_URL}${path}`, {
         headers: { Authorization: `Bearer ${token}` }, data, timeout: 10_000,
       });
@@ -566,6 +566,8 @@ test.describe("template and catalog browser flow", () => {
       await page.getByRole("link", { name: "Templates" }).click();
       await expect(page).toHaveURL(/\/templates$/);
 
+      const categoryInput = { category_code: `PW${suffix}`, category_name: `Signer ${suffix}`, active: true };
+      const signer = await createCatalogEntry("/competency-category", categoryInput);
       await page.getByRole("button", { name: "Create template" }).click();
       await expect(page).toHaveURL(/\/templates\/new$/);
 
@@ -595,6 +597,9 @@ test.describe("template and catalog browser flow", () => {
         `${names.mainCategoryName} > ${names.categoryName}`
       );
       await selectCloudscapeMultiOption(page, "template-component-tests", names.testName);
+      await componentDialog.getByText("Select categories", { exact: true }).click();
+      await page.getByRole("option", { name: new RegExp(categoryInput.category_name) }).click();
+      await page.keyboard.press("Escape");
       await componentDialog.getByRole("button", { name: "Save component" }).click();
 
       await expect(page.getByText(componentName, { exact: true }).first()).toBeVisible();
@@ -609,6 +614,11 @@ test.describe("template and catalog browser flow", () => {
       );
 
       await expect(componentDialog).toBeHidden();
+      const deactivated = await cleanupRequest.put(`${API_BASE_URL}/competency-category/${signer.competency_category_id}`, {
+        headers: { Authorization: `Bearer ${token}` }, data: { ...categoryInput, active: false },
+      });
+      expect(deactivated.status()).toBe(200);
+      await page.reload();
       const secondTab = await page.context().newPage();
       try {
         await secondTab.goto(page.url());
@@ -617,6 +627,8 @@ test.describe("template and catalog browser flow", () => {
         const editor = (tab: Page) => tab.getByRole("dialog", { name: "Edit template component" });
         await edit(page).click();
         await edit(secondTab).click();
+        const inactive = categoryInput.category_name + " (Inactive)";
+        await expect(editor(page).getByText(inactive, { exact: true })).toBeVisible();
         const winningDescription = "Saved by the first editor";
         await editor(page).getByRole("textbox", { name: "Description" }).fill(winningDescription);
         await editor(page).getByRole("button", { name: "Save component" }).click();
@@ -628,6 +640,7 @@ test.describe("template and catalog browser flow", () => {
         await expect(editor(secondTab)).toBeHidden();
         await edit(secondTab).click();
         await expect(editor(secondTab).getByRole("textbox", { name: "Description" })).toHaveValue(winningDescription);
+        await expect(editor(secondTab).getByText(inactive, { exact: true })).toBeVisible();
       } finally {
         await secondTab.close();
       }

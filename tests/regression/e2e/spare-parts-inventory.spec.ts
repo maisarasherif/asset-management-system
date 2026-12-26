@@ -157,5 +157,14 @@ test.describe("Spare parts inventory", () => {
     await expect(balance.getByRole("cell", { name: "1", exact: true })).toBeVisible();
     await balance.getByRole("button", { name: "Count history" }).click();
     await expect(page.getByRole("dialog", { name: /Count history/ }).getByText("One filter installed", { exact: true })).toBeVisible();
+    await page.goto(`/work-orders/${order.work_order_id}`);
+    await page.getByRole("button", { name: "Cancel order" }).click();
+    const cancel = page.getByRole("dialog", { name: "Cancel work order" });
+    await cancel.getByLabel("Cancellation reason").fill("Returned to store");
+    await cancel.locator('input[type="number"]').fill("1");
+    await cancel.getByRole("button", { name: "Confirm cancellation" }).click();
+    await expect(cancel).toBeHidden();
+    await page.goto(inventoryUrl);
+    await expect(balance.getByRole("cell", { name: "2", exact: true })).toBeVisible();
   });
 });

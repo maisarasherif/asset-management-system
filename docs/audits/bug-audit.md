@@ -2,14 +2,14 @@
 
 **12 December 2026 · Final source check at `d5dbb9a2234ce47bdc4d00afd9a1859dfebf84ce`**
 
-**56 findings** across React, Go, SQL and PostgreSQL. 28 high, 24 medium, 4 low. The review began at `3f2590b` with four local Equipment Showcase and regression files already modified. Those files were committed separately during the review. The final check covered the resulting revision, including the showcase selection logic in A5. The audit itself changed only this report.
+**50 findings** across React, Go, SQL and PostgreSQL. 27 high, 19 medium, 4 low. The review began at `3f2590b` with four local Equipment Showcase and regression files already modified. Those files were committed separately during the review. The final check covered the resulting revision, including the showcase selection logic in A5. The audit itself changed only this report.
 
 ## What to address first
 
 1. **Protect current evidence and completed work.** C1 can replace a new certificate with old evidence after publication. W3 and W4 can leave the wrong inspection open or remove its history. H2 can supersede the newest HR document with an older draft. Start with write preconditions and retention rules.
 2. **Keep edits attached to the intended record.** A1 links client assets by mutable names. I1 can apply a count to a different store after browser navigation. T1 and W1 let old editors undo newer work. Test each with two independent operators.
 3. **Make account changes durable.** P1–P3 cover inconsistent effective roles and startup overwrites. P5 covers recovery links that outlive account changes.
-4. **Verify the actual recipient and outcome of reminders.** N1–N4 can suppress reminders or select unintended recipients. Check outstanding failed deliveries before replaying any jobs.
+4. **Verify the actual recipient and outcome of reminders.** N1–N3 can suppress reminders or select unintended recipients. Check outstanding failed deliveries before replaying any jobs.
 5. **Check existing records before applying repairs.** Compare current certificate files with the latest completed issuance and any subsequent legitimate legacy uploads. Check for unmatched project names, open inspections on renewed certificates, inconsistent HR type references and renewable records without dates. Keep ambiguous cases for review. No production incidence is inferred here.
 
 ## Coverage and severity
@@ -19,13 +19,13 @@
 | [Accounts, sessions and platform administration](#accounts-sessions-and-platform-administration) | 4 | 3 | 0 | 7 |
 | [Projects, client portal, assets and catalog](#projects-client-portal-assets-and-catalog) | 2 | 6 | 0 | 8 |
 | [Templates, asset creation and competency rules](#templates-asset-creation-and-competency-rules) | 3 | 1 | 0 | 4 |
-| [Certificates, issuance, recovery and evidence](#certificates-issuance-recovery-and-evidence) | 5 | 2 | 1 | 8 |
+| [Certificates, issuance, recovery and evidence](#certificates-issuance-recovery-and-evidence) | 5 | 0 | 1 | 6 |
 | [Dates, summaries and reports](#dates-summaries-and-reports) | 1 | 4 | 0 | 5 |
-| [Maintenance, shared work orders and quarantine](#maintenance-shared-work-orders-and-quarantine) | 4 | 1 | 1 | 6 |
-| [Spare parts and stock history](#spare-parts-and-stock-history) | 1 | 1 | 1 | 3 |
-| [HR/Admin, training matrix and document lifecycle](#hradmin-training-matrix-and-document-lifecycle) | 3 | 3 | 0 | 6 |
-| [Scheduling, email, ClickUp and delivery history](#scheduling-email-clickup-and-delivery-history) | 5 | 3 | 1 | 9 |
-| **Total** | 28 | 24 | 4 | **56** |
+| [Maintenance, shared work orders and quarantine](#maintenance-shared-work-orders-and-quarantine) | 4 | 0 | 1 | 5 |
+| [Spare parts and stock history](#spare-parts-and-stock-history) | 1 | 0 | 1 | 2 |
+| [HR/Admin, training matrix and document lifecycle](#hradmin-training-matrix-and-document-lifecycle) | 3 | 2 | 0 | 5 |
+| [Scheduling, email, ClickUp and delivery history](#scheduling-email-clickup-and-delivery-history) | 4 | 3 | 1 | 8 |
+| **Total** | 27 | 19 | 4 | **50** |
 
 **High** means a realistic path to lost or misattributed records, incorrect access or recipients, missed obligations or materially wrong operational decisions. **Medium** means a bounded inconsistency, a recoverable failed workflow or an issue requiring specific timing or configuration. **Low** means a misleading control or correctable input problem. IDs group workflows and do not indicate rank.
 
@@ -457,40 +457,6 @@ Validate actual supported formats before accepting evidence, including a bounded
 - [`ams-server/controllers/certificateController.go:770-785`](../../ams-server/controllers/certificateController.go#L770)
 - [`ams-server/db/migrations/000060_shared_work_orders.up.sql:66-81`](../../ams-server/db/migrations/000060_shared_work_orders.up.sql#L66)
 
-### C6 · Medium · A temporary source-read failure disables normal retry
-
-**Reproduction and impact**
-
-After the processing claim, let the preview-source read time out but restore database connectivity for failure bookkeeping. Any read error follows the same branch as a verified version change. The separate recovery context persists STALE_CERTIFICATE. The history UI then withholds retry even though the source may be unchanged.
-
-**Recommended fix**
-
-Classify transient read errors separately, reserving stale for a confirmed mismatch or missing source. Verify recovery controls after a read timeout and after an actual version conflict.
-
-**Evidence**
-- [`ams-server/certificateissuance/issuance.go:217-225,251-255`](../../ams-server/certificateissuance/issuance.go#L217)
-- [`ams-server/controllers/certificateRecoveryController.go:154-158`](../../ams-server/controllers/certificateRecoveryController.go#L154)
-- [`ams-frontend-cloudscape/src/features/assets/CertificateIssuanceHistory.tsx:96-102`](../../ams-frontend-cloudscape/src/features/assets/CertificateIssuanceHistory.tsx#L96)
-
-### C7 · Medium · Upload audit details change when a competent person's profile changes
-
-**Reproduction and impact**
-
-Complete an external renewal, then edit the person's name or category in Administration. The uploads endpoint resolves the current profile and category for the old audit entry. It can now disagree with the immutable signer in issuance history. A legacy entry can likewise appear to document details that were never captured at upload time.
-
-**Recommended fix**
-
-Read the issuance snapshot for linked uploads. For legacy entries show only recorded evidence or clearly identify current directory details. Test a rename and category reassignment after issuance.
-
-**Evidence**
-- [`CONTEXT.md:201-206`](../../CONTEXT.md#L201)
-- [`ams-frontend-cloudscape/src/features/admin/AdministrationPage.tsx:550-561`](../../ams-frontend-cloudscape/src/features/admin/AdministrationPage.tsx#L550)
-- [`ams-server/controllers/competencyController.go:283-293`](../../ams-server/controllers/competencyController.go#L283)
-- [`ams-server/db/queries/competency.sql:265-273`](../../ams-server/db/queries/competency.sql#L265)
-- [`ams-server/controllers/certificateController.go:911-915`](../../ams-server/controllers/certificateController.go#L911)
-- [`ams-server/db/queries/certificates.sql:247-265`](../../ams-server/db/queries/certificates.sql#L247)
-- [`ams-server/db/queries/certificate_issuance.sql:77-87`](../../ams-server/db/queries/certificate_issuance.sql#L77)
-
 ### C8 · Low · Certificate creation accepts an empty issuing authority until submission
 
 **Reproduction and impact**
@@ -665,22 +631,6 @@ Snapshot the equipment and title on each cycle, preserve the completed link to i
 - [`ams-server/db/migrations/000060_shared_work_orders.up.sql:4-13,93-100`](../../ams-server/db/migrations/000060_shared_work_orders.up.sql#L4)
 - [`ams-server/db/migrations/000052_certificate_issuance.up.sql:17-22,56-70`](../../ams-server/db/migrations/000052_certificate_issuance.up.sql#L17)
 
-### W5 · Medium · A successful scan spanning midnight can skip an entire day
-
-**Reproduction and impact**
-
-Start the scanner just before Dubai midnight with a due asset temporarily locked. Both candidate queries run before midnight. Release the lock just after midnight, within the timeout. New candidates that became due at midnight were absent from the lists. The successful loop now calculates its next wake from the new date and sleeps until the following midnight unless another scan is triggered.
-
-**Recommended fix**
-
-Compare the Dubai date at scan start and finish. Immediately run a catch-up pass if it changed. Test a controlled clock crossing midnight while processing the last asset.
-
-**Evidence**
-- [`ams-server/main.go:38-40`](../../ams-server/main.go#L38)
-- [`ams-server/maintenance/plans.go:154-169,177-189`](../../ams-server/maintenance/plans.go#L154)
-- [`ams-server/db/queries/maintenance.sql:43-46`](../../ams-server/db/queries/maintenance.sql#L43)
-- [`ams-server/db/migrations/000060_shared_work_orders.up.sql:19-28`](../../ams-server/db/migrations/000060_shared_work_orders.up.sql#L19)
-
 ### W6 · Low · Maintenance picker shows an internal SELF component as a separate target
 
 **Reproduction and impact**
@@ -717,22 +667,6 @@ Capture the store ID and name with the selected balance, show both in the dialog
 - [`ams-frontend-cloudscape/src/features/maintenance/SparePartsPage.tsx:35-40,50-64,86-93`](../../ams-frontend-cloudscape/src/features/maintenance/SparePartsPage.tsx#L35)
 - [`ams-server/maintenance/inventory.go:20-33`](../../ams-server/maintenance/inventory.go#L20)
 - [`ams-server/db/queries/spare_parts.sql:28-32`](../../ams-server/db/queries/spare_parts.sql#L28)
-
-### I2 · Medium · Stock history can show the wrong final change
-
-**Reproduction and impact**
-
-Usage A starts and waits on its order lock. B counts the part from 10 to 12 and commits. A then locks stock, consumes one and commits 11. The log uses NOW() from transaction start, so A sorts before B chronologically. The newest history entry reports 12 while the correct live balance is 11.
-
-**Recommended fix**
-
-Persist the resulting stock version with each change under the existing row lock and order by that per-store, per-part sequence. Use actual event time for display.
-
-**Evidence**
-- [`ams-server/maintenance/inventory.go:37-44,51-74,81-92`](../../ams-server/maintenance/inventory.go#L37)
-- [`ams-server/db/migrations/000058_spare_parts_inventory.up.sql:39-50`](../../ams-server/db/migrations/000058_spare_parts_inventory.up.sql#L39)
-- [`ams-server/db/queries/spare_parts.sql:31-32,44-55`](../../ams-server/db/queries/spare_parts.sql#L31)
-- [`ams-frontend-cloudscape/src/features/maintenance/SparePartsPage.tsx:97-108`](../../ams-frontend-cloudscape/src/features/maintenance/SparePartsPage.tsx#L97)
 
 ### I3 · Low · An unknown store looks like a valid store with zero stock
 
@@ -835,26 +769,6 @@ Require ACTIVE and the expected revision in each update. Distinguish a conflict 
 - [`ams-server/controllers/hrAdminController.go:207,305,403`](../../ams-server/controllers/hrAdminController.go#L207)
 - [`ams-server/db/queries/hr_admin.sql:97-105,189-197,281-289`](../../ams-server/db/queries/hr_admin.sql#L97)
 
-### H6 · Medium · Failed attachment workflows leave private objects without a cleanup path
-
-**Reproduction and impact**
-
-In HR, upload a document and then let record creation fail on a duplicate active subject/type. Cancel. The upload exists but no version references it. The deletion worker starts from version keys, so this object never enters that path. A registration failure can also leave only the bytes. In AMS legacy upload, deleting the certificate while the remote PUT is in flight leaves the successful upload without a matching database update or audit row.
-
-**Recommended fix**
-
-Persist a staged key before the remote write. Finalize it with attachment metadata, and periodically reconcile aged, unreferenced uploads after locking and rechecking references. Treat uncertain commits separately from confirmed rollbacks. Include both HR and legacy AMS in the reconciliation test.
-
-**Evidence**
-- [`ams-frontend-cloudscape/src/features/hr-admin/RecordEditorModal.tsx:151-177`](../../ams-frontend-cloudscape/src/features/hr-admin/RecordEditorModal.tsx#L151)
-- [`ams-server/controllers/hrAdminController.go:688-696,851-862`](../../ams-server/controllers/hrAdminController.go#L688)
-- [`ams-server/controllers/hrAdminLifecycle.go:229-270`](../../ams-server/controllers/hrAdminLifecycle.go#L229)
-- [`ams-server/db/queries/hr_admin_lifecycle.sql:40-55`](../../ams-server/db/queries/hr_admin_lifecycle.sql#L40)
-- [`ams-frontend-cloudscape/src/features/assets/CertificateFormPage.tsx:252-271`](../../ams-frontend-cloudscape/src/features/assets/CertificateFormPage.tsx#L252)
-- [`ams-server/controllers/certificateController.go:836-884`](../../ams-server/controllers/certificateController.go#L836)
-- [`ams-server/utils/storage.go:114-138,158-169`](../../ams-server/utils/storage.go#L114)
-- [`ams-server/db/queries/certificates.sql:133-136`](../../ams-server/db/queries/certificates.sql#L133)
-
 ## Scheduling, email, ClickUp and delivery history
 
 ### N1 · High · Configuring multiple HR recipients prevents email delivery
@@ -910,23 +824,6 @@ Use field-specific writes or require the expected configuration revision for eve
 - [`ams-frontend-cloudscape/src/features/hr-admin/HRAdminNotificationConfigPage.tsx:75-83,98-105`](../../ams-frontend-cloudscape/src/features/hr-admin/HRAdminNotificationConfigPage.tsx#L75)
 - [`ams-server/controllers/hrAdminController.go:1014-1021`](../../ams-server/controllers/hrAdminController.go#L1014)
 - [`ams-server/db/queries/product_access.sql:118-125`](../../ams-server/db/queries/product_access.sql#L118)
-
-### N4 · High · Fixing a missing destination does not recover that reminder
-
-**Reproduction and impact**
-
-Run a due scan with no email destination, then add one and rerun in the same tier. The first pass claims and commits a FAILED row without a job. A rerun uses the same key. The unique index and unconditional conflict skip return no row and enqueue nothing. The same problem affects ClickUp. For an expired item the tier may never change again.
-
-**Recommended fix**
-
-Distinguish configuration failures that never reached a provider from sent or uncertain attempts. Transactionally reclaim an eligible failed row and enqueue one job when corrected. Keep deduplication for pending and delivered jobs and test concurrent reruns.
-
-**Evidence**
-- [`ams-server/utils/emailService.go:112-129,140-174,211-219`](../../ams-server/utils/emailService.go#L112)
-- [`ams-server/utils/hrAdminReminderService.go:176-189,193-231,318-320`](../../ams-server/utils/hrAdminReminderService.go#L176)
-- [`ams-server/utils/notificationJobs.go:214-224,249-259`](../../ams-server/utils/notificationJobs.go#L214)
-- [`ams-server/db/queries/notification_deliveries.sql:1-17,41-48`](../../ams-server/db/queries/notification_deliveries.sql#L1)
-- [`ams-server/db/migrations/000035_notification_deliveries.up.sql:20-21`](../../ams-server/db/migrations/000035_notification_deliveries.up.sql#L20)
 
 ### N5 · High · Queued reminders can outlive their underlying obligation
 

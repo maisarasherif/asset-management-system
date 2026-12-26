@@ -20,8 +20,8 @@ Exercise both record edits and catalog edits. Compare certificate summary, open 
 **Planning references**
 
 - [A renewable certificate can remain valid indefinitely after a type change](../../../docs/audits/bug-audit.md#L387) · High (C2)
-- [Changing a used record type can remove training data from the matrix](../../../docs/audits/bug-audit.md#L754) · High (H1)
-- [Changing a one-time type to renewable can leave records outside every reminder scan](../../../docs/audits/bug-audit.md#L789) · High (H5)
+- [Changing a used record type can remove training data from the matrix](../../../docs/audits/bug-audit.md#L688) · High (H1)
+- [Changing a one-time type to renewable can leave records outside every reminder scan](../../../docs/audits/bug-audit.md#L723) · High (H5)
 
 ## Comments
 

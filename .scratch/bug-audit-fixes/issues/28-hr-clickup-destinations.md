@@ -13,7 +13,7 @@ Which HR/Admin list and assignee settings should allow a ClickUp task to be crea
 
 **Planning reference**
 
-- [Blank HR assignees can route HR reminders to the global ClickUp assignee](../../../docs/audits/bug-audit.md#L880) · High (N2)
+- [Blank HR assignees can route HR reminders to the global ClickUp assignee](../../../docs/audits/bug-audit.md#L794) · High (N2)
 
 ## Comments
 

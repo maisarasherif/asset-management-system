@@ -1,3 +1,4 @@
+import { addMonths } from "../../../ams-frontend-cloudscape/src/utils/addMonths";
 import {
   expect,
   request as playwrightRequest,
@@ -368,6 +369,10 @@ async function createRecordThroughUi(
   await chooseSelectOption(page, "Subject type", subjectType === "PERSON" ? "Person" : subjectType === "VEHICLE" ? "Vehicle" : "Company");
   await chooseSelectOption(page, "Subject", subjectName);
   await chooseSelectOption(page, "Record type", recordTypeName);
+  if (recordTypeName.startsWith("PW Visa ")) {
+    await dialog.getByRole("textbox", { name: "Issue date" }).fill("29/02/2024");
+    await expect(dialog.getByRole("textbox", { name: "Expiry date" })).toHaveValue("28/02/2026");
+  }
   await dialog.getByRole("textbox", { name: "Issue date" }).fill(issueDate);
   if (expiryDate) {
     await expect(dialog.getByRole("textbox", { name: "Expiry date" })).toHaveValue(expiryDate);
@@ -935,7 +940,7 @@ test.describe("HR/Admin product E2E", () => {
       await expect(page.getByText("Current asset")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Run scheduler now" })).toBeVisible();
       await page.getByRole("button", { name: "Run scheduler now" }).click();
-      await expect(page.getByText("HR/Admin scheduler run completed")).toBeVisible();
+      await expect(page.getByText(/Eligible records: .*Queued: .*Failed:/)).toBeVisible();
       await expect(page.getByRole("heading", { name: "Job audit" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Failure audit" })).toBeVisible();
 
@@ -1054,6 +1059,25 @@ test.describe("HR/Admin product E2E", () => {
       await reopen.click();
       await expect(stale.getByText("WINNER", { exact: true })).toBeVisible();
       await expect(stale.getByLabel("Expiry date", { exact: true })).toHaveValue("01/01/2030");
+      await stale.getByRole("button", { name: "Cancel" }).click();
+      const editNumber = async (tab: Page, value: string) => {
+        await tab.bringToFront();
+        await tab.getByRole("row").filter({ hasText: kind.type_name }).getByRole("button", { name: "Edit document number" }).click();
+        const dialog = tab.getByRole("dialog", { name: "Edit document number" });
+        await expect(dialog.getByRole("textbox")).toHaveValue(value);
+        return dialog;
+      };
+      const earlier = await editNumber(secondTab, "WINNER");
+      await earlier.getByRole("textbox").fill("STALE CORRECTION");
+      const latest = await editNumber(page, "WINNER");
+      await latest.getByRole("textbox").fill("CORRECTED");
+      await latest.getByRole("button", { name: "Save document number" }).click();
+      await expect(latest).toBeHidden();
+      await secondTab.bringToFront();
+      await earlier.getByRole("button", { name: "Save document number" }).click();
+      await expect(earlier).toBeHidden();
+      await expect(secondTab.getByText(/record version changed.*Reopen/)).toBeVisible();
+      await editNumber(secondTab, "CORRECTED");
       const history = await getJson<{ is_current: boolean; document_file: string }[]>(
         secondTab.request, "/hr-admin/compliance-records/" + record.record_id + "/versions");
       expect(history.map(version => version.is_current)).toEqual([true, false]);
@@ -1576,4 +1600,12 @@ test.describe("HR/Admin product E2E", () => {
     }
     expect(renderedPeople).toEqual(people.map(({ full_name }) => full_name));
   });
+});
+
+test("month end expiry suggestions use the last available calendar day", () => {
+  expect(addMonths("2025-01-31", 1)).toBe("2025-02-28");
+  expect(addMonths("2024-01-31", 1)).toBe("2024-02-29");
+  expect(addMonths("2024-02-29", 12)).toBe("2025-02-28");
+  expect(addMonths("2025-08-31", 1)).toBe("2025-09-30");
+  expect(addMonths("2025-04-15", 2)).toBe("2025-06-15");
 });

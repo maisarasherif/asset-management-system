@@ -232,7 +232,7 @@ test.describe("scheduler management flow", () => {
       await expect(page.getByRole("heading", { name: "Failure audit" })).toBeVisible();
 
       await page.getByRole("button", { name: "Run scheduler now" }).click();
-      await expect(page.getByText("Scheduler run completed")).toBeVisible();
+      await expect(page.getByText(/Eligible records: .*Queued: .*Failed:/)).toBeVisible();
       await postJson(setupRequest, token, `/certificate/${certificate.certificate_id}/archive`, {
         reason: "Retired scheduler fixture",
       });

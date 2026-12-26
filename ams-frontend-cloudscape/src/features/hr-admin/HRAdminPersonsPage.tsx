@@ -1,3 +1,4 @@
+import { isStaleEdit } from "../../lib/api/client";
 import { activeArchived } from "../../components/shared/listFacetOptions";
 import { ListFilters, ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
@@ -41,6 +42,7 @@ type PersonEditor =
   | {
       mode: "create" | "edit";
       id?: string;
+      updated_at?: string;
       person_code: string;
       full_name: string;
       department: string;
@@ -211,7 +213,7 @@ function ArchivePersonModal({
 
 export function HRAdminPersonsPage() {
   const queryClient = useQueryClient();
-  const { success } = useFlashbar();
+  const { success, error } = useFlashbar();
   const { getProductRole } = useAuth();
   const hrRole = getProductRole("HR_ADMIN");
   const canWrite = hrRole === "ADMIN" || hrRole === "USER";
@@ -251,7 +253,7 @@ export function HRAdminPersonsPage() {
   const savePersonMutation = useMutation<unknown, Error, NonNullable<PersonEditor>>({
     mutationFn: (draft: NonNullable<PersonEditor>) =>
       draft.mode === "edit" && draft.id
-        ? updateHRAdminPerson(draft.id, toPersonInput(draft))
+        ? updateHRAdminPerson(draft.id, { ...toPersonInput(draft), updated_at: draft.updated_at })
         : createHRAdminPerson(toPersonInput(draft)),
     onSuccess: (_response, draft) => {
       setEditor(null);
@@ -263,6 +265,12 @@ export function HRAdminPersonsPage() {
       void invalidatePersons();
     },
     onError: (mutationError: Error) => {
+      if (isStaleEdit(mutationError)) {
+        setEditor(null);
+        void queryClient.invalidateQueries({ queryKey: ["hr-admin"] });
+        error("Changes not saved", mutationError.message);
+        return;
+      }
       setModalError(mutationError.message);
     },
   });
@@ -290,6 +298,7 @@ export function HRAdminPersonsPage() {
       setEditor({
         mode: "edit",
         id: item.person_id,
+        updated_at: String(item.updated_at),
         person_code: item.person_code || "",
         full_name: item.full_name,
         department: item.department || "",

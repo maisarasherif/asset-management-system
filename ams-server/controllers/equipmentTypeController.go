@@ -3,12 +3,14 @@ package controllers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
@@ -272,17 +274,22 @@ func DeleteEquipmentType(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
-		count, err := queries.CountSingleAssetEquipmentByEquipmentTypeID(ctx, equipmentTypeID)
+		count, err := queries.CountAssignedEquipment(ctx, equipmentTypeID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check equipment assignments"})
 			return
 		}
 		if count > 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": "equipment type is assigned to single-asset equipment"})
+			c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("Cannot delete this equipment type. Equipment records still using it: %d.", count), "affected_count": count})
 			return
 		}
 
 		rows, err := queries.DeleteEquipmentType(ctx, equipmentTypeID)
+		var fk *pgconn.PgError
+		if errors.As(err, &fk) && (fk.Code == "23503" || fk.Code == "23001") {
+			c.JSON(http.StatusConflict, gin.H{"error": "This equipment type is still in use. Reassign its equipment first."})
+			return
+		}
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete equipment type"})
 			return

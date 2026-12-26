@@ -23,7 +23,7 @@ Implementation starts after all in-scope decision tickets are resolved, the rema
 | 2 · Keep obligations consistent | Apply compatible rules for validity, eligibility, document handling, inspections, schedules and delivery across products. | Exercise boundary dates, interrupted publication, duplicate work and delayed jobs. Demonstrate how old job payloads drain or are held safely before switching producers and removing compatibility paths. |
 | 3 · Verify views and release readiness | Reconcile list, report, history and navigation behavior with the authoritative records. Verify all earlier phases together. | Compare UI, API and persisted results, including a fresh install and an upgrade from the supported prior schema. Require a disposition and regression result for each finding and a tested fallback before retiring old readers. |
 
-- Use the [decision tickets](./issues/) to locate one of the 49 in-scope findings by its original audit code or title. Phase 1 covers 32 findings, phase 2 covers 16 and phase 3 covers one plus the release decision. Once the full plan is settled, implementation can proceed in stages, with each release subject to the applicable phase checks.
+- Use the [decision tickets](./issues/) to locate one of the 44 in-scope findings by its original audit code or title. Phase 1 covers 32 findings, phase 2 covers 12 and phase 3 covers release verification. Once the full plan is settled, implementation can proceed in stages, with each release subject to the applicable phase checks.
 - The source audit lives locally under a Git-ignored directory. Keep the 12 December 2026 copy available at the linked path when sharing this map. Each ticket includes enough context to discuss its decision independently.
 - Recheck the affected paths against the implementation revision. The audit used `d5dbb9a`. Planning used `8157702`, including equipment migrations through 000067. A change in source merits verification. Count it as covered once the check demonstrates the intended behavior and any test gaps are closed.
 - In each resolution record the agreed behavior, affected callers and data, ordering, mixed-version behavior, regression expectations, cutover evidence and fallback. Identify an unsafe legacy request explicitly. Decide how callers recover without reviving a stale or unauthorized write. Use new migrations and compatible transitions for existing installations. Escalate ambiguous data before cutover.
@@ -49,13 +49,11 @@ Implementation starts after all in-scope decision tickets are resolved, the rema
 - [Protect equipment classification and verify whole-equipment identity](./issues/13-equipment-identity.md) — Block deletion of in-use types and keep the visible certificate-record choice tied to the whole machine for maintenance.
 - [Define the evidence required to accept a renewal](./issues/14-evidence-input.md) — Clear file selection when the renewal method changes and validate uploaded evidence before publication.
 - [Set the business date and month-end rules across products](./issues/15-calendar.md) — Clamp month-end suggestions and keep certificates valid through their expiry date in Dubai.
-- [Choose how publication closes an inspection cycle](./issues/16-inspection-cycle.md) — Close the prior inspection by ID, open a separate one immediately if due, and catch up when a scan crosses Dubai midnight.
+- [Choose how publication closes an inspection cycle](./issues/16-inspection-cycle.md) — Close the prior inspection by ID and open a separate one immediately if due.
 - [Decide how in-use certificate and compliance types may change](./issues/17-type-transitions.md) — Create a new type to change renewal behavior or subject kind. Existing records keep their original rules.
 - [Handle inactive competency rules without widening eligibility](./issues/18-competency.md) — Keep inactive requirements visible, allow unrelated edits and require an eligible signer before issuance.
-- [Detect unlinked AMS and HR/Admin uploads](./issues/19-recovery-storage.md) — Report older attachment objects with no saved references using existing storage keys and database records.
 - [Specify truthful scan outcomes and reminder history](./issues/21-scan-results.md) — Show incomplete scans and queue counts, preserve the original expiry in reminder history, and schedule an expiry-day reminder only for explicit zero.
-- [Choose the authoritative order for stock history](./issues/22-stock-history.md) — Show changes in the order they took effect and credit only parts physically returned when cancelling a work order.
-- [Identify the historical signer details a viewer can rely on](./issues/23-audit-evidence.md) — Show signer details recorded at issuance and label missing historical details as unavailable.
+- [Handle parts returned on work order cancellation](./issues/22-stock-history.md) — Credit only confirmed physical returns to the original store.
 
 ## Not yet specified
 
@@ -64,9 +62,9 @@ Implementation starts after all in-scope decision tickets are resolved, the rema
 
 ## Out of scope
 
-- The owner removed delivery retry and dispatch eligibility from this plan. The audit retains the findings for [corrected destinations](../../docs/audits/bug-audit.md#L914), [obsolete queued reminders](../../docs/audits/bug-audit.md#L931) and [duplicate delivery on retry](../../docs/audits/bug-audit.md#L949).
+- The owner removed delivery retry and dispatch eligibility from this plan. The audit retains the findings for [obsolete queued reminders](../../docs/audits/bug-audit.md#L828) and [duplicate delivery on retry](../../docs/audits/bug-audit.md#L846).
 - The owner removed [opening shared Equipment Showcase links](../../docs/audits/bug-audit.md#L247) from this plan.
-- The owner removed [preserving special characters in tracker PDFs](../../docs/audits/bug-audit.md#L582) from this plan.
+- The owner removed [preserving special characters in tracker PDFs](../../docs/audits/bug-audit.md#L548) from this plan.
 - The owner removed [the original administrator at startup](../../docs/audits/bug-audit.md#L63) from this plan.
 - [HR/Admin ClickUp destinations](./issues/28-hr-clickup-destinations.md) remain deferred for separate review.
 - Retrospective repair campaigns, reconstruction of missing history, bulk reassignment, replay of past reminders and production data cleanup. Planning includes preservation of existing valid data and safe handling of ambiguous cases during migration.

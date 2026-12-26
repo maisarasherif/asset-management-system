@@ -1,3 +1,4 @@
+import { isStaleEdit } from "../../lib/api/client";
 import { ListFilters, ListPagination, type ListFacet } from "../../components/shared/ListFilters";
 import { useListControls, type ListControls } from "../../components/shared/useListControls";
 import { PagedSelect } from "../../components/shared/PagedSelect";
@@ -47,6 +48,7 @@ type ProjectEditor =
   | {
       mode: "create" | "edit";
       id?: string;
+      updated_at?: string;
       project_name: string;
       description: string;
       status: ProjectStatus;
@@ -288,6 +290,7 @@ export function ClientAccessPage() {
         project_name: editor.project_name.trim(),
         description: editor.description.trim(),
         status: editor.status,
+        updated_at: editor.updated_at,
       };
       return editor.mode === "create"
         ? createProject(payload)
@@ -304,6 +307,10 @@ export function ClientAccessPage() {
     },
     onError: (mutationError: Error) => {
       setModalError(mutationError.message);
+      if (isStaleEdit(mutationError)) {
+        setProjectEditor(null);
+        void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      }
       error("Project save failed", mutationError.message);
     },
   });
@@ -400,6 +407,7 @@ export function ClientAccessPage() {
             setProjectEditor({
               mode: "edit",
               id: item.project_id,
+              updated_at: String(item.updated_at),
               project_name: item.project_name,
               description: item.description,
               status: item.status,

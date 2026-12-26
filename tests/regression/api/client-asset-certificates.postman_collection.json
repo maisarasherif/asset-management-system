@@ -250,7 +250,8 @@
               "  pm.expect(project.project_id).to.match(/^[0-9a-f-]{36}$/i);",
               "  pm.expect(project.project_name).to.eql(pm.collectionVariables.get('projectName'));",
               "  pm.collectionVariables.set('project_id', project.project_id);",
-              "});"
+              "});",
+              "pm.collectionVariables.set(\"editTimestamp2\", pm.response.json().updated_at);"
             ]
           }
         }
@@ -937,7 +938,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"project_name\": \"{{projectName}} Renamed\",\n  \"status\": \"ACTIVE\"\n}"
+          "raw": "{\n  \"updated_at\": \"{{editTimestamp2}}\",\n  \"project_name\": \"{{projectName}} Renamed\",\n  \"status\": \"ACTIVE\"\n}"
         },
         "url": "{{baseUrl}}/project/{{project_id}}"
       },

@@ -303,7 +303,7 @@ func TestSingleAssetEquipmentCreationRegression(t *testing.T) {
 	assertField(t, body, "error", "equipment bridge components cannot be deleted directly")
 
 	body = decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/equipment-type/"+equipmentTypeID, nil, http.StatusConflict))
-	assertField(t, body, "error", "equipment type is assigned to single-asset equipment")
+	assertField(t, body, "affected_count", 1)
 
 	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/asset/"+assetID, nil, http.StatusConflict)
 	performJSONRequest(t, h.router, h.adminToken, http.MethodDelete, "/v1/equipment-type/"+equipmentTypeID, nil, http.StatusConflict)

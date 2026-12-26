@@ -719,7 +719,7 @@ func GetAssetCertificateSummary(pool *pgxpool.Pool, client bool) gin.HandlerFunc
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 		summary, err := db.New(pool).GetAssetCertificateSummary(ctx, db.GetAssetCertificateSummaryParams{
-			AssetID: assetID, ClientUserID: userID, AsOf: time.Now().Format(time.DateOnly),
+			AssetID: assetID, ClientUserID: userID, AsOf: utils.DubaiDocumentDate(time.Now()),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})

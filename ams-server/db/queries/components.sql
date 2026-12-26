@@ -258,8 +258,9 @@ SET category_id = sqlc.arg(category_id),
     class = sqlc.arg(class),
     class_code = sqlc.arg(class_code),
     safety_critical = sqlc.arg(safety_critical),
-    updated_at = NOW()
-WHERE component_id = sqlc.arg(component_id);
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+WHERE component_id = sqlc.arg(component_id)
+  AND updated_at = sqlc.arg(expected_updated_at);
 
 -- name: DeleteComponent :execrows
 DELETE FROM components WHERE components.component_id = $1;

@@ -1,0 +1,1 @@
+ALTER TABLE catalog_scope_categories DROP CONSTRAINT catalog_parent_membership;

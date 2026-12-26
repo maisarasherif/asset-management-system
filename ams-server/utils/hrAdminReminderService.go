@@ -80,14 +80,14 @@ func HRAdminComplianceReminderClickUpPayload(subjectName, recordTypeName, record
 	}
 }
 
-func RunHRAdminReminderCheck(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) (int, error) {
+func RunHRAdminReminderCheck(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) (ScanResult, error) {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
 	rows, err := db.New(pool).GetDueHRAdminComplianceReminderCandidates(ctx)
 	if err != nil {
 		logger.Log.Error().Err(err).Msg("failed to fetch HR/Admin compliance reminder candidates")
-		return 0, err
+		return ScanResult{Incomplete: true}, err
 	}
 
 	candidates := make([]hrAdminReminderCandidate, 0, len(rows))
@@ -109,8 +109,8 @@ func RunHRAdminReminderCheck(parent context.Context, pool *pgxpool.Pool, riverCl
 	processed := processHRAdminReminderCandidates(ctx, pool, riverClient, candidates)
 	logger.Log.Info().
 		Int("candidates", len(candidates)).
-		Int("processed", processed).
-		Msg("HR/Admin compliance reminder check completed")
+		Interface("result", processed).
+		Msg(processed.Message("HR/Admin compliance reminder check completed"))
 
 	return processed, nil
 }
@@ -141,11 +141,11 @@ func RunHRAdminReminderCheckForRecord(parent context.Context, pool *pgxpool.Pool
 		})
 	}
 
-	return processHRAdminReminderCandidates(ctx, pool, riverClient, candidates), nil
+	return processHRAdminReminderCandidates(ctx, pool, riverClient, candidates).Eligible, nil
 }
 
-func processHRAdminReminderCandidates(ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidates []hrAdminReminderCandidate) int {
-	processed := 0
+func processHRAdminReminderCandidates(ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidates []hrAdminReminderCandidate) ScanResult {
+	var processed ScanResult
 	now := time.Now()
 	for _, candidate := range candidates {
 		if candidate.ExpiryDate == nil {
@@ -161,36 +161,43 @@ func processHRAdminReminderCandidates(ctx context.Context, pool *pgxpool.Pool, r
 			continue
 		}
 
-		processed++
-		notifyHRAdminComplianceReminder(ctx, pool, riverClient, candidate, expiry, tier)
+		if processed.cancelled(ctx) {
+			break
+		}
+		processed.Eligible++
+		notifyHRAdminComplianceReminder(&processed, ctx, pool, riverClient, candidate, expiry, tier)
 	}
 
+	processed.cancelled(ctx)
 	return processed
 }
 
-func notifyHRAdminComplianceReminder(ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate hrAdminReminderCandidate, expiry time.Time, tier string) {
+func notifyHRAdminComplianceReminder(result *ScanResult, ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate hrAdminReminderCandidate, expiry time.Time, tier string) {
 	expiryStr := DubaiDocumentDate(expiry)
 	emailRecipients := strings.TrimSpace(candidate.EmailRecipients)
 	clickUpListID := strings.TrimSpace(candidate.ClickupListID)
 
 	if emailRecipients == "" {
-		recordHRAdminReminderFailure(ctx, pool, candidate, tier, expiryStr, NotificationChannelEmail, "HR/Admin email recipients not configured")
+		result.add(recordHRAdminReminderFailure(ctx, pool, candidate, tier, expiryStr, NotificationChannelEmail, "HR/Admin email recipients not configured"))
 	} else if riverClient == nil {
-		recordHRAdminReminderFailure(ctx, pool, candidate, tier, expiryStr, NotificationChannelEmail, "River client is not configured")
+		result.add(recordHRAdminReminderFailure(ctx, pool, candidate, tier, expiryStr, NotificationChannelEmail, "River client is not configured"))
 	} else {
-		enqueueHRAdminReminderEmail(ctx, pool, riverClient, candidate, tier, expiryStr, emailRecipients)
+		result.add(enqueueHRAdminReminderEmail(ctx, pool, riverClient, candidate, tier, expiryStr, emailRecipients))
 	}
 
+	if result.cancelled(ctx) {
+		return
+	}
 	if os.Getenv("CLICKUP_API_TOKEN") == "" || clickUpListID == "" {
 		recordHRAdminReminderFailure(ctx, pool, candidate, tier, expiryStr, NotificationChannelClickUp, "CLICKUP_API_TOKEN or HR/Admin ClickUp list ID not set")
 	} else if riverClient == nil {
-		recordHRAdminReminderFailure(ctx, pool, candidate, tier, expiryStr, NotificationChannelClickUp, "River client is not configured")
+		result.add(recordHRAdminReminderFailure(ctx, pool, candidate, tier, expiryStr, NotificationChannelClickUp, "River client is not configured"))
 	} else {
-		enqueueHRAdminReminderClickUp(ctx, pool, riverClient, candidate, tier, expiry, clickUpListID)
+		result.add(enqueueHRAdminReminderClickUp(ctx, pool, riverClient, candidate, tier, expiry, clickUpListID))
 	}
 }
 
-func recordHRAdminReminderFailure(parent context.Context, pool *pgxpool.Pool, candidate hrAdminReminderCandidate, tier, expiryStr, channel, errorMessage string) {
+func recordHRAdminReminderFailure(parent context.Context, pool *pgxpool.Pool, candidate hrAdminReminderCandidate, tier, expiryStr, channel, errorMessage string) deliveryOutcome {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
@@ -198,7 +205,7 @@ func recordHRAdminReminderFailure(parent context.Context, pool *pgxpool.Pool, ca
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to begin HR/Admin reminder failure transaction")
-		return
+		return deliveryFailed
 	}
 	defer tx.Rollback(ctx)
 
@@ -211,11 +218,11 @@ func recordHRAdminReminderFailure(parent context.Context, pool *pgxpool.Pool, ca
 		IdempotencyKey: key,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return
+		return deliverySkipped
 	}
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to claim HR/Admin failed notification delivery")
-		return
+		return deliveryFailed
 	}
 
 	if err := queries.MarkNotificationDeliveryFailed(ctx, db.MarkNotificationDeliveryFailedParams{
@@ -223,15 +230,17 @@ func recordHRAdminReminderFailure(parent context.Context, pool *pgxpool.Pool, ca
 		ErrorMessage: errorMessage,
 	}); err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to mark HR/Admin notification delivery failed")
-		return
+		return deliveryFailed
 	}
 
 	if err := tx.Commit(ctx); err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to commit HR/Admin notification failure")
+		return deliveryUnconfirmed
 	}
+	return deliveryFailed
 }
 
-func enqueueHRAdminReminderEmail(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate hrAdminReminderCandidate, tier, expiryStr, recipients string) {
+func enqueueHRAdminReminderEmail(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate hrAdminReminderCandidate, tier, expiryStr, recipients string) deliveryOutcome {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
@@ -239,7 +248,7 @@ func enqueueHRAdminReminderEmail(parent context.Context, pool *pgxpool.Pool, riv
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to begin HR/Admin email enqueue transaction")
-		return
+		return deliveryFailed
 	}
 	defer tx.Rollback(ctx)
 
@@ -257,18 +266,20 @@ func enqueueHRAdminReminderEmail(parent context.Context, pool *pgxpool.Pool, riv
 		Body:      body,
 	})
 	if !inserted && err == nil {
-		return
+		return deliverySkipped
 	}
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to enqueue HR/Admin reminder email")
-		return
+		return deliveryFailed
 	}
 	if err := tx.Commit(ctx); err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to commit HR/Admin email enqueue")
+		return deliveryUnconfirmed
 	}
+	return deliveryQueued
 }
 
-func enqueueHRAdminReminderClickUp(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate hrAdminReminderCandidate, tier string, expiry time.Time, listID string) {
+func enqueueHRAdminReminderClickUp(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate hrAdminReminderCandidate, tier string, expiry time.Time, listID string) deliveryOutcome {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
@@ -277,7 +288,7 @@ func enqueueHRAdminReminderClickUp(parent context.Context, pool *pgxpool.Pool, r
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to begin HR/Admin ClickUp enqueue transaction")
-		return
+		return deliveryFailed
 	}
 	defer tx.Rollback(ctx)
 
@@ -298,15 +309,17 @@ func enqueueHRAdminReminderClickUp(parent context.Context, pool *pgxpool.Pool, r
 		Assignees:   parseClickUpAssigneeIDs(candidate.ClickupAssigneeIds),
 	})
 	if !inserted && err == nil {
-		return
+		return deliverySkipped
 	}
 	if err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to enqueue HR/Admin reminder ClickUp task")
-		return
+		return deliveryFailed
 	}
 	if err := tx.Commit(ctx); err != nil {
 		logger.Log.Error().Err(err).Str("key", key).Msg("failed to commit HR/Admin ClickUp enqueue")
+		return deliveryUnconfirmed
 	}
+	return deliveryQueued
 }
 
 func runHRAdminReminderCheck(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]) {

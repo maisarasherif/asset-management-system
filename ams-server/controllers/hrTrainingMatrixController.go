@@ -65,10 +65,11 @@ func CorrectComplianceDocumentNumber(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		var input struct {
-			Number *string `json:"document_number"`
+			UpdatedAt time.Time `json:"updated_at"`
+			Number    *string   `json:"document_number"`
 		}
-		if err := c.ShouldBindJSON(&input); err != nil || input.Number == nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "provide a document number or an empty string to clear it"})
+		if err := c.ShouldBindJSON(&input); err != nil || input.Number == nil || input.UpdatedAt.IsZero() {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Provide a document number or an empty string and the original update timestamp. Reopen the editor and try again."})
 			return
 		}
 		number, err := parseComplianceDocumentNumber(input.Number)
@@ -95,10 +96,10 @@ func CorrectComplianceDocumentNumber(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		if record.Status != "ACTIVE" {
-			c.JSON(http.StatusConflict, gin.H{"error": "the compliance record has been archived"})
+			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "the compliance record has been archived"})
 			return
 		}
-		count, err := queries.CorrectComplianceDocumentNumber(ctx, db.CorrectComplianceDocumentNumberParams{
+		count, err := queries.CorrectComplianceDocumentNumber(ctx, db.CorrectComplianceDocumentNumberParams{ExpectedUpdatedAt: input.UpdatedAt,
 			RecordID: recordID, VersionID: versionID, DocumentNumber: number,
 		})
 		if err != nil {
@@ -106,7 +107,7 @@ func CorrectComplianceDocumentNumber(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		if count == 0 {
-			c.JSON(http.StatusConflict, gin.H{"error": "the record version changed. Reopen the editor and try again."})
+			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "the record version changed. Reopen the editor and try again."})
 			return
 		}
 		if err := tx.Commit(ctx); err != nil {

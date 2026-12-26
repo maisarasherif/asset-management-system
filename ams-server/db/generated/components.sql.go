@@ -827,8 +827,9 @@ SET category_id = $1,
     class = $13,
     class_code = $14,
     safety_critical = $15,
-    updated_at = NOW()
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 WHERE component_id = $16
+  AND updated_at = $17
 `
 
 type UpdateComponentParams struct {
@@ -848,6 +849,7 @@ type UpdateComponentParams struct {
 	ClassCode         string     `json:"class_code"`
 	SafetyCritical    string     `json:"safety_critical"`
 	ComponentID       uuid.UUID  `json:"component_id"`
+	ExpectedUpdatedAt time.Time  `json:"expected_updated_at"`
 }
 
 func (q *Queries) UpdateComponent(ctx context.Context, arg UpdateComponentParams) (int64, error) {
@@ -868,6 +870,7 @@ func (q *Queries) UpdateComponent(ctx context.Context, arg UpdateComponentParams
 		arg.ClassCode,
 		arg.SafetyCritical,
 		arg.ComponentID,
+		arg.ExpectedUpdatedAt,
 	)
 	if err != nil {
 		return 0, err

@@ -131,20 +131,27 @@ func (q *Queries) ComplianceRecordTypeIsInUse(ctx context.Context, recordTypeID 
 const correctComplianceDocumentNumber = `-- name: CorrectComplianceDocumentNumber :execrows
 UPDATE compliance_record_versions
 SET document_number = $1::text,
-    updated_at = NOW()
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 WHERE record_id = $2
   AND version_id = $3
   AND is_current
+  AND updated_at = $4
 `
 
 type CorrectComplianceDocumentNumberParams struct {
-	DocumentNumber pgtype.Text `json:"document_number"`
-	RecordID       uuid.UUID   `json:"record_id"`
-	VersionID      uuid.UUID   `json:"version_id"`
+	DocumentNumber    pgtype.Text `json:"document_number"`
+	RecordID          uuid.UUID   `json:"record_id"`
+	VersionID         uuid.UUID   `json:"version_id"`
+	ExpectedUpdatedAt time.Time   `json:"expected_updated_at"`
 }
 
 func (q *Queries) CorrectComplianceDocumentNumber(ctx context.Context, arg CorrectComplianceDocumentNumberParams) (int64, error) {
-	result, err := q.db.Exec(ctx, correctComplianceDocumentNumber, arg.DocumentNumber, arg.RecordID, arg.VersionID)
+	result, err := q.db.Exec(ctx, correctComplianceDocumentNumber,
+		arg.DocumentNumber,
+		arg.RecordID,
+		arg.VersionID,
+		arg.ExpectedUpdatedAt,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1208,7 +1215,7 @@ func (q *Queries) GetComplianceRecordsPaginated(ctx context.Context, arg GetComp
 }
 
 const getCurrentComplianceDocumentNumber = `-- name: GetCurrentComplianceDocumentNumber :one
-SELECT v.version_id, v.document_number
+SELECT v.version_id, v.document_number, v.updated_at
 FROM compliance_record_versions v
 JOIN compliance_records r ON r.record_id = v.record_id
 WHERE r.record_id = $1 AND r.status = 'ACTIVE' AND v.is_current
@@ -1217,12 +1224,13 @@ WHERE r.record_id = $1 AND r.status = 'ACTIVE' AND v.is_current
 type GetCurrentComplianceDocumentNumberRow struct {
 	VersionID      uuid.UUID   `json:"version_id"`
 	DocumentNumber pgtype.Text `json:"document_number"`
+	UpdatedAt      time.Time   `json:"updated_at"`
 }
 
 func (q *Queries) GetCurrentComplianceDocumentNumber(ctx context.Context, recordID uuid.UUID) (GetCurrentComplianceDocumentNumberRow, error) {
 	row := q.db.QueryRow(ctx, getCurrentComplianceDocumentNumber, recordID)
 	var i GetCurrentComplianceDocumentNumberRow
-	err := row.Scan(&i.VersionID, &i.DocumentNumber)
+	err := row.Scan(&i.VersionID, &i.DocumentNumber, &i.UpdatedAt)
 	return i, err
 }
 
@@ -1992,16 +2000,19 @@ SET
     company_name = $2,
     company_kind = $3,
     location = $4,
-    updated_at = NOW()
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 WHERE company_id = $5
+  AND status = 'ACTIVE'
+  AND updated_at = $6
 `
 
 type UpdateHRAdminCompanyParams struct {
-	CompanyCode string    `json:"company_code"`
-	CompanyName string    `json:"company_name"`
-	CompanyKind string    `json:"company_kind"`
-	Location    string    `json:"location"`
-	CompanyID   uuid.UUID `json:"company_id"`
+	CompanyCode       string    `json:"company_code"`
+	CompanyName       string    `json:"company_name"`
+	CompanyKind       string    `json:"company_kind"`
+	Location          string    `json:"location"`
+	CompanyID         uuid.UUID `json:"company_id"`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
 }
 
 func (q *Queries) UpdateHRAdminCompany(ctx context.Context, arg UpdateHRAdminCompanyParams) (int64, error) {
@@ -2011,6 +2022,7 @@ func (q *Queries) UpdateHRAdminCompany(ctx context.Context, arg UpdateHRAdminCom
 		arg.CompanyKind,
 		arg.Location,
 		arg.CompanyID,
+		arg.ExpectedUpdatedAt,
 	)
 	if err != nil {
 		return 0, err
@@ -2025,16 +2037,19 @@ SET
     full_name = $2,
     department = $3,
     role_title = $4,
-    updated_at = NOW()
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 WHERE person_id = $5
+  AND status = 'ACTIVE'
+  AND updated_at = $6
 `
 
 type UpdateHRAdminPersonParams struct {
-	PersonCode string    `json:"person_code"`
-	FullName   string    `json:"full_name"`
-	Department string    `json:"department"`
-	RoleTitle  string    `json:"role_title"`
-	PersonID   uuid.UUID `json:"person_id"`
+	PersonCode        string    `json:"person_code"`
+	FullName          string    `json:"full_name"`
+	Department        string    `json:"department"`
+	RoleTitle         string    `json:"role_title"`
+	PersonID          uuid.UUID `json:"person_id"`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
 }
 
 func (q *Queries) UpdateHRAdminPerson(ctx context.Context, arg UpdateHRAdminPersonParams) (int64, error) {
@@ -2044,6 +2059,7 @@ func (q *Queries) UpdateHRAdminPerson(ctx context.Context, arg UpdateHRAdminPers
 		arg.Department,
 		arg.RoleTitle,
 		arg.PersonID,
+		arg.ExpectedUpdatedAt,
 	)
 	if err != nil {
 		return 0, err
@@ -2058,16 +2074,19 @@ SET
     make = $2,
     model = $3,
     vehicle_year = $4,
-    updated_at = NOW()
+    updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 WHERE vehicle_id = $5
+  AND status = 'ACTIVE'
+  AND updated_at = $6
 `
 
 type UpdateHRAdminVehicleParams struct {
-	PlateNumber string      `json:"plate_number"`
-	Make        string      `json:"make"`
-	Model       string      `json:"model"`
-	VehicleYear pgtype.Int4 `json:"vehicle_year"`
-	VehicleID   uuid.UUID   `json:"vehicle_id"`
+	PlateNumber       string      `json:"plate_number"`
+	Make              string      `json:"make"`
+	Model             string      `json:"model"`
+	VehicleYear       pgtype.Int4 `json:"vehicle_year"`
+	VehicleID         uuid.UUID   `json:"vehicle_id"`
+	ExpectedUpdatedAt time.Time   `json:"expected_updated_at"`
 }
 
 func (q *Queries) UpdateHRAdminVehicle(ctx context.Context, arg UpdateHRAdminVehicleParams) (int64, error) {
@@ -2077,6 +2096,7 @@ func (q *Queries) UpdateHRAdminVehicle(ctx context.Context, arg UpdateHRAdminVeh
 		arg.Model,
 		arg.VehicleYear,
 		arg.VehicleID,
+		arg.ExpectedUpdatedAt,
 	)
 	if err != nil {
 		return 0, err

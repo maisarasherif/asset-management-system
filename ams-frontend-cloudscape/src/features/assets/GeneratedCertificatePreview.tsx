@@ -1,3 +1,4 @@
+import { addMonths } from "../../utils/addMonths";
 import { Alert, Box, Button, ColumnLayout, FormField, Modal, SpaceBetween, Textarea } from "@cloudscape-design/components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { approveGeneratedCertificate, getCertificateIssuance, type CertificateIssuance } from "../../lib/api/certificate-issuance";
@@ -5,15 +6,6 @@ import { ApiError } from "../../lib/api/client";
 import { useFlashbar } from "../../providers/flashbar-context";
 import { useEffect, useRef, useState } from "react";
 import { prepareCertificatePreview, type CertificatePreview } from "../../lib/api/certificate-preview";
-
-function addMonths(value: string, months: number) {
-  const date = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return "";
-  const first = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1));
-  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  first.setUTCDate(Math.min(date.getUTCDate(), last));
-  return first.toISOString().slice(0, 10);
-}
 
 export function GeneratedCertificatePreview({ certificateId, signerId, issueDate, expiryDate, validityMonths, requiresRenewal, onIssuingChange }: {
   certificateId: string; signerId: string; issueDate: string; expiryDate: string; validityMonths: number | null; requiresRenewal: boolean; onIssuingChange?: (value: boolean) => void;

@@ -205,7 +205,11 @@ func UpdateHRAdminPerson(pool *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to validate HR/Admin department"})
 			return
 		}
-		rows, err := queries.UpdateHRAdminPerson(ctx, db.UpdateHRAdminPersonParams{
+		if input.UpdatedAt.IsZero() {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Missing update timestamp. Reopen the form and try again."})
+			return
+		}
+		rows, err := queries.UpdateHRAdminPerson(ctx, db.UpdateHRAdminPersonParams{ExpectedUpdatedAt: input.UpdatedAt,
 			PersonCode: input.PersonCode,
 			FullName:   input.FullName,
 			Department: input.Department,
@@ -221,7 +225,20 @@ func UpdateHRAdminPerson(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "HR/Admin person not found"})
+			current, readErr := db.New(pool).GetHRAdminPersonByID(ctx, personID)
+			if errors.Is(readErr, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "HR/Admin person not found"})
+				return
+			}
+			if readErr != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not check record status."})
+				return
+			}
+			if current.Status != "ACTIVE" {
+				c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This person is archived and read-only."})
+				return
+			}
+			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This record has changed. Reopen it and try again."})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "HR/Admin person updated successfully"})
@@ -303,7 +320,11 @@ func UpdateHRAdminVehicle(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		rows, err := db.New(pool).UpdateHRAdminVehicle(ctx, db.UpdateHRAdminVehicleParams{
+		if input.UpdatedAt.IsZero() {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Missing update timestamp. Reopen the form and try again."})
+			return
+		}
+		rows, err := db.New(pool).UpdateHRAdminVehicle(ctx, db.UpdateHRAdminVehicleParams{ExpectedUpdatedAt: input.UpdatedAt,
 			PlateNumber: input.PlateNumber,
 			Make:        input.Make,
 			Model:       input.Model,
@@ -319,7 +340,20 @@ func UpdateHRAdminVehicle(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "HR/Admin vehicle not found"})
+			current, readErr := db.New(pool).GetHRAdminVehicleByID(ctx, vehicleID)
+			if errors.Is(readErr, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "HR/Admin vehicle not found"})
+				return
+			}
+			if readErr != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not check record status."})
+				return
+			}
+			if current.Status != "ACTIVE" {
+				c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This vehicle is archived and read-only."})
+				return
+			}
+			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This record has changed. Reopen it and try again."})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "HR/Admin vehicle updated successfully"})
@@ -401,7 +435,11 @@ func UpdateHRAdminCompany(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
-		rows, err := db.New(pool).UpdateHRAdminCompany(ctx, db.UpdateHRAdminCompanyParams{
+		if input.UpdatedAt.IsZero() {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Missing update timestamp. Reopen the form and try again."})
+			return
+		}
+		rows, err := db.New(pool).UpdateHRAdminCompany(ctx, db.UpdateHRAdminCompanyParams{ExpectedUpdatedAt: input.UpdatedAt,
 			CompanyCode: input.CompanyCode,
 			CompanyName: input.CompanyName,
 			CompanyKind: input.CompanyKind,
@@ -417,7 +455,20 @@ func UpdateHRAdminCompany(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "HR/Admin company not found"})
+			current, readErr := db.New(pool).GetHRAdminCompanyByID(ctx, companyID)
+			if errors.Is(readErr, pgx.ErrNoRows) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "HR/Admin company not found"})
+				return
+			}
+			if readErr != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not check record status."})
+				return
+			}
+			if current.Status != "ACTIVE" {
+				c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This company is archived and read-only."})
+				return
+			}
+			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This record has changed. Reopen it and try again."})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "HR/Admin company updated successfully"})

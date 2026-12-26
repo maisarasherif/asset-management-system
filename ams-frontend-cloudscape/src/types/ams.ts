@@ -89,6 +89,7 @@ export interface HRAdminPerson {
 }
 
 export interface HRAdminPersonInput {
+  updated_at?: string;
   person_code: string;
   full_name: string;
   department: string;
@@ -115,6 +116,7 @@ export interface HRTrainingMatrixRow {
 }
 
 export interface ComplianceDocumentNumber {
+  updated_at: string;
   version_id: string;
   document_number: string | null;
 }
@@ -144,6 +146,7 @@ export interface HRAdminVehicle {
 }
 
 export interface HRAdminVehicleInput {
+  updated_at?: string;
   plate_number: string;
   make: string;
   model: string;
@@ -166,6 +169,7 @@ export interface HRAdminCompany {
 }
 
 export interface HRAdminCompanyInput {
+  updated_at?: string;
   company_code: string;
   company_name: string;
   company_kind: HRAdminCompanyKind;
@@ -467,11 +471,22 @@ export interface CertificateNotificationFailure {
   failed_at: string;
 }
 
+export interface ScanResult {
+  eligible: number;
+  queued: number;
+  skipped: number;
+  failed: number;
+  unconfirmed: number;
+  incomplete: boolean;
+}
+
 export interface SchedulerRunResponse extends MessageResponse {
+  summary: ScanResult;
   processed_certificates: number;
 }
 
 export interface HRAdminSchedulerRunResponse extends MessageResponse {
+  summary: ScanResult;
   processed_records: number;
 }
 
@@ -714,6 +729,7 @@ export interface AssetMaintenanceUpdateResponse {
 }
 
 export interface ComponentInput {
+  updated_at?: string;
   asset_id: string;
   category_id: string;
   scope_category_id?: string;
@@ -833,6 +849,7 @@ export interface Project {
 }
 
 export interface ProjectInput {
+  updated_at?: string;
   project_name: string;
   description: string;
   status: ProjectStatus;

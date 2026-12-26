@@ -6,11 +6,21 @@ import (
 	"net/http"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 )
+
+func projectStamp(t *testing.T, h *integrationHarness, id string) string {
+	t.Helper()
+	row, err := db.New(h.pool).GetProjectByID(context.Background(), uuid.MustParse(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return row.UpdatedAt.Format(time.RFC3339Nano)
+}
 
 func TestProjectIdentityRejectsBlankProjectNames(t *testing.T) {
 	h := setupIntegrationTest(t)
@@ -46,6 +56,7 @@ func TestProjectIdentityRejectsBlankProjectNames(t *testing.T) {
 	input := map[string]string{"project_name": "\u00a0\tNew project  \n", "status": "ACTIVE"}
 	created := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/project", input, http.StatusCreated))
 	assertField(t, created, "project_name", "New project")
+	input["updated_at"] = projectStamp(t, h, projectID)
 	input["project_name"] = "\tRenamed project\u3000"
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, input, http.StatusOK)
 	project, err = db.New(h.pool).GetProjectByID(ctx, uuid.MustParse(projectID))
@@ -136,7 +147,7 @@ func TestProjectIdentitySurvivesRenameAndNameReuse(t *testing.T) {
 		return decodeObject(t, performJSONRequest(t, h.router, token, http.MethodGet, "/v1/client"+route, nil, status))
 	}
 	clientGet(firstClient, "/asset/"+assetID, http.StatusOK)
-	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"project_name": newName, "status": "ACTIVE"}, http.StatusOK)
+	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": projectStamp(t, h, projectID), "project_name": newName, "status": "ACTIVE"}, http.StatusOK)
 	reusedID := ensureIntegrationProject(t, h, originalName)
 	secondClient := client("second-"+suffix+"@example.test", reusedID)
 
@@ -159,10 +170,12 @@ func TestProjectIdentitySurvivesRenameAndNameReuse(t *testing.T) {
 	if err != nil || key != storedKey {
 		t.Fatalf("original project file lookup failed: %v", err)
 	}
-	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"project_name": newName, "status": "ARCHIVED"}, http.StatusOK)
+	beforeArchive := projectStamp(t, h, projectID)
+	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": projectStamp(t, h, projectID), "project_name": newName, "status": "ARCHIVED"}, http.StatusOK)
+	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": beforeArchive, "project_name": newName, "status": "ACTIVE"}, http.StatusConflict)
 	clientGet(firstClient, "/asset/"+assetID, http.StatusNotFound)
 	assertField(t, admin(http.MethodGet, path, nil, http.StatusOK), "assigned_project_id", projectID)
-	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"project_name": newName, "status": "ACTIVE"}, http.StatusOK)
+	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": projectStamp(t, h, projectID), "project_name": newName, "status": "ACTIVE"}, http.StatusOK)
 
 	admin(http.MethodPatch, path, map[string]any{"assigned_project": originalName, "location": "Unapplied edit"}, http.StatusConflict)
 	admin(http.MethodPatch, path, map[string]any{"assigned_project": newName, "location": "Preserved assignment"}, http.StatusOK)
@@ -235,7 +248,7 @@ func TestProjectIdentityCopiesTemplateAndWholeEquipmentAssignments(t *testing.T)
 	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/template/"+templateID+"/configuration",
 		map[string]any{"version": 1, "components": []map[string]any{defaultComponent}}, http.StatusOK)
 	renamed := label + " renamed"
-	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/project/"+projectID, map[string]any{
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": projectStamp(t, h, projectID),
 		"project_name": renamed, "status": "ACTIVE",
 	}, http.StatusOK)
 	asset := createAsset(t, h, map[string]any{"name": "Template equipment", "status": "ACTIVE", "template_id": templateID})

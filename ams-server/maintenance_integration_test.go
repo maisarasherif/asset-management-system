@@ -241,7 +241,7 @@ func TestMaintenanceComponentAvailability(t *testing.T) {
 	childHold := request("POST", maintenanceAPI+"/quarantine", map[string]any{"asset_id": assetID, "component_id": childID, "reason": "Leak"}, 201)
 	assertField(t, request("GET", assetPath, nil, 200), "quarantined", false)
 	assertField(t, request("GET", childPath, nil, 200), "quarantined", true)
-	request("PATCH", childPath, map[string]any{"assigned_project_id": projectID, "expected_assigned_project_id": ""}, 409)
+	request("PATCH", childPath, map[string]any{"updated_at": component["updated_at"], "assigned_project_id": projectID, "expected_assigned_project_id": ""}, 409)
 	request("PATCH", assetPath, map[string]any{"assigned_project_id": projectID, "expected_assigned_project_id": previousProjectID}, 200)
 	parentHold := request("POST", maintenanceAPI+"/quarantine", map[string]any{"asset_id": assetID, "reason": "Workshop inspection"}, 201)
 	request("PATCH", assetPath, map[string]any{"assigned_project_id": "", "expected_assigned_project_id": projectID}, 200)
@@ -353,6 +353,31 @@ func TestMaintenanceInventoryTransactions(t *testing.T) {
 	correction["request_id"] = uuid.NewString()
 	correction["version"] = 2
 	maintenanceJSON(t, h, staff, "PATCH", path, correction, 409)
+	open := orderPaths[1-winner]
+	warehouseUsage["request_id"] = uuid.NewString()
+	issued := request("POST", open+"/usage", warehouseUsage, 201)
+	entry := map[string]any{"usage_id": issued["usage_id"], "version": issued["version"], "quantity": 1}
+	cancel := map[string]any{"notes": "Cancelled with one returned", "returns": []any{entry, entry}}
+	request("POST", open+"/cancel", cancel, 400)
+	assertField(t, dataArray(t, request("GET", stock(warehouseID), nil, 200))[0], "quantity", 8)
+	cancel["returns"] = []any{entry}
+	entry["quantity"] = -1
+	request("POST", open+"/cancel", cancel, 400)
+	entry["quantity"] = 1
+	entry["version"] = 999
+	request("POST", open+"/cancel", cancel, 409)
+	entry["version"] = issued["version"]
+	cancellations := make(chan int, 2)
+	for i := 0; i < 2; i++ {
+		go func() { cancellations <- maintenanceStatus(h, h.adminToken, "POST", open+"/cancel", cancel) }()
+	}
+	a, b := <-cancellations, <-cancellations
+	if !((a == 200 && b == 409) || (a == 409 && b == 200)) {
+		t.Fatalf("cancellation cancellations %d and %d", a, b)
+	}
+	request("POST", open+"/cancel", cancel, 409)
+	assertField(t, dataArray(t, request("GET", stock(warehouseID), nil, 200))[0], "quantity", 9)
+	assertField(t, dataArray(t, request("GET", stock(sites[0]), nil, 200))[0], "quantity", 1)
 }
 
 func maintenanceStatus(h *integrationHarness, token, method, path string, body any) int {

@@ -1,3 +1,4 @@
+import { isStaleEdit } from "../../lib/api/client";
 import { activeArchived } from "../../components/shared/listFacetOptions";
 import { ListFilters, ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
@@ -48,6 +49,7 @@ type CompanyEditor =
   | {
       mode: "create" | "edit";
       id?: string;
+      updated_at?: string;
       company_code: string;
       company_name: string;
       company_kind: HRAdminCompanyKind;
@@ -215,7 +217,7 @@ function ArchiveCompanyModal({
 
 export function HRAdminCompaniesPage() {
   const queryClient = useQueryClient();
-  const { success } = useFlashbar();
+  const { success, error } = useFlashbar();
   const { getProductRole } = useAuth();
   const hrRole = getProductRole("HR_ADMIN");
   const canWrite = hrRole === "ADMIN" || hrRole === "USER";
@@ -251,7 +253,7 @@ export function HRAdminCompaniesPage() {
   const saveCompanyMutation = useMutation<unknown, Error, NonNullable<CompanyEditor>>({
     mutationFn: (draft) =>
       draft.mode === "edit" && draft.id
-        ? updateHRAdminCompany(draft.id, toCompanyInput(draft))
+        ? updateHRAdminCompany(draft.id, { ...toCompanyInput(draft), updated_at: draft.updated_at })
         : createHRAdminCompany(toCompanyInput(draft)),
     onSuccess: (_response, draft) => {
       setEditor(null);
@@ -263,6 +265,12 @@ export function HRAdminCompaniesPage() {
       void invalidateCompanies();
     },
     onError: (mutationError: Error) => {
+      if (isStaleEdit(mutationError)) {
+        setEditor(null);
+        void queryClient.invalidateQueries({ queryKey: ["hr-admin"] });
+        error("Changes not saved", mutationError.message);
+        return;
+      }
       setModalError(mutationError.message);
     },
   });
@@ -289,6 +297,7 @@ export function HRAdminCompaniesPage() {
       setEditor({
         mode: "edit",
         id: item.company_id,
+        updated_at: String(item.updated_at),
         company_code: item.company_code || "",
         company_name: item.company_name,
         company_kind: item.company_kind,

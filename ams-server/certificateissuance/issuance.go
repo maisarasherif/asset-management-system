@@ -344,7 +344,7 @@ func (s Issuances) publish(ctx context.Context, row db.CertificateIssuance, atte
 	if row.ExpiryDate.Valid {
 		expiry = &row.ExpiryDate.Time
 		// Existing certificate status conventions use calendar-day expiry.
-		today := time.Now().UTC().Truncate(24 * time.Hour)
+		today := time.Now().UTC().Add(4 * time.Hour).Truncate(24 * time.Hour)
 		if expiry.Before(today) {
 			status = "EXPIRED"
 		} else if !expiry.After(today.AddDate(0, 0, 30)) {

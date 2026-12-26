@@ -17,7 +17,7 @@ W4 and C3 introduce Archive for AMS certificates only. Staff use Create and Arch
 - **Protect the original component and asset.** Block hard deletion of certificates through the normal certificate workflow so callers use Archive. Block permanent deletion of a component that has archived certificates or retained inspection or audit history, including through its parent asset. Equipment without protected records can still be deleted when existing dependency checks pass. Enforce the retention rules in PostgreSQL so parent deletes cannot bypass them.
 - **C3 approval check.** Block Archive and deletion through a parent while an affected approval is waiting, processing or failed, or while an abandoned approval still requires storage cleanup. Identify the blocking certificate and approval and keep the existing recovery actions available. Staff finish or abandon the approval and complete any required cleanup of an unissued file before retrying Archive. Preserve abandoned approval records and reserved numbers. Archive retains stored evidence.
 
-The [original W4 finding](../../../docs/audits/bug-audit.md#L650) and [original C3 finding](../../../docs/audits/bug-audit.md#L406) describe the legacy behavior. The [certificate edit decision](./03-certificate-write.md) and the [inspection cycle decision](./16-inspection-cycle.md) govern concurrent saves and scans.
+The [original W4 finding](../../../docs/audits/bug-audit.md#L616) and [original C3 finding](../../../docs/audits/bug-audit.md#L406) describe the legacy behavior. The [certificate edit decision](./03-certificate-write.md) and the [inspection cycle decision](./16-inspection-cycle.md) govern concurrent saves and scans.
 
 ## Rollout
 

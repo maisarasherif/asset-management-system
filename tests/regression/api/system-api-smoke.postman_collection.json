@@ -1768,7 +1768,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.response.to.have.status(200);"
+                  "pm.response.to.have.status(200);",
+                  "pm.collectionVariables.set(\"editTimestamp61\", pm.response.json().updated_at);"
                 ]
               }
             }
@@ -1804,7 +1805,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"asset_id\": \"{{asset_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"scope_category_id\": \"{{scope_category_id}}\",\n  \"name\": \"Component Updated {{runSuffix}}\",\n  \"serial_number\": \"CMP-UPD-{{runSuffix}}\",\n  \"manufacturer\": \"Newman\",\n  \"description\": \"Updated component\",\n  \"location\": \"Deck B\",\n  \"assigned_project_id\": \"{{project_manual_2_id}}\",\n  \"expected_assigned_project_id\": \"{{project_manual_id}}\",\n  \"equipment_type\": \"Equipment\",\n  \"structure\": \"Fixed\",\n  \"model\": \"CMP-2\",\n  \"class\": \"B\",\n  \"class_code\": \"CMP-B\",\n  \"safety_critical\": \"NO\"\n}"
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp61}}\",\n  \"asset_id\": \"{{asset_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"scope_category_id\": \"{{scope_category_id}}\",\n  \"name\": \"Component Updated {{runSuffix}}\",\n  \"serial_number\": \"CMP-UPD-{{runSuffix}}\",\n  \"manufacturer\": \"Newman\",\n  \"description\": \"Updated component\",\n  \"location\": \"Deck B\",\n  \"assigned_project_id\": \"{{project_manual_2_id}}\",\n  \"expected_assigned_project_id\": \"{{project_manual_id}}\",\n  \"equipment_type\": \"Equipment\",\n  \"structure\": \"Fixed\",\n  \"model\": \"CMP-2\",\n  \"class\": \"B\",\n  \"class_code\": \"CMP-B\",\n  \"safety_critical\": \"NO\"\n}"
             },
             "url": "{{baseUrl}}/component/{{component_id}}"
           },
@@ -1815,6 +1816,56 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject stale edit after Update Component",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp61}}\",\n  \"asset_id\": \"{{asset_id}}\",\n  \"category_id\": \"{{category_id}}\",\n  \"scope_category_id\": \"{{scope_category_id}}\",\n  \"name\": \"Component Updated {{runSuffix}}\",\n  \"serial_number\": \"CMP-UPD-{{runSuffix}}\",\n  \"manufacturer\": \"Newman\",\n  \"description\": \"Updated component\",\n  \"location\": \"Deck B\",\n  \"assigned_project_id\": \"{{project_manual_2_id}}\",\n  \"expected_assigned_project_id\": \"{{project_manual_2_id}}\",\n  \"equipment_type\": \"Equipment\",\n  \"structure\": \"Fixed\",\n  \"model\": \"CMP-2\",\n  \"class\": \"B\",\n  \"class_code\": \"CMP-B\",\n  \"safety_critical\": \"NO\"\n}"
+            },
+            "url": "{{baseUrl}}/component/{{component_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Old form cannot overwrite the saved record', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('STALE_EDIT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Component",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/component/{{component_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.collectionVariables.set(\"editTimestamp61\", pm.response.json().updated_at);"
                 ]
               }
             }
@@ -1832,7 +1883,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"safety_critical\": \"YES\"\n}"
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp61}}\",\n  \"safety_critical\": \"YES\"\n}"
             },
             "url": "{{baseUrl}}/component/{{component_id}}"
           },
@@ -1843,6 +1894,37 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject stale edit after Patch Component",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp61}}\",\n  \"safety_critical\": \"YES\"\n}"
+            },
+            "url": "{{baseUrl}}/component/{{component_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Old form cannot overwrite the saved record', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('STALE_EDIT');",
+                  "});"
                 ]
               }
             }
@@ -2494,7 +2576,7 @@
                 "exec": [
                   "pm.response.to.have.status(200);",
                   "const body = pm.response.json();",
-                  "pm.expect(body.message).to.eql('certificate expiry scheduler run completed');",
+                  "pm.expect(body.summary.incomplete).to.equal(false); pm.expect(body.message).to.eql(body.summary.failed ? 'Completed with errors' : 'certificate expiry scheduler run completed');",
                   "pm.expect(body.processed_certificates).to.be.a('number');"
                 ]
               }

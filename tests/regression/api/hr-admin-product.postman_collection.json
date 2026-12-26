@@ -281,7 +281,8 @@
                   "pm.response.to.have.status(201);",
                   "const body = pm.response.json();",
                   "pm.expect(body.person_id).to.match(/^[0-9a-f-]{36}$/i);",
-                  "pm.collectionVariables.set('hr_user_person_id', body.person_id);"
+                  "pm.collectionVariables.set('hr_user_person_id', body.person_id);",
+                  "pm.collectionVariables.set(\"editTimestamp3\", pm.response.json().updated_at);"
                 ]
               }
             }
@@ -310,7 +311,7 @@
             "url": "{{baseUrl}}/hr-admin/persons/{{hr_user_person_id}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"person_code\": \"POSTMAN-HR-USER-{{runSuffix}}\",\n  \"full_name\": \"Postman HR User Person Updated {{runSuffix}}\",\n  \"department\": \"HR & Administration\",\n  \"role_title\": \"Coordinator\"\n}"
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp3}}\",\n  \"person_code\": \"POSTMAN-HR-USER-{{runSuffix}}\",\n  \"full_name\": \"Postman HR User Person Updated {{runSuffix}}\",\n  \"department\": \"HR & Administration\",\n  \"role_title\": \"Coordinator\"\n}"
             }
           },
           "event": [
@@ -1114,7 +1115,8 @@
                   "pm.response.to.have.status(201);",
                   "const body = pm.response.json();",
                   "pm.expect(body.person_id).to.be.a('string');",
-                  "pm.collectionVariables.set('hr_person_id', body.person_id);"
+                  "pm.collectionVariables.set('hr_person_id', body.person_id);",
+                  "pm.collectionVariables.set(\"editTimestamp28\", pm.response.json().updated_at);"
                 ]
               }
             }
@@ -1133,7 +1135,7 @@
             "url": "{{baseUrl}}/hr-admin/persons/{{hr_person_id}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"person_code\": \"POSTMAN-HRP-{{runSuffix}}\",\n  \"full_name\": \"Postman HR Person Updated {{runSuffix}}\",\n  \"department\": \"HR & Administration\",\n  \"role_title\": \"Senior Coordinator\"\n}"
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp28}}\",\n  \"person_code\": \"POSTMAN-HRP-{{runSuffix}}\",\n  \"full_name\": \"Postman HR Person Updated {{runSuffix}}\",\n  \"department\": \"HR & Administration\",\n  \"role_title\": \"Senior Coordinator\"\n}"
             }
           },
           "event": [
@@ -1143,6 +1145,37 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject stale edit after Update HR/Admin Person",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/persons/{{hr_person_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp28}}\",\n  \"person_code\": \"POSTMAN-HRP-{{runSuffix}}\",\n  \"full_name\": \"Postman HR Person Updated {{runSuffix}}\",\n  \"department\": \"HR & Administration\",\n  \"role_title\": \"Senior Coordinator\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Old form cannot overwrite the saved record', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('STALE_EDIT');",
+                  "});"
                 ]
               }
             }
@@ -1223,7 +1256,8 @@
                   "pm.response.to.have.status(201);",
                   "const body = pm.response.json();",
                   "pm.expect(body.vehicle_id).to.be.a('string');",
-                  "pm.collectionVariables.set('hr_vehicle_id', body.vehicle_id);"
+                  "pm.collectionVariables.set('hr_vehicle_id', body.vehicle_id);",
+                  "pm.collectionVariables.set(\"editTimestamp32\", pm.response.json().updated_at);"
                 ]
               }
             }
@@ -1242,7 +1276,7 @@
             "url": "{{baseUrl}}/hr-admin/vehicles/{{hr_vehicle_id}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"plate_number\": \"POSTMAN-VEH-{{runSuffix}}\",\n  \"make\": \"Toyota\",\n  \"model\": \"Hiace GL\",\n  \"vehicle_year\": 2024\n}"
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp32}}\",\n  \"plate_number\": \"POSTMAN-VEH-{{runSuffix}}\",\n  \"make\": \"Toyota\",\n  \"model\": \"Hiace GL\",\n  \"vehicle_year\": 2024\n}"
             }
           },
           "event": [
@@ -1252,6 +1286,37 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject stale edit after Update HR/Admin Vehicle",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/vehicles/{{hr_vehicle_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp32}}\",\n  \"plate_number\": \"POSTMAN-VEH-{{runSuffix}}\",\n  \"make\": \"Toyota\",\n  \"model\": \"Hiace GL\",\n  \"vehicle_year\": 2024\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Old form cannot overwrite the saved record', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('STALE_EDIT');",
+                  "});"
                 ]
               }
             }
@@ -1330,7 +1395,8 @@
                   "pm.response.to.have.status(201);",
                   "const body = pm.response.json();",
                   "pm.expect(body.company_id).to.be.a('string');",
-                  "pm.collectionVariables.set('hr_company_id', body.company_id);"
+                  "pm.collectionVariables.set('hr_company_id', body.company_id);",
+                  "pm.collectionVariables.set(\"editTimestamp36\", pm.response.json().updated_at);"
                 ]
               }
             }
@@ -1349,7 +1415,7 @@
             "url": "{{baseUrl}}/hr-admin/companies/{{hr_company_id}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"company_code\": \"POSTMAN-HRC-{{runSuffix}}\",\n  \"company_name\": \"Postman HR Company Updated {{runSuffix}}\",\n  \"company_kind\": \"OFFICE\",\n  \"location\": \"Abu Dhabi\"\n}"
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp36}}\",\n  \"company_code\": \"POSTMAN-HRC-{{runSuffix}}\",\n  \"company_name\": \"Postman HR Company Updated {{runSuffix}}\",\n  \"company_kind\": \"OFFICE\",\n  \"location\": \"Abu Dhabi\"\n}"
             }
           },
           "event": [
@@ -1359,6 +1425,37 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject stale edit after Update HR/Admin Company",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/companies/{{hr_company_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp36}}\",\n  \"company_code\": \"POSTMAN-HRC-{{runSuffix}}\",\n  \"company_name\": \"Postman HR Company Updated {{runSuffix}}\",\n  \"company_kind\": \"OFFICE\",\n  \"location\": \"Abu Dhabi\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Old form cannot overwrite the saved record', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('STALE_EDIT');",
+                  "});"
                 ]
               }
             }
@@ -3524,7 +3621,10 @@
                   "pm.test('HR/Admin scheduler runs and processes due record', function () {",
                   "  pm.response.to.have.status(200);",
                   "  const body = pm.response.json();",
-                  "  pm.expect(body.message).to.eql('HR/Admin reminder scheduler run completed');",
+                  "  pm.expect(body.summary.incomplete).to.equal(false);",
+                  "  pm.expect(body.summary.queued).to.be.a(\"number\");",
+                  "  pm.expect(body.summary.failed).to.be.a(\"number\");",
+                  "  if (body.summary.failed) pm.expect(body.message).to.equal(\"Completed with errors\");",
                   "  pm.expect(body.processed_records).to.be.at.least(1);",
                   "});"
                 ]
@@ -3742,7 +3842,8 @@
                   "  pm.expect(body.current_version.document_number).to.equal(null);",
                   "  pm.collectionVariables.set('matrix_record_id', body.record.record_id);",
                   "  pm.collectionVariables.set('matrix_original_version_id', body.current_version.version_id);",
-                  "});"
+                  "});",
+                  "pm.collectionVariables.set(\"editTimestamp114\", pm.response.json().current_version.updated_at);"
                 ]
               }
             }
@@ -3989,7 +4090,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"document_number\": \" 00022468 \"\n}"
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp114}}\",\n  \"document_number\": \" 00022468 \"\n}"
             }
           },
           "event": [
@@ -4001,6 +4102,44 @@
                   "pm.test(\"Correct a number on the existing issued version\", function () {",
                   "  pm.response.to.have.status(204);",
                   "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject an overlapping document number correction",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{matrix_record_id}}/versions/{{matrix_original_version_id}}/document-number",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp114}}\",\n  \"document_number\": \" 00022468 \"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Stale correction rejected\", () => pm.response.to.have.status(409));"
                 ]
               }
             }
@@ -4330,7 +4469,8 @@
                   "  pm.expect(body.version_number).to.equal(2);",
                   "  pm.expect(body.document_number).to.equal('00033779');",
                   "  pm.collectionVariables.set('matrix_new_version_id', body.version_id);",
-                  "});"
+                  "});",
+                  "pm.collectionVariables.set(\"editTimestamp129\", pm.response.json().updated_at);"
                 ]
               }
             }
@@ -4359,7 +4499,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"document_number\": \"STALE\"\n}"
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp114}}\",\n  \"document_number\": \"STALE\"\n}"
             }
           },
           "event": [
@@ -4443,7 +4583,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"document_number\": \"\"\n}"
+              "raw": "{\n  \"updated_at\": \"{{editTimestamp129}}\",\n  \"document_number\": \"\"\n}"
             }
           },
           "event": [

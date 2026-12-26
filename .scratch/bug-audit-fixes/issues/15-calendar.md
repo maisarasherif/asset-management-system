@@ -19,10 +19,10 @@ Freeze the clock on either side of Dubai midnight and test day 30, day zero and 
 
 **Planning references**
 
-- [The same one-month validity produces different expiry dates](../../../docs/audits/bug-audit.md#L511) · High (D1)
-- [The expiring endpoint omits today's certificates and returns stale statuses](../../../docs/audits/bug-audit.md#L529) · Medium (D2)
-- [Dubai midnight changes the showcase and inspections before the dashboard](../../../docs/audits/bug-audit.md#L544) · Medium (D3)
-- [Calendar dates display one day early west of UTC](../../../docs/audits/bug-audit.md#L565) · Medium (D4)
+- [The same one-month validity produces different expiry dates](../../../docs/audits/bug-audit.md#L477) · High (D1)
+- [The expiring endpoint omits today's certificates and returns stale statuses](../../../docs/audits/bug-audit.md#L495) · Medium (D2)
+- [Dubai midnight changes the showcase and inspections before the dashboard](../../../docs/audits/bug-audit.md#L510) · Medium (D3)
+- [Calendar dates display one day early west of UTC](../../../docs/audits/bug-audit.md#L531) · Medium (D4)
 
 ## Comments
 

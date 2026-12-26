@@ -201,10 +201,10 @@ export function getComplianceDocumentNumber(recordId: string, signal: AbortSigna
   return apiRequest<ComplianceDocumentNumber>(`/v1/hr-admin/compliance-records/${recordId}/document-number`, { signal });
 }
 
-export function correctComplianceDocumentNumber(recordId: string, versionId: string, documentNumber: string) {
+export function correctComplianceDocumentNumber(recordId: string, versionId: string, documentNumber: string, updated_at: string) {
   return apiRequest<void>(`/v1/hr-admin/compliance-records/${recordId}/versions/${versionId}/document-number`, {
     method: "PUT",
-    body: JSON.stringify({ document_number: documentNumber }),
+    body: JSON.stringify({ document_number: documentNumber, updated_at }),
   }, { responseMode: "void" });
 }
 

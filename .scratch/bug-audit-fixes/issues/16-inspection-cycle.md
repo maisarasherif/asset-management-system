@@ -11,16 +11,15 @@ Blocked by: [Protect published renewals from overlapping certificate edits](./03
 
 Which inspection belongs to a publication if the scanner creates work after publication starts but before the certificate update?
 
-Define ordering across the scanner, certificate lock, completion trigger and next-cycle creation. Include a short-lived renewal already inside the next due window, a retry, and a successful maintenance scan that starts before midnight and ends after it. When must a catch-up pass run?
+Define ordering across the scanner, certificate lock, completion trigger and next-cycle creation. Include a short-lived renewal already inside the next due window and a retry.
 
 **Proposed phase 2 regression check**
 
-Force both lock orderings using two database connections. Expect one completed prior cycle and only legitimately due new work. Cross Dubai midnight with the last asset locked and assert newly due plans and inspections appear.
+Force both lock orderings using two database connections. Expect one completed prior cycle and only legitimately due new work.
 
 **Planning references**
 
-- [An inspection opened during publication can survive the renewal](../../../docs/audits/bug-audit.md#L633) · High (W3)
-- [A successful scan spanning midnight can skip an entire day](../../../docs/audits/bug-audit.md#L668) · Medium (W5)
+- [An inspection opened during publication can survive the renewal](../../../docs/audits/bug-audit.md#L599) · High (W3)
 
 ## Comments
 
@@ -37,13 +36,12 @@ Successful publication closes the inspection for the old certificate period. The
 - Serialize inspection creation, publication and certificate archive on the certificate and recheck the current state after taking the lock. During publication, identify the existing open work order by ID before updating the certificate. Close that order and link it to the completed issuance in the same transaction as the document and date changes. Work order identity determines which cycle closes. Preserve the sequence of recorded timestamps independently. If there is no open order to close, publish without inventing a completed inspection. [Current publication sequence](../../../ams-server/certificateissuance/issuance.go#L318), [current inspection triggers](../../../ams-server/db/migrations/000060_shared_work_orders.up.sql#L41)
 - Evaluate the newly published certificate after closing the prior order. Open at most one successor immediately when it is due under the existing 30-day rule. A failed publication leaves current work intact, and a replay of a completed issuance leaves the successor untouched. A scanner that waited for publication or archive must recheck the current certificate before creating work. The unique constraint on active inspections remains the last line of protection against duplicate work. [Inspection creation](../../../ams-server/db/migrations/000060_shared_work_orders.up.sql#L19), [certificate revision decision](./03-certificate-write.md)
 - Record cancellation for any open or in-progress inspection when archiving its certificate. Retain the original equipment and due date, cancellation reason, actor and timestamp. Scans must recheck that the certificate is active after acquiring the lock. Completing an inspection still requires successful issuance. [Inspection history decision](./04-inspection-history.md), [current inspection actions](../../../ams-server/controllers/maintenanceController.go#L213)
-- Use one Dubai date throughout a maintenance and inspection scan. If a successful background pass finishes on a later Dubai date, run a full catch-up pass with the new date before sleeping. Keep passes sequential and retain the existing error backoff. The manual endpoint reports its single pass for the date it captured. [Current scan loop](../../../ams-server/maintenance/plans.go#L154), [calendar decision](./15-calendar.md)
 
 #### Rollout and regression evidence
 
-1. Use one protected publication path for all serving instances. Deploy the updated scanner and archive checks before relying on cancellation or the catch-up pass. A fallback must retain work order identity and archive checks or pause the affected operations.
+1. Use one protected publication path for all serving instances. Deploy the archive checks before relying on cancellation. A fallback must retain work order identity and archive checks or pause the affected operations.
 2. In Go and PostgreSQL, force both lock orderings between publication and scanning. Check that the correct prior job closes even when transaction timestamps suggest a different order. Test a replacement outside the window and one expiring within seven days, publication failure and retry, replay and certificate archive racing a scan. Verify at most one active inspection and stable historical IDs and issuance links. [Shared work-order tests](../../../ams-server/shared_work_orders_integration_test.go)
-3. Cross Dubai midnight while the last pre-midnight asset is blocked. Verify the background catch-up finds a newly due plan and inspection on untouched equipment and that repeated passes create no duplicate work. In Newman and Playwright, verify the new work order number after a short renewal and cancellation history after archive. Extend the [maintenance integration tests](../../../ams-server/maintenance_integration_test.go), [shared work-order API suite](../../../tests/regression/api/shared-work-orders.postman_collection.json) and [browser suite](../../../tests/regression/e2e/shared-work-orders.spec.ts).
+3. In Newman and Playwright, verify the new work order number after a short renewal and cancellation history after archive. Extend the [maintenance integration tests](../../../ams-server/maintenance_integration_test.go), [shared work-order API suite](../../../tests/regression/api/shared-work-orders.postman_collection.json) and [browser suite](../../../tests/regression/e2e/shared-work-orders.spec.ts).
 
 #### Effect on other decisions
 

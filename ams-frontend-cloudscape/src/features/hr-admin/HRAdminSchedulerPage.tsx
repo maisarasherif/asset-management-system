@@ -96,10 +96,9 @@ export function HRAdminSchedulerPage() {
     onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: ["hr-admin", "scheduler"] });
       await queryClient.invalidateQueries({ queryKey: ["hr-admin", "renewal-queue"] });
-      success(
-        "HR/Admin scheduler run completed",
-        `${response.processed_records} record${response.processed_records === 1 ? "" : "s"} processed.`
-      );
+      const { eligible, queued, skipped, failed, unconfirmed, incomplete } = response.summary;
+      const notify = incomplete || failed ? error : success;
+      notify(response.message, `Eligible records: ${eligible} · Queued: ${queued} · Skipped: ${skipped} · Failed: ${failed} · Unconfirmed: ${unconfirmed}`);
     },
     onError: (mutationError: Error) => {
       error("HR/Admin scheduler run failed", mutationError.message);

@@ -141,7 +141,9 @@ const countSearchClientAssetComponents = `-- name: CountSearchClientAssetCompone
 SELECT COUNT(*)
 FROM components c
 LEFT JOIN categories cat ON cat.category_id = c.category_id
-LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
+LEFT JOIN catalog_scope_categories sc ON sc.scope_category_id = c.scope_category_id
+LEFT JOIN catalog_scope_main_categories sm ON sm.scope_id = sc.scope_id AND sm.main_category_id = sc.main_category_id
+LEFT JOIN main_categories mc ON mc.main_category_id = COALESCE(sc.main_category_id, cat.main_category_id)
 WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
@@ -524,7 +526,9 @@ SELECT
     project_assignment_label(c.assigned_project_id, c.assigned_project)::text AS assigned_project
 FROM components c
 LEFT JOIN categories cat ON cat.category_id = c.category_id
-LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
+LEFT JOIN catalog_scope_categories sc ON sc.scope_category_id = c.scope_category_id
+LEFT JOIN catalog_scope_main_categories sm ON sm.scope_id = sc.scope_id AND sm.main_category_id = sc.main_category_id
+LEFT JOIN main_categories mc ON mc.main_category_id = COALESCE(sc.main_category_id, cat.main_category_id)
 WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
@@ -538,7 +542,9 @@ WHERE c.asset_id = $1
         AND p.status = 'ACTIVE'
         AND u.status = 'ACTIVE'
   )
-ORDER BY c.created_at DESC
+ORDER BY COALESCE(sm.sort_order, mc.sort_order) NULLS LAST, mc.main_category_id, sc.scope_id,
+    COALESCE(sc.sort_order, cat.sort_order) NULLS LAST, COALESCE(c.scope_category_id, c.category_id),
+    c.created_at DESC, c.component_id
 `
 
 type GetClientComponentsByAssetParams struct {
@@ -839,7 +845,9 @@ SELECT
     project_assignment_label(c.assigned_project_id, c.assigned_project)::text AS assigned_project
 FROM components c
 LEFT JOIN categories cat ON cat.category_id = c.category_id
-LEFT JOIN main_categories mc ON mc.main_category_id = cat.main_category_id
+LEFT JOIN catalog_scope_categories sc ON sc.scope_category_id = c.scope_category_id
+LEFT JOIN catalog_scope_main_categories sm ON sm.scope_id = sc.scope_id AND sm.main_category_id = sc.main_category_id
+LEFT JOIN main_categories mc ON mc.main_category_id = COALESCE(sc.main_category_id, cat.main_category_id)
 WHERE c.asset_id = $1
   AND EXISTS (
       SELECT 1
@@ -856,7 +864,9 @@ WHERE c.asset_id = $1
   AND strpos(lower(concat_ws(' ', c.display_id, c.name, c.serial_number, c.manufacturer, cat.category_name)), lower($3::text)) > 0
   AND ($4::text = '' OR c.component_kind = $4)
   AND ($5::uuid = '00000000-0000-0000-0000-000000000000' OR c.category_id = $5 OR c.scope_category_id = $5)
-ORDER BY c.created_at DESC, c.component_id
+ORDER BY COALESCE(sm.sort_order, mc.sort_order) NULLS LAST, mc.main_category_id, sc.scope_id,
+    COALESCE(sc.sort_order, cat.sort_order) NULLS LAST, COALESCE(c.scope_category_id, c.category_id),
+    c.created_at DESC, c.component_id
 LIMIT $7 OFFSET $6
 `
 

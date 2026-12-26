@@ -43,3 +43,17 @@ func TestComputeCertificateStatusAtUsesCalendarDates(t *testing.T) {
 		})
 	}
 }
+
+func TestCertificateDubaiMidnight(t *testing.T) {
+	expiry := time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC)
+	for _, offset := range []int{0, 31} {
+		now := expiry.AddDate(0, 0, -offset).Add(20 * time.Hour)
+		before, after := "EXPIRING_SOON", "EXPIRED"
+		if offset == 31 {
+			before, after = "VALID", "EXPIRING_SOON"
+		}
+		if computeCertificateStatusAt(expiry, now.Add(-time.Second)) != before || computeCertificateStatusAt(expiry, now) != after {
+			t.Fatalf("wrong status across %v", now)
+		}
+	}
+}

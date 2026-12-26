@@ -154,3 +154,45 @@ func (s Service) CorrectUsage(ctx context.Context, actor, id uuid.UUID, input dt
 		return usage, err
 	})
 }
+
+// The caller holds the work order lock until cancellation and all credits commit.
+func returnParts(ctx context.Context, q *db.Queries, actor, order uuid.UUID, returns []dto.PartReturn) error {
+	seen := make(map[uuid.UUID]bool)
+	for _, r := range returns {
+		if seen[r.UsageID] || r.Quantity < 0 {
+			return InputError("Provide one nonnegative return per usage entry")
+		}
+		seen[r.UsageID] = true
+		u, err := q.GetMaintenanceUsage(ctx, r.UsageID)
+		if missing(err) || err == nil && u.WorkOrderID != order {
+			return InputError("Select usage from this work order")
+		}
+		if err != nil {
+			return err
+		}
+		if u.Version != r.Version {
+			return Conflict("Usage changed. Reopen the cancellation and try again")
+		}
+		if r.Quantity > u.Quantity {
+			return InputError("Returned quantity exceeds recorded usage")
+		}
+		if r.Quantity == 0 {
+			continue
+		}
+		stock, err := q.LockMaintenanceStock(ctx, db.LockMaintenanceStockParams{StoreID: u.StoreID, PartID: u.PartID})
+		if err != nil {
+			return err
+		}
+		if r.Quantity > math.MaxInt64-stock.Quantity {
+			return Conflict("Return exceeds the stock balance limit")
+		}
+		u, err = q.SaveMaintenanceUsage(ctx, db.SaveMaintenanceUsageParams{UsageID: u.UsageID, Quantity: u.Quantity - r.Quantity})
+		if err != nil {
+			return err
+		}
+		if _, err = changeStock(ctx, q, stock, stock.Quantity+r.Quantity, db.CreateMaintenanceStockChangeParams{ChangeID: uuid.New(), UsageID: &u.UsageID, ResultingUsage: &u.Quantity, Reason: "Work order cancellation return", ChangedBy: &actor}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

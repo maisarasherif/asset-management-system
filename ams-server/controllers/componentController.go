@@ -248,6 +248,9 @@ func UpdateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			}
 			return
 		}
+		if !checkComponentEdit(c, existing.UpdatedAt, input.UpdatedAt) {
+			return
+		}
 		if existing.ComponentKind == "SELF" {
 			c.JSON(http.StatusConflict, gin.H{"error": "equipment bridge components cannot be edited directly"})
 			return
@@ -263,7 +266,7 @@ func UpdateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		rows, err := queries.UpdateComponent(ctx, db.UpdateComponentParams{
+		rows, err := queries.UpdateComponent(ctx, db.UpdateComponentParams{ExpectedUpdatedAt: input.UpdatedAt,
 			CategoryID:        &categoryID,
 			ScopeCategoryID:   &scopeCategoryID,
 			Name:              input.Name,
@@ -288,7 +291,7 @@ func UpdateComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "component not found"})
+			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This record has changed. Reopen it and try again."})
 			return
 		}
 
@@ -384,6 +387,9 @@ func PatchComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			}
 			return
 		}
+		if !checkComponentEdit(c, existing.UpdatedAt, input.UpdatedAt) {
+			return
+		}
 		if existing.ComponentKind == "SELF" {
 			c.JSON(http.StatusConflict, gin.H{"error": "equipment bridge components cannot be edited directly"})
 			return
@@ -466,7 +472,7 @@ func PatchComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		rows, err := queries.UpdateComponent(ctx, db.UpdateComponentParams{
+		rows, err := queries.UpdateComponent(ctx, db.UpdateComponentParams{ExpectedUpdatedAt: input.UpdatedAt,
 			CategoryID:        &categoryID,
 			ScopeCategoryID:   &scopeCategoryID,
 			Name:              name,
@@ -491,7 +497,7 @@ func PatchComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 		if rows == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "component not found"})
+			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This record has changed. Reopen it and try again."})
 			return
 		}
 
@@ -501,6 +507,20 @@ func PatchComponent(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "component updated successfully"})
 	}
+}
+
+// Check before validating project changes so stale forms always receive the
+// same conflict. The SQL update also checks the timestamp atomically.
+func checkComponentEdit(c *gin.Context, current, expected time.Time) bool {
+	if expected.IsZero() {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Missing update timestamp. Reopen the form and try again."})
+		return false
+	}
+	if !current.Equal(expected) {
+		c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "This record has changed. Reopen it and try again."})
+		return false
+	}
+	return true
 }
 
 func lockComponentForEdit(ctx context.Context, queries *db.Queries, id uuid.UUID) (db.GetComponentByIDRow, error) {
