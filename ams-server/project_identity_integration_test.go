@@ -311,9 +311,9 @@ func TestProjectIdentityUpgradeKeepsUncertainAssignmentsUnlinked(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	migration := func(direction string) {
+	migration := func(name, direction string) {
 		t.Helper()
-		sql, err := os.ReadFile("db/migrations/000068_equipment_project_identity." + direction + ".sql")
+		sql, err := os.ReadFile("db/migrations/" + name + "." + direction + ".sql")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -321,13 +321,16 @@ func TestProjectIdentityUpgradeKeepsUncertainAssignmentsUnlinked(t *testing.T) {
 	}
 	suffix := uuid.NewString()
 	confirmedLabel, uncertainLabel := "Established "+suffix, "Recently reused "+suffix
-	migration("down")
+	// The visibility view depends on the project assignment column.
+	migration("000081_client_visible_assets", "down")
+	migration("000068_equipment_project_identity", "down")
 	exec("INSERT INTO projects (project_name, status, created_at) VALUES ($1, 'ARCHIVED', '2025-01-01'), ($2, 'ACTIVE', '2025-03-01')", confirmedLabel, uncertainLabel)
 	exec(`INSERT INTO assets (display_id, name, status, assigned_project, created_at)
 		VALUES ('AS-10001', 'Confirmed', 'ACTIVE', $1, '2025-02-01'),
 		       ('AS-10002', 'Review', 'ACTIVE', $2, '2025-02-01'),
 		       ('AS-10003', 'Warehouse', 'ACTIVE', '', '2025-02-01')`, confirmedLabel, uncertainLabel)
-	migration("up")
+	migration("000068_equipment_project_identity", "up")
+	migration("000081_client_visible_assets", "up")
 
 	for _, tc := range []struct {
 		name, label string

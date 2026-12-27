@@ -272,9 +272,9 @@ func TestProductUserManagementUpgrade(t *testing.T) {
 	hrID := createProductUser(t, h, h.adminToken, hrUsersPath, "upgrade-hr@example.com", "VIEWER")
 	legacy := createIntegrationUser(t, h.pool, "Legacy", "AMS", "upgrade-legacy@example.com", "legacy-password", "USER")
 
-	migration := func(direction string) string {
+	migration := func(name, direction string) string {
 		t.Helper()
-		contents, err := os.ReadFile("db/migrations/000069_single_product_access." + direction + ".sql")
+		contents, err := os.ReadFile("db/migrations/" + name + "." + direction + ".sql")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -299,12 +299,14 @@ func TestProductUserManagementUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer attempt.Rollback(ctx)
-		if _, err = attempt.Exec(ctx, migration("up")); err == nil || !strings.Contains(err.Error(), expected) {
+		if _, err = attempt.Exec(ctx, migration("000069_single_product_access", "up")); err == nil || !strings.Contains(err.Error(), expected) {
 			t.Fatalf("expected migration to refuse %s, got %v", expected, err)
 		}
 	}
 
-	exec(migration("down"))
+	// Remove the dependent view first, as a stepwise downgrade would.
+	exec(migration("000081_client_visible_assets", "down"))
+	exec(migration("000069_single_product_access", "down"))
 	exec("DELETE FROM product_access WHERE user_id = $1", legacy.UserID)
 	exec("UPDATE product_access SET status = 'SUSPENDED' WHERE user_id = $1", hrID)
 	rejectUpgrade("Review unassigned accounts")
@@ -315,7 +317,8 @@ func TestProductUserManagementUpgrade(t *testing.T) {
 	exec("UPDATE product_access SET product_role = 'VIEWER' WHERE user_id = $1", amsID)
 	rejectUpgrade("product_access_ams_role_check")
 	exec("UPDATE product_access SET product_role = 'CLIENT' WHERE user_id = $1", amsID)
-	exec(migration("up"))
+	exec(migration("000069_single_product_access", "up"))
+	exec(migration("000081_client_visible_assets", "up"))
 
 	for _, entry := range []struct{ id, product, role, status string }{
 		{amsID, "AMS", "CLIENT", "ACTIVE"},
