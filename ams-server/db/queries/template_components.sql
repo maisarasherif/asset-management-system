@@ -71,14 +71,14 @@ SELECT
     project_assignment_label(tc.assigned_project_id, tc.assigned_project)::text AS assigned_project,
     tc.assigned_project_id
 FROM template_components tc
-JOIN catalog_scope_categories csc ON csc.scope_category_id = tc.scope_category_id
-JOIN catalog_scope_main_categories csmc
+LEFT JOIN catalog_scope_categories csc ON csc.scope_category_id = tc.scope_category_id
+LEFT JOIN catalog_scope_main_categories csmc
   ON csmc.scope_id = csc.scope_id
  AND csmc.main_category_id = csc.main_category_id
 WHERE tc.template_id = $1
 ORDER BY
-    csmc.sort_order ASC,
-    csc.sort_order ASC,
+    csmc.sort_order ASC NULLS LAST,
+    csc.sort_order ASC NULLS LAST,
     tc.position ASC,
     tc.created_at ASC;
 

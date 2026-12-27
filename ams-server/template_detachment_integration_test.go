@@ -16,6 +16,96 @@ import (
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 )
 
+func TestTemplateSpinUpRejectsIncompleteLegacyCatalogPlacement(t *testing.T) {
+	h := setupIntegrationTest(t)
+	ctx := context.Background()
+	validParent := createMainCategoryWithSortOrder(t, h, "Valid parent", 1)
+	originalParent := createMainCategoryWithSortOrder(t, h, "Original parent", 2)
+	unmappedParent := createMainCategoryWithSortOrder(t, h, "Unmapped parent", 3)
+	validCategory := createCategory(t, h, validParent, "Valid category")
+	legacyCategory := createCategory(t, h, originalParent, "Legacy category")
+	testID := createTestType(t, h, "Legacy inspection", 12)
+	templateID := createTemplate(t, h, "Legacy catalog template")
+	configPath := "/v1/template/" + templateID + "/configuration"
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPut, configPath, map[string]any{
+		"version": 1,
+		"components": []map[string]any{
+			templateComponentPayload(validCategory, "Valid part", []string{testID}),
+			templateComponentPayload(legacyCategory, "Legacy part", []string{testID}),
+		},
+	}, http.StatusOK)
+	create := func(name string) map[string]any {
+		return map[string]any{"name": name, "status": "ACTIVE", "template_id": templateID}
+	}
+	existing := createAsset(t, h, create("Existing complete asset"))
+	queries := db.New(h.pool)
+	existingID := uuid.MustParse(stringField(t, existing, "asset_id"))
+	existingSheet, err := queries.GetAssetComponentCertificateSheetRows(ctx, existingID)
+	if err != nil || len(existingSheet) != 2 {
+		t.Fatalf("expected two copied tests before upgrade, got %+v: %v", existingSheet, err)
+	}
+
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrate := func(file string) {
+		t.Helper()
+		body, err := os.ReadFile("db/migrations/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(body))
+	}
+	migrate("000080_verify_template_spinup.down.sql")
+	migrate("000078_catalog_parent.down.sql")
+	exec("DELETE FROM catalog_scope_main_categories WHERE main_category_id = $1", unmappedParent)
+	exec("UPDATE catalog_scope_categories SET main_category_id = $1 WHERE category_id = $2", unmappedParent, legacyCategory)
+	migrate("000078_catalog_parent.up.sql")
+	migrate("000080_verify_template_spinup.up.sql")
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	config := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, configPath+"?include_version=true", nil, http.StatusOK))
+	members, ok := config["components"].([]any)
+	if !ok || len(members) != 2 {
+		t.Fatalf("configuration omitted stored members: %+v", config)
+	}
+	legacy := objectField(t, map[string]any{"part": members[1]}, "part")
+	assertField(t, legacy, "name", "Legacy part")
+	if tests, ok := legacy["tests"].([]any); !ok || len(tests) != 1 {
+		t.Fatalf("configuration omitted the legacy part's test: %+v", legacy)
+	}
+	badName := "Rejected partial asset"
+	rejected := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/asset", create(badName), http.StatusConflict))
+	if !strings.Contains(stringField(t, rejected, "error"), stringField(t, legacy, "display_id")) {
+		t.Fatalf("conflict did not identify the legacy component: %+v", rejected)
+	}
+	var assets int
+	if err := h.pool.QueryRow(ctx, "SELECT count(*) FROM assets WHERE template_id = $1", templateID).Scan(&assets); err != nil || assets != 1 {
+		t.Fatalf("partial spin-up must leave only the original asset, got %d: %v", assets, err)
+	}
+	if _, err := h.pool.Exec(ctx, "UPDATE catalog_scope_categories SET main_category_id = $1 WHERE category_id = $2", originalParent, legacyCategory); err != nil {
+		t.Fatal(err)
+	}
+	repaired := createAsset(t, h, create(badName))
+	repairedID := uuid.MustParse(stringField(t, repaired, "asset_id"))
+	if rows, err := queries.GetAssetComponentCertificateSheetRows(ctx, repairedID); err != nil || len(rows) != 2 {
+		t.Fatalf("expected both tests to copy after repair, got %+v: %v", rows, err)
+	}
+	if rows, err := queries.GetAssetComponentCertificateSheetRows(ctx, existingID); err != nil || !reflect.DeepEqual(rows, existingSheet) {
+		t.Fatalf("existing asset changed during rejection or repair: %+v, %v", rows, err)
+	}
+}
+
 func TestTemplateDetachmentKeepsExistingAssetAndRenewal(t *testing.T) {
 	h := setupIntegrationTest(t)
 	ctx := context.Background()

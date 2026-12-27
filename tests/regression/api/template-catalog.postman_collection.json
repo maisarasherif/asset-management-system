@@ -1089,6 +1089,90 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Intentionally empty template spin-up",
+      "item": [
+        {
+          "name": "Create an intentionally empty template",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/template",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"template_name\":\"Empty spin-up {{suffix}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Empty template created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('emptyTemplate', pm.response.json().template_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create equipment from the empty template",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/asset",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Empty spin-up {{suffix}}\",\"status\":\"ACTIVE\",\"template_id\":\"{{emptyTemplate}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Empty template can be copied', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('emptyTemplateAsset', pm.response.json().asset_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check empty spin-up did not create component slots",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/components/asset/{{emptyTemplateAsset}}?component_kind=NORMAL"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('No components were fabricated', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().meta.total).to.equal(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

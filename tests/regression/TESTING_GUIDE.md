@@ -2141,4 +2141,43 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Newman](./api/shared-work-orders.postman_collection.json) creates its own equipment, pending Inspection and signer. It confirms that a short renewal closes that Inspection and that replay leaves the successor open.
 - [Playwright](./e2e/shared-work-orders.spec.ts) publishes external evidence on isolated equipment, verifies both IDs through the register and opens each Work Order to check its status. Generated renewal and publication rollback remain covered by their focused suites.
 
+Fedora focused run `run.ctkqDU` exited 0. Go passed 13 tests with zero failures or skips, both selected Newman collections passed, and Playwright passed all seven tests, including the short-renewal successor case. Cleanup removed 53 journaled storage objects and dropped the isolated database. The runner evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.ctkqDU`.
+
 The runner already includes both collections by default and both browser specs in the `maintenance-final` profile. Before deployment, run the broad `maintenance-final` gate with empty `GO_TEST_RUN`, `NEWMAN_COLLECTIONS` and `E2E_SPECS`, and keep the maintenance upgrade rehearsal enabled. Apply migration 79 before deploying the updated Go query. The database keeps responsibility for closing the prior Inspection, including during an application rollback. Leave the corrected migration in place when reverting the application so the old timestamp filter does not return.
+
+## Template spin-up completeness
+
+Migration 80 verifies that every stored template component and test has a matching installed row and copied position before the Asset transaction commits. Template reads keep legacy members visible even when their catalog parent placement is unresolved. An incomplete copy responds with HTTP 409 and identifies the first affected template member. Empty templates remain valid.
+
+Before any production correction, use the following inventory in a PostgreSQL client connected with read-only access. It lists each affected template component and the number of tests at risk. Review the catalog scope and parent IDs with the catalog owner. Apply migration 80 before rolling out the API. Keep migration 80 in place during application rollback to protect Asset creation.
+
+```sql
+BEGIN READ ONLY;
+SELECT tc.template_id, tc.template_component_id, tc.display_id, tc.name,
+       csc.scope_id, tc.scope_category_id, csc.main_category_id,
+       count(tct.template_component_test_id) AS affected_tests
+FROM template_components tc
+LEFT JOIN catalog_scope_categories csc USING (scope_category_id)
+LEFT JOIN catalog_scope_main_categories parent
+       ON parent.scope_id = csc.scope_id AND parent.main_category_id = csc.main_category_id
+LEFT JOIN template_component_tests tct USING (template_component_id)
+WHERE parent.scope_id IS NULL
+GROUP BY tc.template_id, tc.template_component_id, tc.display_id, tc.name,
+         csc.scope_id, tc.scope_category_id, csc.main_category_id
+ORDER BY tc.template_id, tc.display_id;
+COMMIT;
+```
+
+Run the following from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestTemplateSpinUp|TestTemplateDetachment|TestTemplateConfiguration|TestPredeploymentUpgrade77And78' \
+NEWMAN_COLLECTIONS='tests/regression/api/template-catalog.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/template_detachment_integration_test.go) models a legacy placement committed before migration 78. It verifies that the editor sees both stored members, that migration 80 rejects the partial copy without leaving an Asset, and that both components and tests can be copied after repair. It also checks the Asset created before the change.
+- [Newman](./api/template-catalog.postman_collection.json) and [Playwright](./e2e/template-catalog.spec.ts) exercise valid spin-up, including an empty template. Public routes enforce current catalog placement constraints. The Go fixture supplies the legacy failure case directly in disposable PostgreSQL.
+- The template collection remains in the default Newman set and the browser spec remains in the extended profiles. Use the broad `maintenance-final` gate before deployment.

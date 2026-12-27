@@ -252,6 +252,21 @@ test.describe("template and catalog browser flow", () => {
     expect(certificates).toMatchObject([{ test_id: testType.test_id, status: "PENDING" }]);
   });
 
+  test("equipment created from an intentionally empty template opens without component slots", async ({ page, request }) => {
+    const token = await signInForMaintenance(page);
+    const name = `Empty template equipment ${Date.now()}`;
+    const template = await requestMaintenance<{ template_id: string }>(request, token, "/template", {
+      method: "POST", status: 201, data: { template_name: name },
+    });
+    expect(await getTemplateConfiguration(request, token, template.template_id)).toEqual([]);
+    const asset = await requestMaintenance<{ asset_id: string }>(request, token, "/asset", {
+      method: "POST", status: 201, data: { name, status: "ACTIVE", template_id: template.template_id },
+    });
+    await page.goto(`/assets/${asset.asset_id}`);
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    expect(await getPaginated(request, token, `/components/asset/${asset.asset_id}?component_kind=NORMAL`)).toEqual([]);
+  });
+
   test("catalog save conflict leaves the shared name unchanged", async ({ page, request }) => {
     const token = await signInForMaintenance(page);
     const suffix = Date.now();

@@ -11,6 +11,7 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
@@ -245,6 +246,11 @@ func AddAsset(pool *pgxpool.Pool) gin.HandlerFunc {
 			}
 
 			if err := utils.SpinUpAssetFromTemplate(ctx, tx, asset.AssetID, lockedTemplateID); err != nil {
+				var pgErr *pgconn.PgError
+				if errors.As(err, &pgErr) && pgErr.ConstraintName == "template_spinup_incomplete" {
+					c.JSON(http.StatusConflict, gin.H{"error": pgErr.Message})
+					return
+				}
 				logger.Log.Error().
 					Err(err).
 					Str("asset_id", asset.AssetID.String()).
