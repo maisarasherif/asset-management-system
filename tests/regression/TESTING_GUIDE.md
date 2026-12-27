@@ -2185,3 +2185,23 @@ bash tests/regression/run-vps-isolated-tests.sh
 The focused Fedora run `run.7X6r2u` passed four browser tests and failed the empty-template heading assertion. The failure snapshot showed the requested Asset, zero components and the empty state. The page adds its availability tag to the heading's accessible name. The corrected test checks the Asset name within the level-one heading and asserts the empty state directly, then confirms the component list through the API.
 
 Local Windows run `run.5qOmoL` passed 11 Go tests and all 41 Newman assertions. It reproduced the same browser locator failure, with four other Playwright tests passing. The isolated browser rerun `run.f3hhwP` passed the corrected empty-template test and exited 0. Both runs completed database and storage cleanup.
+
+Fedora VPS rerun `run.baK0xh` passed all selected checks after the locator correction. Go passed 11 tests with zero failures or skips, and Newman and Playwright both passed. Storage cleanup found zero journaled objects, the runner dropped the isolated database, and the run exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.baK0xh`.
+
+## Stock lock ordering during Work Order cancellation
+
+Cancellation validates each usage entry while holding the Work Order lock. It then locks each affected balance once in store and part order. Separate returns to the same balance use the updated quantity and retain their own audit entries. A repeated cancellation still returns HTTP 409.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestMaintenanceCancellationLocksSharedStockInOrder|TestMaintenanceInventoryTransactions' \
+NEWMAN_COLLECTIONS='tests/regression/api/spare-parts-inventory.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/spare-parts-inventory.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/maintenance_integration_test.go) holds the first stock row while cancellations on different Assets submit opposite orders. Both must wait before locking the second row. It also checks a stale final entry, two entries sharing a balance, final stock, one audit credit per return, and replay.
+- [Newman](./api/spare-parts-inventory.postman_collection.json) returns two usage entries to the same Warehouse balance and checks the net balance after replay. [Playwright](./e2e/spare-parts-inventory.spec.ts) enters two returns for the same worksite balance in the cancellation dialog and checks the final count and both history entries.
+- The existing runner already includes this collection and the browser spec is in the `maintenance-final` profile. The lock ordering change uses the existing schema and queries.

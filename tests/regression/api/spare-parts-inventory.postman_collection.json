@@ -1146,7 +1146,41 @@
       ]
     },
     {
-      "name": "Cancel with a partial return",
+      "name": "Issue one more filter from the same warehouse balance",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/maintenance/work-orders/{{order}}/usage",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"request_id\":\"{{$guid}}\",\"store_id\":\"{{warehouse}}\",\"part_id\":\"{{part}}\",\"quantity\":1}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Second issue succeeds\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); throw new Error(\"Prerequisite failed\"); }",
+              "pm.collectionVariables.set(\"secondReturnUsage\", pm.response.json().usage_id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancel with two returns to the same balance",
       "request": {
         "method": "POST",
         "header": [
@@ -1162,7 +1196,7 @@
         "url": "{{baseUrl}}/maintenance/work-orders/{{order}}/cancel",
         "body": {
           "mode": "raw",
-          "raw": "{\"notes\":\"One returned\",\"returns\":[{\"usage_id\":\"{{usage}}\",\"version\":1,\"quantity\":1}]}"
+          "raw": "{\"notes\":\"Two returned\",\"returns\":[{\"usage_id\":\"{{usage}}\",\"version\":1,\"quantity\":1},{\"usage_id\":\"{{secondReturnUsage}}\",\"version\":1,\"quantity\":1}]}"
         }
       },
       "event": [
@@ -1171,9 +1205,9 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Cancel with a partial return\", () => {",
+              "pm.test(\"Cancel with two returns to the same balance\", () => {",
               "  pm.response.to.have.status(200);",
-              "",
+              "  pm.expect(pm.response.json().status).to.equal('CANCELLED');",
               "});"
             ]
           }
@@ -1197,7 +1231,7 @@
         "url": "{{baseUrl}}/maintenance/work-orders/{{order}}/cancel",
         "body": {
           "mode": "raw",
-          "raw": "{\"notes\":\"One returned\",\"returns\":[{\"usage_id\":\"{{usage}}\",\"version\":1,\"quantity\":1}]}"
+          "raw": "{\"notes\":\"Two returned\",\"returns\":[{\"usage_id\":\"{{usage}}\",\"version\":1,\"quantity\":1},{\"usage_id\":\"{{secondReturnUsage}}\",\"version\":1,\"quantity\":1}]}"
         }
       },
       "event": [
@@ -1216,7 +1250,7 @@
       ]
     },
     {
-      "name": "Confirm the original store received one filter",
+      "name": "Confirm the original store received both returns exactly once",
       "request": {
         "method": "GET",
         "header": [

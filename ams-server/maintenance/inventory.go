@@ -1,8 +1,10 @@
 package maintenance
 
 import (
+	"bytes"
 	"context"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -157,7 +159,14 @@ func (s Service) CorrectUsage(ctx context.Context, actor, id uuid.UUID, input dt
 
 // The caller holds the work order lock until cancellation and all credits commit.
 func returnParts(ctx context.Context, q *db.Queries, actor, order uuid.UUID, returns []dto.PartReturn) error {
-	seen := make(map[uuid.UUID]bool)
+	type partReturn struct {
+		usage    db.MaintenancePartUsage
+		quantity int64
+	}
+	seen := make(map[uuid.UUID]bool, len(returns))
+	credits := make([]partReturn, 0, len(returns))
+	var stockKeys []db.LockMaintenanceStockParams
+	stocks := make(map[db.LockMaintenanceStockParams]db.MaintenanceStock)
 	for _, r := range returns {
 		if seen[r.UsageID] || r.Quantity < 0 {
 			return InputError("Provide one nonnegative return per usage entry")
@@ -179,20 +188,49 @@ func returnParts(ctx context.Context, q *db.Queries, actor, order uuid.UUID, ret
 		if r.Quantity == 0 {
 			continue
 		}
-		stock, err := q.LockMaintenanceStock(ctx, db.LockMaintenanceStockParams{StoreID: u.StoreID, PartID: u.PartID})
+		credits = append(credits, partReturn{usage: u, quantity: r.Quantity})
+		key := db.LockMaintenanceStockParams{StoreID: u.StoreID, PartID: u.PartID}
+		if _, exists := stocks[key]; !exists {
+			stockKeys = append(stockKeys, key)
+			stocks[key] = db.MaintenanceStock{}
+		}
+	}
+
+	// Orders on different assets can share balances. Lock each balance once in the same order.
+	slices.SortFunc(stockKeys, func(a, b db.LockMaintenanceStockParams) int {
+		if cmp := bytes.Compare(a.StoreID[:], b.StoreID[:]); cmp != 0 {
+			return cmp
+		}
+		return bytes.Compare(a.PartID[:], b.PartID[:])
+	})
+	for _, key := range stockKeys {
+		stock, err := q.LockMaintenanceStock(ctx, key)
 		if err != nil {
 			return err
 		}
-		if r.Quantity > math.MaxInt64-stock.Quantity {
+		stocks[key] = stock
+	}
+
+	for _, credit := range credits {
+		key := db.LockMaintenanceStockParams{StoreID: credit.usage.StoreID, PartID: credit.usage.PartID}
+		stock := stocks[key]
+		if credit.quantity > math.MaxInt64-stock.Quantity {
 			return Conflict("Return exceeds the stock balance limit")
 		}
-		u, err = q.SaveMaintenanceUsage(ctx, db.SaveMaintenanceUsageParams{UsageID: u.UsageID, Quantity: u.Quantity - r.Quantity})
+		usage, err := q.SaveMaintenanceUsage(ctx, db.SaveMaintenanceUsageParams{
+			UsageID: credit.usage.UsageID, Quantity: credit.usage.Quantity - credit.quantity,
+		})
 		if err != nil {
 			return err
 		}
-		if _, err = changeStock(ctx, q, stock, stock.Quantity+r.Quantity, db.CreateMaintenanceStockChangeParams{ChangeID: uuid.New(), UsageID: &u.UsageID, ResultingUsage: &u.Quantity, Reason: "Work order cancellation return", ChangedBy: &actor}); err != nil {
+		saved, err := changeStock(ctx, q, stock, stock.Quantity+credit.quantity, db.CreateMaintenanceStockChangeParams{
+			ChangeID: uuid.New(), UsageID: &usage.UsageID, ResultingUsage: &usage.Quantity,
+			Reason: "Work order cancellation return", ChangedBy: &actor,
+		})
+		if err != nil {
 			return err
 		}
+		stocks[key] = saved
 	}
 	return nil
 }

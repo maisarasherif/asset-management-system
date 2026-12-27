@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"sort"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
+	"github.com/maisarasherif/asset-management-system/ams-server/dto"
 	"github.com/maisarasherif/asset-management-system/ams-server/maintenance"
 )
 
@@ -378,6 +381,135 @@ func TestMaintenanceInventoryTransactions(t *testing.T) {
 	request("POST", open+"/cancel", cancel, 409)
 	assertField(t, dataArray(t, request("GET", stock(warehouseID), nil, 200))[0], "quantity", 9)
 	assertField(t, dataArray(t, request("GET", stock(sites[0]), nil, 200))[0], "quantity", 1)
+}
+
+func TestMaintenanceCancellationLocksSharedStockInOrder(t *testing.T) {
+	h := setupIntegrationTest(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	actor := signingActor(t, h)
+	service := maintenance.Service{Pool: h.pool}
+	call := func(method, path string, body any, status int) map[string]any {
+		t.Helper()
+		return maintenanceJSON(t, h, h.adminToken, method, maintenanceAPI+path, body, status)
+	}
+	warehouse := decodeArray(t, performJSONRequest(t, h.router, h.adminToken, "GET", maintenanceAPI+"/stores", nil, 200))[0]
+	storeID := stringField(t, warehouse, "store_id")
+	parts := []string{
+		stringField(t, call("POST", "/parts", map[string]any{"part_number": "LOCK-1", "name": "Filter"}, 201), "part_id"),
+		stringField(t, call("POST", "/parts", map[string]any{"part_number": "LOCK-2", "name": "Gasket"}, 201), "part_id"),
+	}
+	sort.Strings(parts)
+	for _, part := range parts {
+		call("PUT", "/stores/"+storeID+"/stock/"+part, map[string]any{
+			"store_id": storeID, "part_id": part, "quantity": 20, "version": 0, "reason": "Opening balance",
+		}, 200)
+	}
+	var orders [2]uuid.UUID
+	var returns [2][]dto.PartReturn
+	for i, orderParts := range [][]string{{parts[0], parts[1], parts[0]}, {parts[1], parts[0]}} {
+		asset := createAsset(t, h, map[string]any{"name": "Cancellation fixture " + uuid.NewString(), "status": "ACTIVE"})
+		order := call("POST", "/work-orders", map[string]any{"asset_id": asset["asset_id"], "title": "Replace parts", "description": "Test shared stock"}, 201)
+		orders[i] = uuid.MustParse(stringField(t, order, "work_order_id"))
+		for _, part := range orderParts {
+			usage := call("POST", "/work-orders/"+orders[i].String()+"/usage", map[string]any{
+				"request_id": uuid.NewString(), "store_id": storeID, "part_id": part, "quantity": 2,
+			}, 201)
+			returns[i] = append(returns[i], dto.PartReturn{
+				UsageID: uuid.MustParse(stringField(t, usage, "usage_id")), Version: 1, Quantity: 1,
+			})
+		}
+	}
+
+	stale := append([]dto.PartReturn(nil), returns[0]...)
+	stale[len(stale)-1].Version++
+	call("POST", "/work-orders/"+orders[0].String()+"/cancel", dto.WorkOrderAction{Notes: "Stale return", Returns: stale}, 409)
+	assertField(t, call("GET", "/work-orders/"+orders[0].String(), nil, 200), "status", "OPEN")
+	assertBalances := func(want ...int64) {
+		t.Helper()
+		for i, part := range parts {
+			var quantity int64
+			if err := h.pool.QueryRow(ctx, "SELECT quantity FROM maintenance_stock WHERE store_id = $1 AND part_id = $2",
+				uuid.MustParse(storeID), uuid.MustParse(part)).Scan(&quantity); err != nil || quantity != want[i] {
+				t.Fatalf("stock %s = %d, want %d: %v", part, quantity, want[i], err)
+			}
+		}
+	}
+	assertBalances(14, 16)
+
+	var cancellations sync.WaitGroup
+	t.Cleanup(func() {
+		cancel()
+		cancellations.Wait()
+	})
+	blocker, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blocker.Rollback(context.Background())
+	if _, err := blocker.Exec(ctx, "SELECT 1 FROM maintenance_stock WHERE store_id = $1 AND part_id = $2 FOR UPDATE",
+		uuid.MustParse(storeID), uuid.MustParse(parts[0])); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, len(orders))
+	for i := range orders {
+		cancellations.Add(1)
+		go func() {
+			defer cancellations.Done()
+			order, err := service.WorkOrderAction(ctx, orders[i], actor, "cancel", dto.WorkOrderAction{
+				Notes: "Confirmed stock returns", Returns: returns[i],
+			})
+			if err == nil && order.Status != "CANCELLED" {
+				err = fmt.Errorf("expected cancelled order, got %s", order.Status)
+			}
+			results <- err
+		}()
+	}
+	for {
+		var waiting int
+		if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'
+			  AND query LIKE '-- name: LockMaintenanceStock :one%'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting == len(orders) {
+			break
+		}
+		select {
+		case err := <-results:
+			t.Fatalf("cancellation finished before the first balance was released: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	// Before the fix, the reverse-order cancellation holds this row while waiting for the first.
+	if _, err := blocker.Exec(ctx, "SELECT 1 FROM maintenance_stock WHERE store_id = $1 AND part_id = $2 FOR UPDATE NOWAIT",
+		uuid.MustParse(storeID), uuid.MustParse(parts[1])); err != nil {
+		t.Fatalf("both cancellations must wait before locking the second balance: %v", err)
+	}
+	if err := blocker.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range orders {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, order := range orders {
+		path := "/work-orders/" + order.String()
+		assertField(t, call("GET", path, nil, 200), "status", "CANCELLED")
+		call("POST", path+"/cancel", dto.WorkOrderAction{Notes: "Repeat", Returns: returns[i]}, 409)
+		for _, entry := range returns[i] {
+			var count int
+			if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM maintenance_stock_changes
+				WHERE usage_id = $1 AND reason = 'Work order cancellation return'
+				  AND quantity - previous_quantity = 1 AND resulting_usage = 1`, entry.UsageID).Scan(&count); err != nil || count != 1 {
+				t.Fatalf("expected exactly one return recorded for %s, got %d: %v", entry.UsageID, count, err)
+			}
+		}
+	}
+	assertBalances(17, 18)
 }
 
 func maintenanceStatus(h *integrationHarness, token, method, path string, body any) int {
