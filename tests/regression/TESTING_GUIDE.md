@@ -2302,3 +2302,13 @@ RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
 E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts ../tests/regression/e2e/spare-parts-inventory.spec.ts ../tests/regression/e2e/hr-admin-product.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
+
+Fedora VPS run `run.rUunGU` reported 23 passing Playwright tests and one Spare Parts failure. The renamed project was already visible in the picker when the test timed out waiting for a later response. Client Access can refresh the shared search during the save. The test still counts requests to verify reuse before the rename, then checks the new label, the absence of the old label, and the original Project ID on the saved store.
+
+Rerun the Spare Parts browser spec from the same checkout.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/spare-parts-inventory.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```

@@ -55,13 +55,13 @@ test.describe("Spare parts inventory", () => {
     await expect(editor).toBeHidden();
 
     await page.getByRole("link", { name: "Spare parts inventory", exact: true }).click();
-    const refreshedProjects = page.waitForResponse((response) => response.ok() && projectSearches.includes(response.url()));
-    await openProjectOptions();
-    await refreshedProjects;
+    const reopenedStoreDialog = await openProjectOptions();
+    await expect(page.getByRole("option", { name: "All options loaded", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: updatedName, exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: originalName, exact: true })).toHaveCount(0);
     await page.getByRole("option", { name: updatedName, exact: true }).click();
-    expect(projectSearches).toHaveLength(2);
-    await storeDialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(storeDialog).toBeHidden();
+    await reopenedStoreDialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(reopenedStoreDialog).toBeHidden();
     const stores = await requestMaintenance<{ project_id: string | null; name: string }[]>(request, token, "/maintenance/stores");
     expect(stores.find(({ project_id }) => project_id === project.project_id)?.name).toBe(updatedName);
   });
