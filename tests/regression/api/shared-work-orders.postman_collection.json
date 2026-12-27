@@ -485,6 +485,339 @@
           }
         }
       ]
+    },
+    {
+      "name": "Inspection cycle after Certificate publication",
+      "item": [
+        {
+          "name": "Create a second equipment record for renewal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/asset",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Short-cycle equipment {{$guid}}\",\n  \"status\": \"ACTIVE\",\n  \"asset_kind\": \"SINGLE_EQUIPMENT\",\n  \"single_equipment\": {\n    \"equipment_type_id\": \"{{kind}}\",\n    \"test_type_ids\": [\n      \"{{test}}\"\n    ]\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); throw new Error(pm.response.text()); }",
+                  "pm.collectionVariables.set('cycleAsset', pm.response.json().asset_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a competency category for the renewal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/competency-category",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_code\": \"CYCLE-{{$guid}}\",\n  \"category_name\": \"Cycle examiner {{$guid}}\",\n  \"active\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); throw new Error(pm.response.text()); }",
+                  "pm.collectionVariables.set('cycleCategory', pm.response.json().competency_category_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create an eligible competent person",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/competent-person",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Cycle examiner {{$guid}}\",\n  \"organization\": \"Porto Marine\",\n  \"person_type\": \"Internal\",\n  \"active\": true,\n  \"competency_category_id\": \"{{cycleCategory}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); throw new Error(pm.response.text()); }",
+                  "pm.collectionVariables.set('cycleSigner', pm.response.json().competent_person_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Capture the prior Inspection ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/maintenance/work-orders?type=INSPECTION&asset_id={{cycleAsset}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); throw new Error(pm.response.text()); }",
+                  "const orders = pm.response.json().data;",
+                  "pm.test('One initial open Inspection', () => {",
+                  "  pm.expect(orders).to.have.lengthOf(1);",
+                  "  pm.expect(orders[0].status).to.equal('OPEN');",
+                  "});",
+                  "pm.collectionVariables.set('cyclePrior', orders[0].work_order_id);",
+                  "pm.collectionVariables.set('cycleCertificate', orders[0].certificate_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish a Certificate due within seven Dubai calendar days",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/certificate/{{cycleCertificate}}/external-renewal",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "contentType": "application/pdf",
+                  "src": "tests/regression/fixtures/sample-certificate.pdf"
+                },
+                {
+                  "key": "approval_id",
+                  "type": "text",
+                  "value": "{{cycleApproval}}"
+                },
+                {
+                  "key": "competent_person_id",
+                  "type": "text",
+                  "value": "{{cycleSigner}}"
+                },
+                {
+                  "key": "issue_date",
+                  "type": "text",
+                  "value": "{{cycleIssue}}"
+                },
+                {
+                  "key": "expiry_date",
+                  "type": "text",
+                  "value": "{{cycleExpiry}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const dubai = Date.now() + 4 * 60 * 60 * 1000;",
+                  "pm.collectionVariables.set('cycleIssue', new Date(dubai).toISOString().slice(0, 10));",
+                  "pm.collectionVariables.set('cycleExpiry', new Date(dubai + 7 * 86400000).toISOString().slice(0, 10));",
+                  "pm.collectionVariables.set('cycleApproval', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); throw new Error(pm.response.text()); }",
+                  "const body = pm.response.json();",
+                  "pm.test('Issuance completed', () => pm.expect(body.state).to.equal('COMPLETED'));",
+                  "pm.collectionVariables.set('cycleIssuance', body.issuance_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify separate Inspection identities after publication",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/maintenance/work-orders?type=INSPECTION&asset_id={{cycleAsset}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); throw new Error(pm.response.text()); }",
+                  "const orders = pm.response.json().data;",
+                  "const prior = orders.find(row => row.work_order_id === pm.collectionVariables.get('cyclePrior'));",
+                  "const successor = orders.find(row => row.status === 'OPEN');",
+                  "pm.test('Prior Inspection completed and successor has a new ID', () => {",
+                  "  pm.expect(orders).to.have.lengthOf(2);",
+                  "  pm.expect(prior).to.include({status: 'COMPLETED', issuance_id: pm.collectionVariables.get('cycleIssuance')});",
+                  "  pm.expect(successor).to.include({certificate_id: pm.collectionVariables.get('cycleCertificate'), due_date: pm.collectionVariables.get('cycleExpiry'), issuance_id: null});",
+                  "  pm.expect(successor.work_order_id).not.to.equal(prior.work_order_id);",
+                  "});",
+                  "pm.collectionVariables.set('cycleNext', successor.work_order_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay the same approval",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/certificate/{{cycleCertificate}}/external-renewal",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "contentType": "application/pdf",
+                  "src": "tests/regression/fixtures/sample-certificate.pdf"
+                },
+                {
+                  "key": "approval_id",
+                  "type": "text",
+                  "value": "{{cycleApproval}}"
+                },
+                {
+                  "key": "competent_person_id",
+                  "type": "text",
+                  "value": "{{cycleSigner}}"
+                },
+                {
+                  "key": "issue_date",
+                  "type": "text",
+                  "value": "{{cycleIssue}}"
+                },
+                {
+                  "key": "expiry_date",
+                  "type": "text",
+                  "value": "{{cycleExpiry}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); throw new Error(pm.response.text()); }",
+                  "pm.test('Replay returns the original issuance', () => pm.expect(pm.response.json().issuance_id).to.equal(pm.collectionVariables.get('cycleIssuance')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify replay keeps the same successor open",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/maintenance/work-orders?type=INSPECTION&asset_id={{cycleAsset}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); throw new Error(pm.response.text()); }",
+                  "const orders = pm.response.json().data;",
+                  "pm.test('Replay leaves both orders unchanged', () => {",
+                  "  pm.expect(orders).to.have.lengthOf(2);",
+                  "  pm.expect(orders.find(row => row.status === 'OPEN').work_order_id).to.equal(pm.collectionVariables.get('cycleNext'));",
+                  "  pm.expect(orders.find(row => row.status === 'COMPLETED').work_order_id).to.equal(pm.collectionVariables.get('cyclePrior'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

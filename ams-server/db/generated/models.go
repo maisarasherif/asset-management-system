@@ -477,6 +477,14 @@ type InspectionWorkOrder struct {
 	CertificateName    pgtype.Text `json:"certificate_name"`
 }
 
+type InspectionWorkOrderCandidate struct {
+	CertificateID   uuid.UUID   `json:"certificate_id"`
+	DueDate         pgtype.Date `json:"due_date"`
+	EquipmentName   string      `json:"equipment_name"`
+	ComponentName   string      `json:"component_name"`
+	CertificateName string      `json:"certificate_name"`
+}
+
 type MainCategory struct {
 	MainCategoryName string    `json:"main_category_name"`
 	Description      string    `json:"description"`

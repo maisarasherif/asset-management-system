@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	issuance "github.com/maisarasherif/asset-management-system/ams-server/certificateissuance"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
@@ -72,6 +73,206 @@ func TestInspectionWorkOrderCompletesOnlyOnPublishedIssuance(t *testing.T) {
 	assertField(t, next, "due_date", due)
 	if next["work_order_id"] == id {
 		t.Fatal("a renewal reused the completed order")
+	}
+}
+
+func TestInspectionScanCommitsDuringPublication(t *testing.T) {
+	h := setupIntegrationTest(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	service, actor, certificate, preview, documents := generatedIssuanceFixture(t, h)
+	today := utils.DubaiTime(time.Now())
+	due := today.AddDate(0, 0, 2).Format(time.DateOnly)
+	if _, err := h.pool.Exec(ctx, "UPDATE certificates SET expiry_date = $1::text::date::timestamp AT TIME ZONE 'UTC' WHERE certificate_id = $2", due, certificate); err != nil {
+		t.Fatal(err)
+	}
+	// Model a Certificate that just entered the scan window without changing its approval version.
+	if _, err := h.pool.Exec(ctx, "DELETE FROM inspection_work_orders WHERE certificate_id = $1", certificate); err != nil {
+		t.Fatal(err)
+	}
+
+	blocker, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blocker.Rollback(context.Background())
+	blockerPID := blocker.Conn().PgConn().PID()
+	actorLocked := make(chan error, 1)
+	// Take the actor lock after the approval and storage steps reach the document adapter.
+	documents.afterPut = func() {
+		_, lockErr := db.New(blocker).LockUserManagementAccounts(ctx, []uuid.UUID{actor})
+		actorLocked <- lockErr
+	}
+	input := externalInput(*preview.SignerID)
+	input.IssueDate = today.Format(time.DateOnly)
+	input.ExpiryDate = today.AddDate(0, 0, 7).Format(time.DateOnly)
+	type result struct {
+		issuance issuance.Issuance
+		err      error
+	}
+	published := make(chan result, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		row, err := service.ApproveExternal(ctx, actor, certificate, input)
+		published <- result{row, err}
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	select {
+	case lockErr := <-actorLocked:
+		if lockErr != nil {
+			t.Fatal(lockErr)
+		}
+	case finished := <-published:
+		t.Fatalf("publication ended before storage: %v", finished.err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	var publicationStart time.Time
+	for {
+		scanErr := h.pool.QueryRow(ctx, `SELECT xact_start FROM pg_stat_activity
+			WHERE $1::int = ANY(pg_blocking_pids(pid)) AND query LIKE '%LockUserManagementAccounts%'`, int32(blockerPID)).Scan(&publicationStart)
+		if scanErr == nil {
+			break
+		}
+		select {
+		case finished := <-published:
+			t.Fatalf("publication ended before reaching the lock: %v", finished.err)
+		case <-ctx.Done():
+			t.Fatalf("publication did not reach the lock: %v", scanErr)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if _, err := h.pool.Exec(ctx, "SELECT refresh_inspection_work_orders($1)", certificate); err != nil {
+		t.Fatal(err)
+	}
+	var prior uuid.UUID
+	var created time.Time
+	if err := h.pool.QueryRow(ctx, "SELECT work_order_id, created_at FROM inspection_work_orders WHERE certificate_id = $1", certificate).Scan(&prior, &created); err != nil {
+		t.Fatal(err)
+	}
+	if !created.After(publicationStart) {
+		t.Fatal("test must create the prior order after publication starts")
+	}
+	if err := blocker.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	finished := <-published
+	if finished.err != nil {
+		t.Fatal(finished.err)
+	}
+	orderPath := maintenanceAPI + "/work-orders"
+	priorOrder := maintenanceJSON(t, h, h.adminToken, "GET", orderPath+"/"+prior.String(), nil, 200)
+	assertField(t, priorOrder, "status", "COMPLETED")
+	assertField(t, priorOrder, "issuance_id", finished.issuance.ID.String())
+
+	openOrders := func() map[string]any {
+		response := maintenanceJSON(t, h, h.adminToken, "GET", orderPath+"?type=INSPECTION&open_only=true", nil, 200)
+		assertField(t, objectField(t, response, "meta"), "total", 1)
+		return dataArray(t, response)[0]
+	}
+	next := openOrders()
+	assertField(t, next, "certificate_id", certificate.String())
+	assertField(t, next, "due_date", input.ExpiryDate)
+	if next["work_order_id"] == prior.String() {
+		t.Fatal("successor reused the prior Inspection identity")
+	}
+	successor := uuid.MustParse(stringField(t, next, "work_order_id"))
+	var successorAfterClosure bool
+	if err := h.pool.QueryRow(ctx, `SELECT successor.created_at >= prior.closed_at
+		FROM inspection_work_orders prior, inspection_work_orders successor
+		WHERE prior.work_order_id = $1 AND successor.work_order_id = $2`, prior, successor).Scan(&successorAfterClosure); err != nil || !successorAfterClosure {
+		t.Fatalf("successor must be recorded after prior closure: %v", err)
+	}
+	replayed, err := service.ApproveExternal(ctx, actor, certificate, input)
+	if err != nil || replayed.ID != finished.issuance.ID {
+		t.Fatalf("expected replay of %s, got %s: %v", finished.issuance.ID, replayed.ID, err)
+	}
+	assertField(t, openOrders(), "work_order_id", next["work_order_id"])
+}
+
+func TestInspectionWaitingScanRechecksPublishedCertificate(t *testing.T) {
+	h := setupIntegrationTest(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	service, actor, certificate, preview, documents := generatedIssuanceFixture(t, h)
+	today := utils.DubaiTime(time.Now())
+	due := today.AddDate(0, 0, 2).Format(time.DateOnly)
+	if _, err := h.pool.Exec(ctx, "UPDATE certificates SET expiry_date = $1::text::date::timestamp AT TIME ZONE 'UTC' WHERE certificate_id = $2", due, certificate); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, "DELETE FROM inspection_work_orders WHERE certificate_id = $1", certificate); err != nil {
+		t.Fatal(err)
+	}
+
+	input := externalInput(*preview.SignerID)
+	input.IssueDate = today.Format(time.DateOnly)
+	input.ExpiryDate = today.AddDate(1, 0, 0).Format(time.DateOnly)
+	documents.failPut = true
+	failed, err := service.ApproveExternal(ctx, actor, certificate, input)
+	if !errors.Is(err, issuance.ErrIssuanceFailed) {
+		t.Fatalf("expected an approved issuance awaiting recovery, got %v", err)
+	}
+	// Exercise the publication statements directly to hold the commit while the scanner waits.
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	q := db.New(tx)
+	attempt := uuid.New()
+	row, err := q.ClaimCertificateIssuance(ctx, db.ClaimCertificateIssuanceParams{IssuanceID: failed.ID, AttemptID: &attempt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	issueDate, expiryDate := row.IssueDate.Time, row.ExpiryDate.Time
+	if n, err := q.PublishIssuedCertificate(ctx, db.PublishIssuedCertificateParams{
+		CertificateID: certificate, BaseVersion: row.BaseVersion, ActorID: actor, Source: "EXTERNAL",
+		SignerID: input.PersonID, OwnerKind: "COMPETENT_PERSON", FileKey: row.FileKey,
+		IssueDate: &issueDate, ExpiryDate: &expiryDate, Status: "VALID",
+	}); err != nil || n != 1 {
+		t.Fatalf("publish Certificate: affected %d, %v", n, err)
+	}
+	scanned := make(chan error, 1)
+	go func() {
+		_, err := h.pool.Exec(ctx, "SELECT refresh_inspection_work_orders($1)", certificate)
+		scanned <- err
+	}()
+	for {
+		var waiting bool
+		err := h.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE $1::int = ANY(pg_blocking_pids(pid)) AND query = 'SELECT refresh_inspection_work_orders($1)')`,
+			int32(tx.Conn().PgConn().PID())).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err := <-scanned:
+			t.Fatalf("scanner finished before publication unlocked the Certificate: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if n, err := q.CompleteCertificateIssuance(ctx, db.CompleteCertificateIssuanceParams{IssuanceID: row.IssuanceID, AttemptID: &attempt}); err != nil || n != 1 {
+		t.Fatalf("complete issuance: affected %d, %v", n, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-scanned; err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := h.pool.QueryRow(ctx, "SELECT count(*) FROM inspection_work_orders WHERE certificate_id = $1", certificate).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("expected no prior order or successor for long renewal, got %d: %v", count, err)
 	}
 }
 

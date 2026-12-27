@@ -2122,3 +2122,23 @@ Local run `run.lRBE4n` passed the upgrade rehearsal and the three certificate ar
 Fedora focused run `run.BtMiEH` exited 0. All nine Go tests passed with zero failures or skips, and Newman and Playwright passed. Cleanup removed 53 journaled objects and dropped the isolated database. The runner evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.BtMiEH`. The migration 72 rehearsal output is recorded separately in `maintenance-upgrade.log` when the focused command above is used.
 
 Use `E2E_PROFILE=maintenance-final` with empty `E2E_SPECS` and `NEWMAN_COLLECTIONS` for the full release check. Deploy migration 72, the API, reminder workers and frontend together. Keep migration 72 in place for fallback after the first archive. Pause the affected writes and reminder processing until the serving build enforces archived state.
+
+## Inspection cycle identity during Certificate publication
+
+Migration 79 closes the prior Inspection Work Order by its ID while publication holds the Certificate lock. A scan that waits on the same lock checks eligibility again before inserting. A renewal due within 30 Dubai calendar days can open its own Inspection immediately. Replaying the approval keeps that successor open.
+
+Run from the repository root in the configured isolated Fedora checkout after the changes are available there.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 VERIFY_MAINTENANCE_UPGRADE=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestInspection|TestCertificateArchive|TestGeneratedRenewalApprovalPublicationRollbackAndStaleFence|TestGeneratedRenewalExternalPublicationRollbackAndFences' \
+NEWMAN_COLLECTIONS='tests/regression/api/shared-work-orders.postman_collection.json tests/regression/api/generated-renewal-certificates.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/shared-work-orders.spec.ts ../tests/regression/e2e/generated-renewal-certificates.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/shared_work_orders_integration_test.go) checks both transaction orderings, the exact completed ID and issuance link, a separate short-validity successor, replay, long validity and Certificate Archive. The populated upgrade rehearsal still exercises migration 72 with an existing Inspection before advancing to the latest schema.
+- [Newman](./api/shared-work-orders.postman_collection.json) creates its own equipment, pending Inspection and signer. It confirms that a short renewal closes that Inspection and that replay leaves the successor open.
+- [Playwright](./e2e/shared-work-orders.spec.ts) publishes external evidence on isolated equipment, verifies both IDs through the register and opens each Work Order to check its status. Generated renewal and publication rollback remain covered by their focused suites.
+
+The runner already includes both collections by default and both browser specs in the `maintenance-final` profile. Before deployment, run the broad `maintenance-final` gate with empty `GO_TEST_RUN`, `NEWMAN_COLLECTIONS` and `E2E_SPECS`, and keep the maintenance upgrade rehearsal enabled. Apply migration 79 before deploying the updated Go query. The database keeps responsibility for closing the prior Inspection, including during an application rollback. Leave the corrected migration in place when reverting the application so the old timestamp filter does not return.

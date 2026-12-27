@@ -56,7 +56,7 @@ AND EXISTS (SELECT 1 FROM ams_accounts u WHERE u.user_id = sqlc.arg(actor_id) AN
  AND (u.role = 'SUPER_ADMIN' OR (u.role = 'ADMIN' AND (sqlc.arg(source)::TEXT = 'EXTERNAL' OR (sqlc.arg(owner_kind)::TEXT = 'ACCOUNT' AND sqlc.arg(signer_id)::UUID = u.user_id)))));
 
 -- name: CompleteCertificateIssuance :execrows
-UPDATE certificate_issuances SET state = 'COMPLETED', completed_at = NOW(), updated_at = NOW(), lease_until = NULL
+UPDATE certificate_issuances SET state = 'COMPLETED', completed_at = statement_timestamp(), updated_at = statement_timestamp(), lease_until = NULL
 WHERE issuance_id = $1 AND attempt_id = $2 AND state = 'PROCESSING';
 
 -- name: GetIssuanceSignature :one
