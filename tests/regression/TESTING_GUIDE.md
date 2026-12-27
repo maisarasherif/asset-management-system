@@ -2292,3 +2292,13 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Catalog Playwright](./e2e/template-catalog.spec.ts) counts matching browser requests during in-app navigation and checks category recovery when the second page fails. [Inventory Playwright](./e2e/spare-parts-inventory.spec.ts) checks project search reuse, renames the project in Client Access, and creates the store under its original ID. [HR/Admin Playwright](./e2e/hr-admin-product.spec.ts) checks reuse and refresh after a record type rename. The [client portal spec](./e2e/client-asset-certificates.spec.ts) checks the existing Asset-scoped filters.
 
 The runner already registers all selected collections and specs in the `maintenance-final` profile.
+
+Fedora VPS run `run.CwFsgh` reported 23 passing Playwright tests and three failures in the new cache checks. The Certificate Type and HR/Admin assertions could run before the debounced search sent a request. The Spare Parts test needed to expand Management to reach Client Access. The checks now wait for the first matching response, verify that the second screen has applied the search, and open the sidebar section as needed.
+
+Rerun the three affected browser specs from the same checkout.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts ../tests/regression/e2e/spare-parts-inventory.spec.ts ../tests/regression/e2e/hr-admin-product.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```

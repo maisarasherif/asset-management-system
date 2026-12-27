@@ -465,13 +465,16 @@ test.describe("template and catalog browser flow", () => {
     const certificateFilters = page.getByRole("dialog", { name: "Certificate filters" });
     await expect(certificateFilters.getByRole("button", { name: /^Validity\b.*All/ })).toBeVisible();
     await certificateFilters.getByRole("button", { name: /^Certificate type\b.*All certificate types/ }).click();
+    const searchedTypes = page.waitForResponse((response) => response.ok() && typeSearchRequests.includes(response.url()));
     await page.getByRole("combobox", { name: "Filter options" }).fill(testTypeName);
+    await searchedTypes;
     await page.getByRole("option", { name: testTypeName, exact: true }).click();
     await certificateFilters.getByRole("button", { name: "Close certificate filters" }).click();
 
     await page.getByRole("button", { name: "Add certificate", exact: true }).click();
     await page.getByRole("button", { name: /^Test \/ Certificate type/ }).click();
     await page.getByRole("combobox", { name: "Filter options" }).fill(testTypeName);
+    await expect(page.getByRole("option", { name: "All options loaded", exact: true })).toBeVisible();
     await expect(page.getByRole("option", { name: new RegExp(`^${escapeRegExp(testTypeName)}`) })).toBeVisible();
     expect(typeSearchRequests).toHaveLength(1);
     await page.goBack();

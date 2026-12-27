@@ -518,6 +518,7 @@ test.describe("HR/Admin product E2E", () => {
     const token = await loginApi(request);
     const search = `PW shared record type ${Date.now()}`;
     const original = await createRecordType(request, token, "PERSON", `${search} before rename`, "RENEWABLE");
+    await createRecordType(request, token, "PERSON", "Unrelated policy " + Date.now(), "RENEWABLE");
     const updatedName = `${search} after rename`;
     await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
 
@@ -530,12 +531,16 @@ test.describe("HR/Admin product E2E", () => {
       }
     });
     const originalRow = page.getByRole("row").filter({ hasText: original.type_name });
+    const singlePolicy = page.getByRole("heading", { name: "Matching policies 1", exact: true });
     await page.goto("/hr-admin/record-types");
+    const searchedTypes = page.waitForResponse((response) => response.ok() && matchingRequests.includes(response.url()));
     await page.getByRole("searchbox", { name: "Search record types" }).fill(search);
+    await searchedTypes;
     await expect(originalRow).toBeVisible();
 
     await page.getByRole("link", { name: "Reminder policy", exact: true }).click();
     await page.getByRole("searchbox", { name: "Search record type policies" }).fill(search);
+    await expect(singlePolicy).toBeVisible();
     await expect(originalRow).toBeVisible();
     expect(matchingRequests).toHaveLength(1);
 
@@ -544,11 +549,14 @@ test.describe("HR/Admin product E2E", () => {
     await originalRow.getByRole("button", { name: "Edit", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "Edit record type" });
     await editor.getByLabel("Type name").fill(updatedName);
+    const refreshedTypes = page.waitForResponse((response) => response.ok() && matchingRequests.includes(response.url()));
     await editor.getByRole("button", { name: "Save changes", exact: true }).click();
+    await refreshedTypes;
     await expect(page.getByRole("row").filter({ hasText: updatedName })).toBeVisible();
 
     await page.getByRole("link", { name: "Reminder policy", exact: true }).click();
     await page.getByRole("searchbox", { name: "Search record type policies" }).fill(search);
+    await expect(singlePolicy).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: updatedName })).toBeVisible();
     await expect(originalRow).toHaveCount(0);
     expect(matchingRequests).toHaveLength(2);

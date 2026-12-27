@@ -13,11 +13,11 @@ test.describe("Spare parts inventory", () => {
     const project = await requestMaintenance<{ project_id: string }>(request, token, "/project", {
       method: "POST", status: 201, data: { project_name: originalName, status: "ACTIVE" },
     });
-    const firstPageSearches: string[] = [];
+    const projectSearches: string[] = [];
     page.on("request", (event) => {
       const url = new URL(event.url());
       if (event.method() === "GET" && url.pathname.endsWith("/projects/search") && url.searchParams.get("search") === search) {
-        firstPageSearches.push(event.url());
+        projectSearches.push(event.url());
       }
     });
 
@@ -30,15 +30,23 @@ test.describe("Spare parts inventory", () => {
     };
 
     await page.goto("/maintenance/inventory");
+    const searchedProjects = page.waitForResponse((response) => response.ok() && projectSearches.includes(response.url()));
     const storeDialog = await openProjectOptions();
+    await searchedProjects;
     await page.getByRole("option", { name: originalName, exact: true }).click();
     await storeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
-    await page.getByRole("link", { name: "Client Access", exact: true }).click();
+    const navigation = page.getByRole("navigation", { name: "Primary navigation" });
+    const clientAccess = navigation.getByRole("link", { name: "Client Access", exact: true });
+    if (!(await clientAccess.isVisible())) {
+      await navigation.getByRole("button", { name: "Management", exact: true }).click();
+    }
+    await clientAccess.click();
     await page.getByRole("button", { name: /^Project\b.*All projects/ }).click();
     await page.getByRole("combobox", { name: "Filter options" }).fill(search);
+    await expect(page.getByRole("option", { name: "All options loaded", exact: true })).toBeVisible();
     await page.getByRole("option", { name: new RegExp(`^${originalName}`) }).click();
-    expect(firstPageSearches).toHaveLength(1);
+    expect(projectSearches).toHaveLength(1);
     await page.getByRole("searchbox", { name: "Search projects" }).fill(originalName);
     await page.getByRole("row").filter({ hasText: originalName }).getByRole("button", { name: "Edit", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "Edit project" });
@@ -47,9 +55,11 @@ test.describe("Spare parts inventory", () => {
     await expect(editor).toBeHidden();
 
     await page.getByRole("link", { name: "Spare parts inventory", exact: true }).click();
+    const refreshedProjects = page.waitForResponse((response) => response.ok() && projectSearches.includes(response.url()));
     await openProjectOptions();
+    await refreshedProjects;
     await page.getByRole("option", { name: updatedName, exact: true }).click();
-    expect(firstPageSearches).toHaveLength(2);
+    expect(projectSearches).toHaveLength(2);
     await storeDialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(storeDialog).toBeHidden();
     const stores = await requestMaintenance<{ project_id: string | null; name: string }[]>(request, token, "/maintenance/stores");
