@@ -263,7 +263,8 @@ test.describe("template and catalog browser flow", () => {
       method: "POST", status: 201, data: { name, status: "ACTIVE", template_id: template.template_id },
     });
     await page.goto(`/assets/${asset.asset_id}`);
-    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 }).filter({ hasText: name })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No components in this asset", exact: true })).toBeVisible();
     expect(await getPaginated(request, token, `/components/asset/${asset.asset_id}?component_kind=NORMAL`)).toEqual([]);
   });
 
