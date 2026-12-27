@@ -74,7 +74,12 @@ async function getTemplateConfiguration(
   expect(response.ok()).toBeTruthy();
   return (await response.json()) as Array<{
     name: string;
-    tests: Array<{ test_id: string; test_name: string }>;
+    tests: Array<{
+      test_id: string;
+      test_name: string;
+      competency_category_ids: string[];
+      allowed_competency_categories: Array<{ competency_category_id: string; active: boolean }>;
+    }>;
   }>;
 }
 
@@ -623,11 +628,12 @@ test.describe("template and catalog browser flow", () => {
       expect(templateId).toBeTruthy();
       const configuration = await getTemplateConfiguration(cleanupRequest, token, templateId!);
       const savedComponent = configuration.find((component) => component.name === componentName);
-      expect(savedComponent).toBeTruthy();
-      expect(Array.isArray(savedComponent!.tests)).toBe(true);
-      expect(savedComponent!.tests.map((assignedTest) => assignedTest.test_name)).toContain(
-        names.testName
-      );
+      const signerRequirement = { competency_category_id: signer.competency_category_id, active: true };
+      expect(savedComponent?.tests).toMatchObject([{
+        test_name: names.testName,
+        competency_category_ids: [signer.competency_category_id],
+        allowed_competency_categories: [signerRequirement],
+      }]);
 
       await expect(componentDialog).toBeHidden();
       const deactivated = await cleanupRequest.put(`${API_BASE_URL}/competency-category/${signer.competency_category_id}`, {
@@ -657,6 +663,12 @@ test.describe("template and catalog browser flow", () => {
         await edit(secondTab).click();
         await expect(editor(secondTab).getByRole("textbox", { name: "Description" })).toHaveValue(winningDescription);
         await expect(editor(secondTab).getByText(inactive, { exact: true })).toBeVisible();
+        const refreshed = await getTemplateConfiguration(cleanupRequest, token, templateId!);
+        expect(refreshed.find((component) => component.name === componentName)?.tests).toMatchObject([{
+          test_name: names.testName,
+          competency_category_ids: [signer.competency_category_id],
+          allowed_competency_categories: [{ ...signerRequirement, active: false }],
+        }]);
       } finally {
         await secondTab.close();
       }

@@ -42,6 +42,21 @@ func validateActiveCompetencyCategoryIDs(ctx context.Context, queries *db.Querie
 	return nil
 }
 
+func getTemplateTestCompetencyCategories(ctx context.Context, queries *db.Queries, testIDs []uuid.UUID) (map[uuid.UUID][]db.CompetencyCategory, error) {
+	if len(testIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := queries.GetCompetencyCategoriesByTemplateComponentTestIDs(ctx, testIDs)
+	if err != nil {
+		return nil, err
+	}
+	categoriesByTest := make(map[uuid.UUID][]db.CompetencyCategory)
+	for _, row := range rows {
+		categoriesByTest[row.TemplateComponentTestID] = append(categoriesByTest[row.TemplateComponentTestID], row.CompetencyCategory)
+	}
+	return categoriesByTest, nil
+}
+
 func buildCompetencyCategoryRules(categories []db.CompetencyCategory) ([]string, []dto.CompetencyCategoryRuleResponse) {
 	categoryIDs := make([]string, 0, len(categories))
 	rules := make([]dto.CompetencyCategoryRuleResponse, 0, len(categories))

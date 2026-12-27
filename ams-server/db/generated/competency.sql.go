@@ -603,38 +603,39 @@ func (q *Queries) GetCompetencyCategoriesByCertificateID(ctx context.Context, ce
 	return items, nil
 }
 
-const getCompetencyCategoriesByTemplateComponentTestID = `-- name: GetCompetencyCategoriesByTemplateComponentTestID :many
+const getCompetencyCategoriesByTemplateComponentTestIDs = `-- name: GetCompetencyCategoriesByTemplateComponentTestIDs :many
 SELECT
-    cc.competency_category_id,
-    cc.category_code,
-    cc.category_name,
-    cc.description,
-    cc.active,
-    cc.created_at,
-    cc.updated_at
+    tctcc.template_component_test_id,
+    competency_categories.competency_category_id, competency_categories.category_code, competency_categories.category_name, competency_categories.description, competency_categories.active, competency_categories.created_at, competency_categories.updated_at
 FROM template_component_test_competency_categories tctcc
-JOIN competency_categories cc ON cc.competency_category_id = tctcc.competency_category_id
-WHERE tctcc.template_component_test_id = $1
-ORDER BY cc.category_name ASC
+JOIN competency_categories ON competency_categories.competency_category_id = tctcc.competency_category_id
+WHERE tctcc.template_component_test_id = ANY($1::uuid[])
+ORDER BY tctcc.template_component_test_id, competency_categories.category_name ASC
 `
 
-func (q *Queries) GetCompetencyCategoriesByTemplateComponentTestID(ctx context.Context, templateComponentTestID uuid.UUID) ([]CompetencyCategory, error) {
-	rows, err := q.db.Query(ctx, getCompetencyCategoriesByTemplateComponentTestID, templateComponentTestID)
+type GetCompetencyCategoriesByTemplateComponentTestIDsRow struct {
+	TemplateComponentTestID uuid.UUID          `json:"template_component_test_id"`
+	CompetencyCategory      CompetencyCategory `json:"competency_category"`
+}
+
+func (q *Queries) GetCompetencyCategoriesByTemplateComponentTestIDs(ctx context.Context, testIds []uuid.UUID) ([]GetCompetencyCategoriesByTemplateComponentTestIDsRow, error) {
+	rows, err := q.db.Query(ctx, getCompetencyCategoriesByTemplateComponentTestIDs, testIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CompetencyCategory
+	var items []GetCompetencyCategoriesByTemplateComponentTestIDsRow
 	for rows.Next() {
-		var i CompetencyCategory
+		var i GetCompetencyCategoriesByTemplateComponentTestIDsRow
 		if err := rows.Scan(
-			&i.CompetencyCategoryID,
-			&i.CategoryCode,
-			&i.CategoryName,
-			&i.Description,
-			&i.Active,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.TemplateComponentTestID,
+			&i.CompetencyCategory.CompetencyCategoryID,
+			&i.CompetencyCategory.CategoryCode,
+			&i.CompetencyCategory.CategoryName,
+			&i.CompetencyCategory.Description,
+			&i.CompetencyCategory.Active,
+			&i.CompetencyCategory.CreatedAt,
+			&i.CompetencyCategory.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

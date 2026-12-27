@@ -145,19 +145,14 @@ WHERE cp.active = TRUE AND cc.active = TRUE
   AND (cardinality(sqlc.arg(category_ids)::uuid[]) = 0 OR cp.competency_category_id = ANY(sqlc.arg(category_ids)))
   AND strpos(lower(concat_ws(' ', cp.full_name, cp.organization, cc.category_name)), lower(sqlc.arg(search_text)::text)) > 0;
 
--- name: GetCompetencyCategoriesByTemplateComponentTestID :many
+-- name: GetCompetencyCategoriesByTemplateComponentTestIDs :many
 SELECT
-    cc.competency_category_id,
-    cc.category_code,
-    cc.category_name,
-    cc.description,
-    cc.active,
-    cc.created_at,
-    cc.updated_at
+    tctcc.template_component_test_id,
+    sqlc.embed(competency_categories)
 FROM template_component_test_competency_categories tctcc
-JOIN competency_categories cc ON cc.competency_category_id = tctcc.competency_category_id
-WHERE tctcc.template_component_test_id = $1
-ORDER BY cc.category_name ASC;
+JOIN competency_categories ON competency_categories.competency_category_id = tctcc.competency_category_id
+WHERE tctcc.template_component_test_id = ANY(sqlc.arg(test_ids)::uuid[])
+ORDER BY tctcc.template_component_test_id, competency_categories.category_name ASC;
 
 -- name: CountActiveCompetencyCategoriesByIDs :one
 SELECT COUNT(*)

@@ -2249,3 +2249,25 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Playwright](./e2e/hr-admin-product.spec.ts) verifies administrator versus delegated role choices and refresh after demotion. The AMS permissions and cookie session specs check the existing browser workflows. The opt-in [mocked pages spec](./e2e/refactored-pages-mocked.spec.ts) also has updated session fixtures. To verify it separately, use `RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 E2E_SPECS='../tests/regression/e2e/refactored-pages-mocked.spec.ts' bash tests/regression/run-vps-isolated-tests.sh` in the same checkout.
 
 The maintained runner already includes both API collections and all three browser specs in the extended profiles. Use the broad `maintenance-final` profile for pre-deployment verification.
+
+Fedora VPS run `run.Ntzepy` passed 15 Go tests with zero failures or skips, both Newman collections, and all 20 Playwright tests. The frontend build succeeded. Cleanup deleted one journaled storage object and dropped the isolated database. The runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.Ntzepy`.
+
+## Batched template signer requirement reads
+
+Template configuration reads batch signer requirements within the existing read-only snapshot. The component tests endpoint uses the same lookup. Each endpoint skips the lookup for zero tests and runs it once for any nonempty list. This change requires no migration.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestTemplateConfiguration|TestTemplateSpinUp|TestTemplateDetachment|TestPredeploymentInactiveRequirement' \
+NEWMAN_COLLECTIONS='tests/regression/api/template-catalog.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/template_catalog_integration_test.go) traces the rule query for zero, one and 100 assigned tests. It checks response parity across both configuration formats and the component endpoint, category ordering, per-test rule isolation and inactive rules. The existing snapshot test checks a concurrent configuration replacement.
+- [Newman](./api/template-catalog.postman_collection.json) assigns the same catalog test to two components, restricts signing on one, and compares the restricted component's response with its entry in the full configuration.
+- [Playwright](./e2e/template-catalog.spec.ts) checks that the editor saves the expected signer category and preserves it after deactivation, reload and a concurrent edit conflict.
+
+The Newman collection is registered in the default set, and the browser spec is included in the extended runner profiles. The existing runner setup covers all three layers.

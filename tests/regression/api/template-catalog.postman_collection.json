@@ -360,6 +360,37 @@
       ]
     },
     {
+      "name": "Create a signer category for the alternate template component",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/competency-category",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category_code\": \"template-{{suffix}}\",\n  \"category_name\": \"Template signer {{suffix}}\",\n  \"active\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create a template signer category\", () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set(\"templateSignerId\", pm.response.json().competency_category_id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Configure components from both scopes",
       "request": {
         "method": "PUT",
@@ -372,7 +403,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": 1,\n  \"components\": [\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{defaultMapping}}\",\n      \"name\": \"Component in default scope\",\n      \"safety_critical\": \"NO\",\n      \"test_ids\": [\n        \"{{testId}}\"\n      ]\n    },\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{alternateMapping}}\",\n      \"name\": \"Component in alternate scope\",\n      \"safety_critical\": \"NO\",\n      \"test_ids\": [\n        \"{{testId}}\"\n      ]\n    }\n  ]\n}"
+          "raw": "{\n  \"version\": 1,\n  \"components\": [\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{defaultMapping}}\",\n      \"name\": \"Component in default scope\",\n      \"safety_critical\": \"NO\",\n      \"test_ids\": [\n        \"{{testId}}\"\n      ]\n    },\n    {\n      \"category_id\": \"{{categoryId}}\",\n      \"scope_category_id\": \"{{alternateMapping}}\",\n      \"name\": \"Component in alternate scope\",\n      \"safety_critical\": \"NO\",\n      \"tests\": [\n        {\n          \"test_id\": \"{{testId}}\",\n          \"competency_category_ids\": [\n            \"{{templateSignerId}}\"\n          ]\n        }\n      ]\n    }\n  ]\n}"
         }
       },
       "event": [
@@ -443,7 +474,42 @@
               "      category_id: pm.collectionVariables.get(\"categoryId\"),",
               "      scope_category_id: pm.collectionVariables.get(scope + \"Mapping\")",
               "    });",
+              "    pm.expect(component.tests).to.have.lengthOf(1);",
+              "    const [test] = component.tests;",
+              "    pm.expect(test.test_id).to.equal(pm.collectionVariables.get(\"testId\"));",
+              "    if (scope === \"alternate\") {",
+              "      const signerId = pm.collectionVariables.get(\"templateSignerId\");",
+              "      pm.expect(test.competency_category_ids).to.deep.equal([signerId]);",
+              "      pm.expect(test.allowed_competency_categories).to.have.lengthOf(1);",
+              "      pm.expect(test.allowed_competency_categories[0]).to.include({ competency_category_id: signerId, active: true });",
+              "      pm.collectionVariables.set(\"restrictedTemplateComponentId\", component.template_component_id);",
+              "      pm.collectionVariables.set(\"restrictedTemplateComponentTests\", JSON.stringify(component.tests));",
+              "    } else {",
+              "      pm.expect(test.competency_category_ids).to.deep.equal([]);",
+              "      pm.expect(test.allowed_competency_categories).to.deep.equal([]);",
+              "    }",
               "  }",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read the same signer requirements on the component endpoint",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/template-component/{{restrictedTemplateComponentId}}/tests"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Component tests match the saved configuration\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.deep.equal(JSON.parse(pm.collectionVariables.get(\"restrictedTemplateComponentTests\")));",
               "});"
             ]
           }

@@ -774,14 +774,19 @@ func GetTemplateConfiguration(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		testIDs := make([]uuid.UUID, 0, len(tests))
+		for _, test := range tests {
+			testIDs = append(testIDs, test.TemplateComponentTestID)
+		}
+		categoriesByTest, err := getTemplateTestCompetencyCategories(ctx, queries, testIDs)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch template test competency categories"})
+			return
+		}
+
 		testsByComponent := make(map[uuid.UUID][]dto.TemplateComponentTestDetailResponse, len(components))
 		for _, test := range tests {
-			competencyCategories, err := queries.GetCompetencyCategoriesByTemplateComponentTestID(ctx, test.TemplateComponentTestID)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch template test competency categories"})
-				return
-			}
-			competencyCategoryIDs, allowedCompetencyCategories := buildCompetencyCategoryRules(competencyCategories)
+			competencyCategoryIDs, allowedCompetencyCategories := buildCompetencyCategoryRules(categoriesByTest[test.TemplateComponentTestID])
 
 			testsByComponent[test.TemplateComponentID] = append(
 				testsByComponent[test.TemplateComponentID],
@@ -1146,14 +1151,19 @@ func GetTemplateComponentTests(pool *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		testIDs := make([]uuid.UUID, 0, len(tests))
+		for _, test := range tests {
+			testIDs = append(testIDs, test.TemplateComponentTestID)
+		}
+		categoriesByTest, err := getTemplateTestCompetencyCategories(ctx, queries, testIDs)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch template test competency categories"})
+			return
+		}
+
 		response := make([]dto.TemplateComponentTestDetailResponse, 0, len(tests))
 		for _, test := range tests {
-			competencyCategories, err := queries.GetCompetencyCategoriesByTemplateComponentTestID(ctx, test.TemplateComponentTestID)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch template test competency categories"})
-				return
-			}
-			competencyCategoryIDs, allowedCompetencyCategories := buildCompetencyCategoryRules(competencyCategories)
+			competencyCategoryIDs, allowedCompetencyCategories := buildCompetencyCategoryRules(categoriesByTest[test.TemplateComponentTestID])
 			response = append(response, dto.TemplateComponentTestDetailResponse{
 				TemplateComponentTestID:        test.TemplateComponentTestID.String(),
 				TemplateComponentTestDisplayID: test.TemplateComponentTestDisplayID,

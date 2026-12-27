@@ -5,12 +5,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/maisarasherif/asset-management-system/ams-server/controllers"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 )
 
@@ -256,6 +261,144 @@ func TestTemplateConfigurationReadsOneSnapshot(t *testing.T) {
 	assertConfiguration(decodeObject(t, response.Body.Bytes()), 2, oldTest, oldRule)
 	fresh := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, versionedPath, nil, http.StatusOK))
 	assertConfiguration(fresh, 3, newTest, newRule)
+}
+
+type templateRuleQueryTracer struct {
+	reads int
+}
+
+func (tracer *templateRuleQueryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, query pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(query.SQL, "FROM template_component_test_competency_categories") {
+		tracer.reads++
+	}
+	return ctx
+}
+
+func (*templateRuleQueryTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestTemplateConfigurationBatchesSignerRequirements(t *testing.T) {
+	h := setupIntegrationTest(t)
+	ctx := context.Background()
+	queries := db.New(h.pool)
+	category := createCategory(t, h, createMainCategory(t, h, "Batch signers"), "Components")
+	createSigner := func(name string) uuid.UUID {
+		t.Helper()
+		signer, err := queries.CreateCompetencyCategory(ctx, db.CreateCompetencyCategoryParams{
+			CategoryCode: name, CategoryName: name, Active: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signer.CompetencyCategoryID
+	}
+	alpha, zulu := createSigner("ALPHA_BATCH"), createSigner("ZULU_BATCH")
+
+	tracer := &templateRuleQueryTracer{}
+	config := h.pool.Config()
+	config.ConnConfig.Tracer = tracer
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	// Trace handler queries without including authentication or fixture setup.
+	reader := gin.New()
+	reader.GET("/v1/template/:template_id/configuration", controllers.GetTemplateConfiguration(pool))
+	reader.GET("/v1/template-component/:template_component_id/tests", controllers.GetTemplateComponentTests(pool))
+
+	for _, testCount := range []int{0, 1, 100} {
+		t.Run(fmt.Sprintf("%d tests", testCount), func(t *testing.T) {
+			template := createTemplate(t, h, fmt.Sprintf("Signer batch %d", testCount))
+			assignments := make([]map[string]any, 0, testCount)
+			for i := range testCount {
+				id := createTestType(t, h, fmt.Sprintf("Signer batch %d test %d", testCount, i), 12)
+				assignment := map[string]any{"test_id": id}
+				if i == 0 {
+					assignment["competency_category_ids"] = []string{zulu.String(), alpha.String()}
+				}
+				if i == testCount-1 && i != 0 {
+					assignment["competency_category_ids"] = []string{zulu.String()}
+				}
+				assignments = append(assignments, assignment)
+			}
+			path := "/v1/template/" + template + "/configuration"
+			if testCount == 0 {
+				// The component creation endpoint allows a component before tests are assigned.
+				performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/template/"+template+"/component", map[string]any{
+					"category_id": category, "name": "Batch component", "safety_critical": "NO",
+				}, http.StatusCreated)
+			} else {
+				performJSONRequest(t, h.router, h.adminToken, http.MethodPut, path, map[string]any{
+					"version": 1, "components": []map[string]any{
+						templateComponentPayloadWithTestRules(category, "Batch component", assignments),
+					},
+				}, http.StatusOK)
+			}
+			deactivateZulu := testCount == 100
+			if deactivateZulu {
+				if _, err := queries.UpdateCompetencyCategory(ctx, db.UpdateCompetencyCategoryParams{
+					CompetencyCategoryID: zulu, CategoryCode: "ZULU_BATCH", CategoryName: "ZULU_BATCH", Active: false,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			wantReads := 0
+			if testCount > 0 {
+				wantReads = 1
+			}
+			read := func(path string) []byte {
+				t.Helper()
+				tracer.reads = 0
+				body := performJSONRequest(t, reader, "", http.MethodGet, path, nil, http.StatusOK)
+				if tracer.reads != wantReads {
+					t.Fatalf("%s ran %d signer queries, want %d", path, tracer.reads, wantReads)
+				}
+				return body
+			}
+			versioned := decodeObject(t, read(path+"?include_version=true"))
+			assertField(t, versioned, "version", 2)
+			component := versioned["components"].([]any)[0].(map[string]any)
+			tests := component["tests"].([]any)
+			if len(tests) != testCount {
+				t.Fatalf("got %d assigned tests, want %d", len(tests), testCount)
+			}
+			for i, row := range tests {
+				test := row.(map[string]any)
+				assertField(t, test, "test_id", assignments[i]["test_id"])
+				wantIDs := []any{}
+				switch {
+				case i == 0:
+					wantIDs = []any{alpha.String(), zulu.String()}
+				case i == testCount-1:
+					wantIDs = []any{zulu.String()}
+				}
+				assertField(t, test, "competency_category_ids", wantIDs)
+				rules := test["allowed_competency_categories"].([]any)
+				if len(rules) != len(wantIDs) {
+					t.Fatalf("test %d returned %d rules, want %d", i, len(rules), len(wantIDs))
+				}
+				for j, rule := range rules {
+					assertField(t, rule.(map[string]any), "competency_category_id", wantIDs[j])
+					assertField(t, rule.(map[string]any), "active", !deactivateZulu || wantIDs[j] == alpha.String())
+				}
+			}
+			legacy := decodeArray(t, read(path))
+			if !reflect.DeepEqual(legacy[0], component) {
+				t.Fatal("legacy configuration differs from versioned configuration")
+			}
+			componentPath := "/v1/template-component/" + stringField(t, component, "template_component_id") + "/tests"
+			componentTests := decodeArray(t, read(componentPath))
+			if len(componentTests) != testCount {
+				t.Fatalf("component endpoint returned %d tests, want %d", len(componentTests), testCount)
+			}
+			for i, test := range componentTests {
+				if !reflect.DeepEqual(test, tests[i]) {
+					t.Fatalf("component endpoint differs at test %d", i)
+				}
+			}
+		})
+	}
 }
 
 func TestTemplateConfigurationCategoryMappingsAcrossScopes(t *testing.T) {
