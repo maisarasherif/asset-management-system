@@ -376,7 +376,7 @@ export const router = createBrowserRouter([
       {
         path: "hr-admin/users",
         element: (
-          <RequireHRAdminAdmin>
+          <RequireHRAdminAdmin manageUsers>
             <RouteSuspense>
               <HRAdminUsersPage />
             </RouteSuspense>

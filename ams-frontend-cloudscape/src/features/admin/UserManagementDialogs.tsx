@@ -49,7 +49,8 @@ export function UserEditorModal({
   visible,
   errorMessage,
   loading,
-  canManageSuperAdmins,
+  manageableRoles,
+  canChangeProductAccess,
   product = "AMS",
   onDismiss,
   onSubmit,
@@ -58,7 +59,8 @@ export function UserEditorModal({
   visible: boolean;
   errorMessage: string;
   loading: boolean;
-  canManageSuperAdmins: boolean;
+  manageableRoles: readonly Role[];
+  canChangeProductAccess: boolean;
   product?: ProductKey;
   onDismiss: () => void;
   onSubmit: (editor: NonNullable<UserEditor>) => void;
@@ -70,15 +72,15 @@ export function UserEditorModal({
   }, [editor]);
 
   const productRoles = product === "HR_ADMIN" ? HR_ROLE_OPTIONS : AMS_ROLE_OPTIONS;
-  const roleOptions = canManageSuperAdmins
-    ? productRoles
-    : productRoles.filter((option) => option.value !== "ADMIN" && option.value !== "SUPER_ADMIN");
+  const roleOptions = productRoles.filter((option) => manageableRoles.includes(option.value));
   const selectedRoleOption =
     roleOptions.find((option) => option.value === draft?.role) ?? roleOptions[0];
   const selectedStatusOption =
     USER_STATUS_OPTIONS.find((option) => option.value === draft?.status) ??
     USER_STATUS_OPTIONS[0];
-  const showProductAccess = canManageSuperAdmins && draft?.mode === "edit"
+  const canSave = Boolean(draft && manageableRoles.includes(draft.role)
+    && (editor?.mode !== "edit" || manageableRoles.includes(editor.role)));
+  const showProductAccess = canChangeProductAccess && draft?.mode === "edit"
     && editor?.role !== "SUPER_ADMIN" && draft.role !== "SUPER_ADMIN";
   const selectedAccess = draft?.product_status ?? draft?.productStatus ?? "ACTIVE";
 
@@ -90,7 +92,7 @@ export function UserEditorModal({
       footer={
         <SpaceBetween direction="horizontal" size="xs">
           <Button onClick={onDismiss}>Cancel</Button>
-          <Button loading={loading} variant="primary" onClick={() => draft && onSubmit({
+          <Button disabled={!canSave} loading={loading} variant="primary" onClick={() => draft && canSave && onSubmit({
             ...draft,
             product_status: showProductAccess && draft.product_status !== draft.productStatus
               ? draft.product_status

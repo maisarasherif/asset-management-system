@@ -24,6 +24,7 @@ export type HRAdminRenewalQueueStatus = "EXPIRED" | "DUE_NOW" | "UPCOMING" | "OK
 
 export interface AuthSession {
   productKey?: ProductKey;
+  products: ProductAccess[];
   userId: string;
   firstName: string;
   lastName: string;
@@ -39,6 +40,8 @@ export interface ProductAccess {
   product_name: string;
   product_role: ProductRole;
   status: "ACTIVE" | "SUSPENDED";
+  manageable_user_roles: Role[];
+  can_change_product_access: boolean;
 }
 
 export interface PlatformProductsResponse {
@@ -293,6 +296,7 @@ export type ComplianceRecordVersionInput = Omit<
 
 export interface LoginResponse {
   product_key?: ProductKey;
+  products: ProductAccess[];
   user_id: string;
   first_name: string;
   last_name: string;

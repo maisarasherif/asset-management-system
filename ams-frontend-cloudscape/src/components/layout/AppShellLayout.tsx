@@ -139,6 +139,7 @@ export function AppShellLayout() {
   const { items } = useFlashbar();
   const {
     getProductRole,
+    products,
     isAdmin,
     isClient,
     session,
@@ -153,6 +154,7 @@ export function AppShellLayout() {
   const isAssetWorkspace = Boolean(matchPath("/assets/:assetId", location.pathname)) && !matchPath("/assets/new", location.pathname);
   const isEquipmentShowcase = location.pathname === "/equipment-showcase";
   const hrAdminRole = getProductRole("HR_ADMIN");
+  const canManageHRUsers = Boolean(products.find((entry) => entry.product_key === "HR_ADMIN")?.manageable_user_roles.length);
 
   const assetsQuery = useQuery({
     queryKey: [isClient ? "client-assets" : "assets", "first"],
@@ -221,7 +223,7 @@ export function AppShellLayout() {
         groups.push({
           label: "Operations",
           items: [
-            { href: "/hr-admin/users", text: "Users" },
+            ...(canManageHRUsers ? [{ href: "/hr-admin/users", text: "Users" }] : []),
             { href: "/hr-admin/reminder-policy", text: "Reminder policy" },
             { href: "/hr-admin/notification-config", text: "Notification config" },
             { href: "/hr-admin/scheduler", text: "Scheduler" },
@@ -285,7 +287,7 @@ export function AppShellLayout() {
     }
 
     return groups;
-  }, [hrAdminRole, isAdmin, isClient, isHRAdminRoute, isSuperAdmin]);
+  }, [canManageHRUsers, hrAdminRole, isAdmin, isClient, isHRAdminRoute, isSuperAdmin]);
 
   const activeHref = location.pathname === "/hr-admin/users"
     ? "/hr-admin/users"

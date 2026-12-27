@@ -21,7 +21,9 @@ const userFacets: ListFacet[] = [
 ];
 
 export function HRAdminUsersPage() {
-  const { isSuperAdmin, session } = useAuth();
+  const { products, session } = useAuth();
+  const access = products.find((entry) => entry.product_key === "HR_ADMIN");
+  const manageableRoles = access?.manageable_user_roles ?? [];
   const queryClient = useQueryClient();
   const userControls = useListControls("hr-users", ["role", "status"]);
   const auditControls = useListControls("hr-user-audit", []);
@@ -77,7 +79,7 @@ export function HRAdminUsersPage() {
 
   return (
     <ContentLayout header={<Header variant="h1" actions={
-      <Button variant="primary" onClick={() => {
+      <Button variant="primary" disabled={!manageableRoles.length} onClick={() => {
         startAction();
         setEditor({ mode: "create", first_name: "", last_name: "", email: "", password: "", role: "USER", status: "ACTIVE" });
       }}>Add user</Button>
@@ -105,7 +107,7 @@ export function HRAdminUsersPage() {
               { id: "status", header: "Account status", cell: (user) => <Badge color={user.status === "ACTIVE" ? "green" : "grey"}>{humanizeEnum(user.status)}</Badge> },
               { id: "product-status", header: "HR/Admin access", cell: (user) => humanizeEnum(user.product_status ?? "ACTIVE") },
               { id: "actions", header: "Actions", cell: (user) => {
-                if (!isSuperAdmin && user.role === "ADMIN") return "—";
+                if (!manageableRoles.includes(user.role)) return "—";
                 return <SpaceBetween direction="horizontal" size="xs">
                   <Button onClick={() => {
                     startAction();
@@ -115,7 +117,7 @@ export function HRAdminUsersPage() {
                       productStatus: user.product_status,
                     });
                   }}>Edit</Button>
-                  {isSuperAdmin && <Button onClick={() => {
+                  {session?.canManageUserPasswords && <Button onClick={() => {
                     startAction();
                     setPasswordTarget({ id: user.user_id, label: user.email, newPassword: "", confirmPassword: "" });
                   }}>Change password</Button>}
@@ -151,7 +153,7 @@ export function HRAdminUsersPage() {
           />,
         },
       ]} />
-      <UserEditorModal product="HR_ADMIN" canManageSuperAdmins={isSuperAdmin}
+      <UserEditorModal product="HR_ADMIN" manageableRoles={manageableRoles} canChangeProductAccess={Boolean(access?.can_change_product_access)}
         editor={editor} visible={Boolean(editor)} errorMessage={error} loading={save.isPending}
         onDismiss={() => setEditor(null)} onSubmit={(draft) => save.mutate(draft)} />
       <DeleteUserModal target={deleteTarget} errorMessage={error} loading={remove.isPending}

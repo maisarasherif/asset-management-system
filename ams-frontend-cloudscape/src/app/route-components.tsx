@@ -308,8 +308,8 @@ export function RequireProductAccess({ children, roles = ["ADMIN", "USER", "VIEW
   return children;
 }
 
-export function RequireHRAdminAdmin({ children }: { children: ReactNode }) {
-  const { hasProductAccess, isAuthenticated, isSessionLoading } = useAuth();
+export function RequireHRAdminAdmin({ children, manageUsers = false }: { children: ReactNode; manageUsers?: boolean }) {
+  const { hasProductAccess, isAuthenticated, isSessionLoading, products } = useAuth();
 
   if (isSessionLoading) {
     return <AuthCheckPage />;
@@ -319,7 +319,10 @@ export function RequireHRAdminAdmin({ children }: { children: ReactNode }) {
     return <Navigate replace to="/login" />;
   }
 
-  if (!hasProductAccess("HR_ADMIN", ["ADMIN"])) {
+  const allowed = manageUsers
+    ? products.some((entry) => entry.product_key === "HR_ADMIN" && entry.manageable_user_roles.length > 0)
+    : hasProductAccess("HR_ADMIN", ["ADMIN"]);
+  if (!allowed) {
     return <Navigate replace to="/hr-admin" />;
   }
 

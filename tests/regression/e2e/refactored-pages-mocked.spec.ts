@@ -464,6 +464,10 @@ async function installMockApi(page: Page) {
         status: "ACTIVE",
         expires_at: sessionExpiresAt,
         can_manage_user_passwords: true,
+        products: [
+              { product_key: "AMS", product_name: "Asset Management", product_role: "ADMIN", status: "ACTIVE", manageable_user_roles: ["USER", "CLIENT", "ADMIN", "SUPER_ADMIN"], can_change_product_access: true },
+              { product_key: "HR_ADMIN", product_name: "HR/Admin", product_role: "ADMIN", status: "ACTIVE", manageable_user_roles: ["USER", "VIEWER", "ADMIN"], can_change_product_access: true },
+            ],
       });
     }
 

@@ -2226,4 +2226,26 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Newman](./api/client-asset-certificates.postman_collection.json) checks lists, Certificate totals, bookmarked details, facets and fresh download requests after suspension. [Playwright](./e2e/client-asset-certificates.spec.ts) reloads the bookmarked detail after suspension and then verifies an empty client register.
 - The Newman collection is in the default set and the browser spec is in `certificates-final` and `maintenance-final`. Before release, compare the old and new list, count and Certificate query plans with `EXPLAIN (ANALYZE, BUFFERS)` on a representative isolated dataset. Check index use and timings for a client with several projects, a filtered page of Assets, and a direct Certificate lookup.
 
-Fedora run `run.rCS4y0` passed 11 Go tests, including the client visibility and previously issued download checks. Two upgrade fixtures failed because they rolled back migrations 68 or 69 while the migration 81 view still depended on them. Both fixtures now apply migration 81 down first and restore it after replaying the older upgrade. Newman and Playwright were skipped after the Go failure. The isolated database and storage cleanup succeeded. Use the same focused command above to verify the corrected fixtures and complete the remaining stages.
+Fedora run `run.rCS4y0` passed 11 Go tests, including the client visibility and previously issued download checks. Two upgrade fixtures failed because they rolled back migrations 68 or 69 while the migration 81 view still depended on them. Both fixtures now apply migration 81 down first and restore it after replaying the older upgrade. The Go failure stopped Newman and Playwright. The isolated database and storage cleanup succeeded.
+
+Fedora rerun `run.BjygiH` passed all 13 Go tests with zero failures or skips, the Newman client portal collection, and the Playwright client portal spec. Cleanup deleted one journaled storage object and dropped the isolated database. The runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.BjygiH`.
+
+## Server-provided Product Access and user management choices
+
+Login, session refresh and product discovery publish the same effective Product Roles and manageable user roles. The browser uses them to display product navigation and user-management choices. Account writes still check current Product Access and session under lock. Deploy the API before the updated frontend so the browser receives the new `products` field. Existing response fields stay available for older clients. This change requires no database migration.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestProductUserManagement|TestLogin|TestGetSession' \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json tests/regression/api/admin-surface-regression.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts ../tests/regression/e2e/user-management-permissions.spec.ts ../tests/regression/e2e/auth-cookie-session.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/product_user_management_integration_test.go) compares login, session and discovery for HR/Admin and AMS roles. It also checks direct write denials, role demotion, audit rollback and product isolation.
+- [Newman](./api/hr-admin-product.postman_collection.json) verifies the choices returned to delegated administrators alongside existing direct route checks. The AMS administration collection covers the existing management workflow.
+- [Playwright](./e2e/hr-admin-product.spec.ts) verifies administrator versus delegated role choices and refresh after demotion. The AMS permissions and cookie session specs check the existing browser workflows. The opt-in [mocked pages spec](./e2e/refactored-pages-mocked.spec.ts) also has updated session fixtures. To verify it separately, use `RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 E2E_SPECS='../tests/regression/e2e/refactored-pages-mocked.spec.ts' bash tests/regression/run-vps-isolated-tests.sh` in the same checkout.
+
+The maintained runner already includes both API collections and all three browser specs in the extended profiles. Use the broad `maintenance-final` profile for pre-deployment verification.

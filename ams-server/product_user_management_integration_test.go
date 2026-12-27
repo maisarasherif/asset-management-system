@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -35,6 +36,63 @@ func loginProductUser(t *testing.T, h *integrationHarness, email, product string
 	}, http.StatusOK))
 	assertField(t, session, "product_key", product)
 	return stringField(t, session, "token")
+}
+
+func TestProductUserManagementSessionProducts(t *testing.T) {
+	h := setupIntegrationTest(t)
+	for _, tc := range []struct {
+		name, product, role string
+		managed             []any
+	}{
+		{"HR administrator", "HR_ADMIN", "ADMIN", []any{"USER", "VIEWER"}},
+		{"HR viewer", "HR_ADMIN", "VIEWER", []any{}},
+		{"AMS administrator", "AMS", "ADMIN", []any{"USER", "CLIENT"}},
+		{"AMS client", "AMS", "CLIENT", []any{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := "/v1/user"
+			if tc.product == "HR_ADMIN" {
+				path = hrUsersPath
+			}
+			email := "session-" + uuid.NewString() + "@example.com"
+			createProductUser(t, h, h.adminToken, path, email, tc.role)
+			signIn := decodeObject(t, performJSONRequest(t, h.router, "", http.MethodPost, "/v1/login", map[string]string{
+				"email": email, "password": "product-management-password",
+			}, http.StatusOK))
+			token := stringField(t, signIn, "token")
+			assertField(t, signIn, "product_key", tc.product)
+			products, ok := signIn["products"].([]any)
+			if !ok || len(products) != 1 {
+				t.Fatalf("expected one active product, got %v", signIn["products"])
+			}
+			product := products[0].(map[string]any)
+			assertField(t, product, "product_key", tc.product)
+			assertField(t, product, "product_role", tc.role)
+			assertField(t, product, "manageable_user_roles", tc.managed)
+			assertField(t, product, "can_change_product_access", false)
+			for _, endpoint := range []string{"/v1/session", "/v1/platform/products"} {
+				response := decodeObject(t, performJSONRequest(t, h.router, token, http.MethodGet, endpoint, nil, http.StatusOK))
+				if !reflect.DeepEqual(response["products"], products) {
+					t.Fatalf("%s returned a different product projection: %v", endpoint, response["products"])
+				}
+			}
+		})
+	}
+	session := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/session", nil, http.StatusOK))
+	assertField(t, session, "role", "SUPER_ADMIN")
+	products, ok := session["products"].([]any)
+	if !ok || len(products) != 2 {
+		t.Fatalf("expected both products for a platform administrator, got %v", session["products"])
+	}
+	wantRoles := map[string][]any{
+		"AMS": {"USER", "CLIENT", "ADMIN", "SUPER_ADMIN"}, "HR_ADMIN": {"USER", "VIEWER", "ADMIN"},
+	}
+	for _, entry := range products {
+		product := entry.(map[string]any)
+		assertField(t, product, "product_role", "ADMIN")
+		assertField(t, product, "can_change_product_access", true)
+		assertField(t, product, "manageable_user_roles", wantRoles[stringField(t, product, "product_key")])
+	}
 }
 
 func TestProductUserManagementIsolation(t *testing.T) {
@@ -87,6 +145,8 @@ func TestProductUserManagementIsolation(t *testing.T) {
 	performJSONRequest(t, h.router, hrAdmin, http.MethodPatch, hrUsersPath+"/"+hrUserID, map[string]string{"role": "VIEWER"}, http.StatusOK)
 	session := decodeObject(t, performJSONRequest(t, h.router, hrUser, http.MethodGet, "/v1/session", nil, http.StatusOK))
 	assertField(t, session, "role", "VIEWER")
+	products := session["products"].([]any)
+	assertField(t, products[0].(map[string]any), "manageable_user_roles", []any{})
 	deny := decodeObject(t, performJSONRequest(t, h.router, hrUser, http.MethodPost, "/v1/hr-admin/persons", map[string]string{"full_name": "Blocked"}, http.StatusForbidden))
 	assertField(t, deny, "code", "PRODUCT_PERMISSION_DENIED")
 	performJSONRequest(t, h.router, hrUser, http.MethodGet, "/v1/hr-admin/overview", nil, http.StatusOK)

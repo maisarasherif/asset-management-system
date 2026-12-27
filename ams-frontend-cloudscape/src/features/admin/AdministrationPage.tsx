@@ -43,6 +43,7 @@ import type {
   CompetencyCategory,
   CompetentPerson,
   CompetentPersonType,
+  ProductAccess,
   UserStatus,
   UserAccount,
   UserManagementAuditLog,
@@ -651,7 +652,7 @@ function useAdministrationColumns({
 }
 
 export function AdministrationPage() {
-  const { session } = useAuth();
+  const { isSuperAdmin, products, session } = useAuth();
   const [userEditor, setUserEditor] = useState<UserEditor>(null);
   const [categoryEditor, setCategoryEditor] = useState<CompetencyCategoryEditor>(null);
   const [personEditor, setPersonEditor] = useState<CompetentPersonEditor>(null);
@@ -685,9 +686,10 @@ export function AdministrationPage() {
     setModalError,
   });
 
-  const canManageSuperAdmins = session?.role === "SUPER_ADMIN";
+  const access = products.find((entry) => entry.product_key === "AMS");
+  const manageableRoles = access?.manageable_user_roles ?? [];
   const canManageUserAccount = (user: UserAccount) =>
-    canManageSuperAdmins || (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN");
+    manageableRoles.includes(user.role);
   const { auditColumns, categoryColumns, personColumns, userColumns } = useAdministrationColumns({
     canManageUserAccount,
     canManageUserPasswords: Boolean(session?.canManageUserPasswords),
@@ -772,8 +774,8 @@ export function AdministrationPage() {
       setModalError("Temporary password must be at least 6 characters.");
       return;
     }
-    if ((editor.role === "ADMIN" || editor.role === "SUPER_ADMIN") && !canManageSuperAdmins) {
-      setModalError("Only Super Admin users can create or edit admin users.");
+    if (!manageableRoles.includes(editor.role)) {
+      setModalError("This role is unavailable for your account.");
       return;
     }
     setModalError("");
@@ -814,7 +816,8 @@ export function AdministrationPage() {
   return (
     <AdministrationView
       auditColumns={auditColumns}
-      canManageSuperAdmins={canManageSuperAdmins}
+      isSuperAdmin={isSuperAdmin}
+      userManagementAccess={access}
       categories={categoriesQuery.data}
       categoryColumns={categoryColumns}
       categoryEditor={categoryEditor}
@@ -898,7 +901,8 @@ export function AdministrationPage() {
 
 type AdministrationViewProps = {
   auditColumns: TableProps<UserManagementAuditLog>["columnDefinitions"];
-  canManageSuperAdmins: boolean;
+  isSuperAdmin: boolean;
+  userManagementAccess?: ProductAccess;
   categories: CompetencyCategory[];
   categoryColumns: TableProps<CompetencyCategory>["columnDefinitions"];
   categoryEditor: CompetencyCategoryEditor;
@@ -932,7 +936,8 @@ type AdministrationViewProps = {
 
 function AdministrationView({
   auditColumns,
-  canManageSuperAdmins,
+  isSuperAdmin,
+  userManagementAccess,
   categories,
   categoryColumns,
   categoryEditor,
@@ -997,7 +1002,7 @@ function AdministrationView({
     () => (
       <Header
         actions={
-          canManageSuperAdmins ? (
+          isSuperAdmin ? (
             <Button
               iconName="external"
               onClick={() => window.open("/v1/admin/jobs", "_blank", "noopener,noreferrer")}
@@ -1012,15 +1017,16 @@ function AdministrationView({
         Administration
       </Header>
     ),
-    [canManageSuperAdmins]
+    [isSuperAdmin]
   );
 
   return (
     <>
       <ContentLayout header={layoutHeader}>
         <SpaceBetween direction="vertical" size="l">
-          {canManageSuperAdmins ? <SignerManagementSettings /> : null}
+          {isSuperAdmin ? <SignerManagementSettings /> : null}
           <AdminTableSection
+            actionDisabled={!userManagementAccess?.manageable_user_roles.length}
             actionText="Create user"
             columnDefinitions={userColumns}
             emptyText="No users are available."
@@ -1085,7 +1091,8 @@ function AdministrationView({
       </ContentLayout>
 
       <UserEditorModal
-        canManageSuperAdmins={canManageSuperAdmins}
+        manageableRoles={userManagementAccess?.manageable_user_roles ?? []}
+        canChangeProductAccess={Boolean(userManagementAccess?.can_change_product_access)}
         editor={userEditor}
         errorMessage={modalError}
         loading={saveUserLoading}

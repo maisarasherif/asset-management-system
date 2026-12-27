@@ -111,17 +111,27 @@ type UserResponse struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+type SessionProduct struct {
+	ProductKey             string   `json:"product_key"`
+	ProductName            string   `json:"product_name"`
+	ProductRole            string   `json:"product_role"`
+	Status                 string   `json:"status"`
+	ManageableUserRoles    []string `json:"manageable_user_roles"`
+	CanChangeProductAccess bool     `json:"can_change_product_access"`
+}
+
 type LoginResponse struct {
-	ProductKey             string    `json:"product_key,omitempty"`
-	UserID                 string    `json:"user_id"`
-	FirstName              string    `json:"first_name"`
-	LastName               string    `json:"last_name"`
-	Email                  string    `json:"email"`
-	Role                   string    `json:"role"`
-	Status                 string    `json:"status"`
-	Token                  string    `json:"token,omitempty"`
-	ExpiresAt              time.Time `json:"expires_at"`
-	CanManageUserPasswords bool      `json:"can_manage_user_passwords"`
+	ProductKey             string           `json:"product_key,omitempty"`
+	Products               []SessionProduct `json:"products"`
+	UserID                 string           `json:"user_id"`
+	FirstName              string           `json:"first_name"`
+	LastName               string           `json:"last_name"`
+	Email                  string           `json:"email"`
+	Role                   string           `json:"role"`
+	Status                 string           `json:"status"`
+	Token                  string           `json:"token,omitempty"`
+	ExpiresAt              time.Time        `json:"expires_at"`
+	CanManageUserPasswords bool             `json:"can_manage_user_passwords"`
 }
 
 type UserManagementAuditLogResponse struct {

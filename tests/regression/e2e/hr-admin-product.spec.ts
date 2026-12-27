@@ -585,6 +585,8 @@ test.describe("HR/Admin product E2E", () => {
       await dialog.getByLabel("Email").fill(email);
       await dialog.getByLabel("Temporary password").fill(password);
       await dialog.getByRole("button", { name: /^Role\b/ }).click();
+      await expect(actor.getByRole("option", { name: "User", exact: true })).toBeVisible();
+      await expect(actor.getByRole("option", { name: "Viewer", exact: true })).toBeVisible();
       if (administrator) {
         await actor.getByRole("option", { name: "Administrator", exact: true }).click();
       } else {
@@ -673,6 +675,17 @@ test.describe("HR/Admin product E2E", () => {
       await expect(superAdminMemberRow).not.toContainText("Suspended");
       await loginStaff(member, memberEmail, password);
       await expect(member).toHaveURL(/\/hr-admin$/);
+
+      const delegatedAdminRow = page.getByRole("row").filter({ hasText: adminEmail });
+      await delegatedAdminRow.getByRole("button", { name: "Edit" }).click();
+      await superAdminEditor.getByRole("button", { name: /^Role\b/ }).click();
+      await page.getByRole("option", { name: "Viewer", exact: true }).click();
+      await superAdminEditor.getByRole("button", { name: "Save changes" }).click();
+      await expect(superAdminEditor).toBeHidden();
+      await expect(delegatedAdminRow).toContainText("Viewer");
+      await admin.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(admin).toHaveURL(/\/hr-admin$/);
+      await expect(usersNavigation).toHaveCount(0);
     } finally {
       if (created.length) {
         const token = await loginApi(setup);

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
+	"github.com/maisarasherif/asset-management-system/ams-server/dto"
 )
 
 const (
@@ -16,15 +18,72 @@ const (
 	ProductHRAdmin = "HR_ADMIN"
 )
 
-func SupportsProductRole(product, role string) bool {
+func productRoles(product string) []string {
 	switch product {
 	case ProductAMS:
-		return role == "ADMIN" || role == "USER" || role == "CLIENT"
+		return []string{"USER", "CLIENT", "ADMIN"}
 	case ProductHRAdmin:
-		return role == "ADMIN" || role == "USER" || role == "VIEWER"
+		return []string{"USER", "VIEWER", "ADMIN"}
 	default:
-		return false
+		return nil
 	}
+}
+
+func SupportsProductRole(product, role string) bool {
+	return slices.Contains(productRoles(product), role)
+}
+
+func SupportsManagedUserRole(product, role string) bool {
+	return SupportsProductRole(product, role) || (product == ProductAMS && role == "SUPER_ADMIN")
+}
+
+func CanManageUserRole(product, actorRole, targetRole string) bool {
+	return SupportsManagedUserRole(product, targetRole) &&
+		(actorRole == "SUPER_ADMIN" || (actorRole == "ADMIN" && targetRole != "ADMIN" && targetRole != "SUPER_ADMIN"))
+}
+
+// EffectiveProductRole describes authority inside one product. The account retains its platform role.
+func EffectiveProductRole(accountRole string, access db.ProductAccess, product string) string {
+	if accountRole == "SUPER_ADMIN" && (product == ProductAMS || product == ProductHRAdmin) {
+		return "ADMIN"
+	}
+	if access.ProductKey == product && access.Status == "ACTIVE" && SupportsProductRole(product, access.ProductRole) {
+		return access.ProductRole
+	}
+	return ""
+}
+
+// SessionRole preserves the existing role field for account and product clients.
+func SessionRole(accountRole string, access db.ProductAccess) string {
+	if role := EffectiveProductRole(accountRole, access, access.ProductKey); role != "" {
+		return role
+	}
+	return accountRole
+}
+
+func SessionProducts(accountRole string, access db.ProductAccess) []dto.SessionProduct {
+	products := make([]dto.SessionProduct, 0, 2)
+	for _, product := range []struct{ key, name string }{{ProductAMS, "Asset Management"}, {ProductHRAdmin, "HR/Admin"}} {
+		role := EffectiveProductRole(accountRole, access, product.key)
+		if role == "" {
+			continue
+		}
+		managerRole := role
+		if accountRole == "SUPER_ADMIN" {
+			managerRole = accountRole
+		}
+		managed := make([]string, 0, 4)
+		for _, candidate := range append(productRoles(product.key), "SUPER_ADMIN") {
+			if CanManageUserRole(product.key, managerRole, candidate) {
+				managed = append(managed, candidate)
+			}
+		}
+		products = append(products, dto.SessionProduct{
+			ProductKey: product.key, ProductName: product.name, ProductRole: role, Status: "ACTIVE",
+			ManageableUserRoles: managed, CanChangeProductAccess: accountRole == "SUPER_ADMIN",
+		})
+	}
+	return products
 }
 
 // Super Admin authority belongs to the account. Other roles belong to its assignment.

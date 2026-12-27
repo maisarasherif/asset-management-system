@@ -22,24 +22,10 @@ const (
 
 func GetPlatformProducts() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		products := []gin.H{}
-		if c.GetString("accountRole") == "SUPER_ADMIN" {
-			products = append(products, productEntry(ProductAMS, "ADMIN"), productEntry(ProductHRAdmin, "ADMIN"))
-		} else {
-			value, _ := c.Get("productAccess")
-			access := value.(db.ProductAccess)
-			products = append(products, productEntry(access.ProductKey, access.ProductRole))
-		}
-		c.JSON(http.StatusOK, gin.H{"products": products})
+		value, _ := c.Get("productAccess")
+		access, _ := value.(db.ProductAccess)
+		c.JSON(http.StatusOK, gin.H{"products": utils.SessionProducts(c.GetString("accountRole"), access)})
 	}
-}
-
-func productEntry(product, role string) gin.H {
-	name := "Asset Management"
-	if product == ProductHRAdmin {
-		name = "HR/Admin"
-	}
-	return gin.H{"product_key": product, "product_name": name, "product_role": role, "status": "ACTIVE"}
 }
 
 func GetProductAccess(pool *pgxpool.Pool) gin.HandlerFunc {

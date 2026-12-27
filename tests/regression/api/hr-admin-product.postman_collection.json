@@ -5057,6 +5057,9 @@
                 "exec": [
                   "pm.response.to.have.status(200);",
                   "pm.expect(pm.response.json().product_key).to.eql('HR_ADMIN');",
+                  "pm.expect(pm.response.json().products).to.have.lengthOf(1);",
+                  "pm.expect(pm.response.json().products[0].manageable_user_roles).to.eql(['USER', 'VIEWER']);",
+                  "pm.expect(pm.response.json().products[0].can_change_product_access).to.equal(false);",
                   "pm.collectionVariables.set('delegated_hr_admin_token', pm.response.json().token);"
                 ]
               }
@@ -5090,6 +5093,8 @@
                 "exec": [
                   "pm.response.to.have.status(200);",
                   "pm.expect(pm.response.json().product_key).to.eql('AMS');",
+                  "pm.expect(pm.response.json().products).to.have.lengthOf(1);",
+                  "pm.expect(pm.response.json().products[0].manageable_user_roles).to.eql(['USER', 'CLIENT']);",
                   "pm.collectionVariables.set('scoped_ams_admin_token', pm.response.json().token);"
                 ]
               }

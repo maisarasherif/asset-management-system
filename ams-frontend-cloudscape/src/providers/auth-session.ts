@@ -3,6 +3,7 @@ import type { AuthSession, LoginResponse } from "../types/ams";
 export function sessionFromLoginResponse(response: LoginResponse): AuthSession {
 	return {
 		productKey: response.product_key,
+		products: response.products ?? [],
 		userId: response.user_id,
 		firstName: response.first_name,
 		lastName: response.last_name,

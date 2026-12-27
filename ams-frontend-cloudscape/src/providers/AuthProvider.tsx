@@ -23,23 +23,6 @@ const GUEST_PATHS = new Set([
 ]);
 const EMPTY_PRODUCTS: ProductAccess[] = [];
 
-function productsForSession(session: AuthSession | null): ProductAccess[] {
-	if (!session) return EMPTY_PRODUCTS;
-	if (session.role === "SUPER_ADMIN") {
-		return [
-			{ product_key: "AMS", product_name: "Asset Management", product_role: "ADMIN", status: "ACTIVE" },
-			{ product_key: "HR_ADMIN", product_name: "HR/Admin", product_role: "ADMIN", status: "ACTIVE" },
-		];
-	}
-	if (!session.productKey) return EMPTY_PRODUCTS;
-	return [{
-		product_key: session.productKey,
-		product_name: session.productKey === "HR_ADMIN" ? "HR/Admin" : "Asset Management",
-		product_role: session.role,
-		status: "ACTIVE",
-	}];
-}
-
 function readStoredAsset(): string | null {
 	return sessionStorage.getItem(ASSET_STORAGE_KEY);
 }
@@ -235,16 +218,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
 		return () => window.removeEventListener("storage", handleStorage);
 	}, [clearSession, redirectToLogin]);
 
-	const products = useMemo(() => productsForSession(session), [session]);
+	const products = session?.products ?? EMPTY_PRODUCTS;
+	const amsRole = products.find((product) => product.product_key === "AMS")?.product_role;
 
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
       products,
       selectedAssetId,
-      isAdmin: session?.role === "SUPER_ADMIN" || (session?.productKey === "AMS" && session.role === "ADMIN"),
+      isAdmin: amsRole === "ADMIN",
       isSuperAdmin: session?.role === "SUPER_ADMIN",
-			isClient: session?.role === "CLIENT",
+			isClient: amsRole === "CLIENT",
 			isAuthenticated: Boolean(session),
 			isSessionLoading,
 			getProductRole: (productKey: ProductKey) =>
@@ -261,7 +245,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 			logout,
 			setSelectedAssetId,
 		}),
-		[isSessionLoading, login, logout, products, selectedAssetId, session, setSelectedAssetId]
+		[amsRole, isSessionLoading, login, logout, products, selectedAssetId, session, setSelectedAssetId]
 	);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

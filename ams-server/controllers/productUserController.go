@@ -91,7 +91,8 @@ func beginUserManagement(ctx context.Context, pool *pgxpool.Pool, c *gin.Context
 	if session.Role == "SUPER_ADMIN" {
 		return tx, queries, session.Role
 	}
-	if superOnly || access.ProductKey != product || access.ProductRole != "ADMIN" {
+	role := utils.EffectiveProductRole(session.Role, access, product)
+	if superOnly || role != "ADMIN" {
 		_ = tx.Rollback(ctx)
 		message := "insufficient product access"
 		if superOnly {
@@ -100,7 +101,7 @@ func beginUserManagement(ctx context.Context, pool *pgxpool.Pool, c *gin.Context
 		c.JSON(http.StatusForbidden, gin.H{"error": message, "code": "PRODUCT_PERMISSION_DENIED"})
 		return nil, nil, ""
 	}
-	return tx, queries, access.ProductRole
+	return tx, queries, role
 }
 
 func finishUserManagement(ctx context.Context, tx pgx.Tx, queries *db.Queries, c *gin.Context, product, action string, target uuid.UUID, email, before, after, details string) bool {
@@ -120,11 +121,11 @@ func finishUserManagement(ctx context.Context, tx pgx.Tx, queries *db.Queries, c
 }
 
 func checkManagedRole(c *gin.Context, product, actorRole, role, operation string) bool {
-	if !utils.SupportsProductRole(product, role) && !(product == ProductAMS && role == "SUPER_ADMIN") {
+	if !utils.SupportsManagedUserRole(product, role) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "role is unavailable in this product"})
 		return false
 	}
-	if !canManageRole(actorRole, role) {
+	if !utils.CanManageUserRole(product, actorRole, role) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "only SUPER ADMIN can " + operation + " admin users"})
 		return false
 	}

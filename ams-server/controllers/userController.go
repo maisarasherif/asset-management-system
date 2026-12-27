@@ -34,10 +34,6 @@ func isAdminRole(role string) bool {
 	return role == "ADMIN" || role == "SUPER_ADMIN"
 }
 
-func canManageRole(requestingRole, targetRole string) bool {
-	return isSuperAdminRole(requestingRole) || !isAdminRole(targetRole)
-}
-
 func stringFromContext(value any) string {
 	if text, ok := value.(string); ok {
 		return text
@@ -375,11 +371,6 @@ func LoginUser(pool *pgxpool.Pool) gin.HandlerFunc {
 		if utils.ReportAccountAccessFailure(c, foundUser.Status, access, err) {
 			return
 		}
-		role := foundUser.Role
-		if access.ProductKey != "" {
-			role = access.ProductRole
-		}
-
 		token, expiresAt, err := utils.GenerateAccessToken(
 			foundUser.Email,
 			foundUser.FirstName,
@@ -409,11 +400,12 @@ func LoginUser(pool *pgxpool.Pool) gin.HandlerFunc {
 			Msg("user logged in")
 
 		c.JSON(http.StatusOK, dto.LoginResponse{
+			Products:               utils.SessionProducts(foundUser.Role, access),
 			UserID:                 foundUser.UserID.String(),
 			FirstName:              foundUser.FirstName,
 			LastName:               foundUser.LastName,
 			Email:                  foundUser.Email,
-			Role:                   role,
+			Role:                   utils.SessionRole(foundUser.Role, access),
 			ProductKey:             access.ProductKey,
 			Status:                 foundUser.Status,
 			Token:                  token,
@@ -435,7 +427,7 @@ func GetSession() gin.HandlerFunc {
 		email, _ := c.Get("email")
 		firstName, _ := c.Get("firstName")
 		lastName, _ := c.Get("lastName")
-		role, err := utils.GetRoleFromContext(c)
+		accountRole, err := utils.GetRoleFromContext(c)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "could not identify requesting user role"})
 			return
@@ -453,19 +445,17 @@ func GetSession() gin.HandlerFunc {
 
 		value, _ := c.Get("productAccess")
 		access, _ := value.(db.ProductAccess)
-		if access.ProductKey != "" {
-			role = access.ProductRole
-		}
 		c.JSON(http.StatusOK, dto.LoginResponse{
+			Products:               utils.SessionProducts(accountRole, access),
 			ProductKey:             access.ProductKey,
 			UserID:                 userID,
 			FirstName:              stringFromContext(firstName),
 			LastName:               stringFromContext(lastName),
 			Email:                  stringFromContext(email),
-			Role:                   role,
+			Role:                   utils.SessionRole(accountRole, access),
 			Status:                 "ACTIVE",
 			ExpiresAt:              expiresAtTime,
-			CanManageUserPasswords: isSuperAdminRole(role),
+			CanManageUserPasswords: isSuperAdminRole(accountRole),
 		})
 	}
 }
