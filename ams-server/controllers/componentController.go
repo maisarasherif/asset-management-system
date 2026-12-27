@@ -558,7 +558,7 @@ func SearchAssetComponentCategories(pool *pgxpool.Pool, client bool) gin.Handler
 		queries := db.New(pool)
 		limit, offset, page := utils.ParsePagination(c)
 		rows, err := queries.SearchAssetComponentCategories(ctx, db.SearchAssetComponentCategoriesParams{
-			AssetID: assetID, ClientUserID: userID, SearchText: search, PageLimit: limit, PageOffset: offset,
+			AssetID: assetID, StaffScope: !client, ClientUserID: userID, SearchText: search, PageLimit: limit, PageOffset: offset,
 			SortByCatalog: sortBy == "CATALOG",
 		})
 		if err != nil {
@@ -566,7 +566,7 @@ func SearchAssetComponentCategories(pool *pgxpool.Pool, client bool) gin.Handler
 			return
 		}
 		total, err := queries.CountAssetComponentCategories(ctx, db.CountAssetComponentCategoriesParams{
-			AssetID: assetID, ClientUserID: userID, SearchText: search,
+			AssetID: assetID, StaffScope: !client, ClientUserID: userID, SearchText: search,
 		})
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not count component categories."})

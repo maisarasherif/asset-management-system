@@ -21,27 +21,27 @@ LEFT JOIN categories cat ON cat.category_id = COALESCE(scoped.category_id, c.cat
 WHERE a.asset_id = $1
   AND COALESCE(c.scope_category_id, c.category_id) IS NOT NULL
   AND strpos(lower(COALESCE(cat.category_name, '')), lower($2::text)) > 0
-  AND ($3::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
-      SELECT 1
-      FROM projects p
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE p.project_id = a.assigned_project_id
-        AND upa.user_id = $3
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+  AND ($3::boolean OR EXISTS (
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = a.asset_id
+        AND visible.user_id = $4::uuid
   ))
 `
 
 type CountAssetComponentCategoriesParams struct {
 	AssetID      uuid.UUID `json:"asset_id"`
 	SearchText   string    `json:"search_text"`
+	StaffScope   bool      `json:"staff_scope"`
 	ClientUserID uuid.UUID `json:"client_user_id"`
 }
 
 func (q *Queries) CountAssetComponentCategories(ctx context.Context, arg CountAssetComponentCategoriesParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countAssetComponentCategories, arg.AssetID, arg.SearchText, arg.ClientUserID)
+	row := q.db.QueryRow(ctx, countAssetComponentCategories,
+		arg.AssetID,
+		arg.SearchText,
+		arg.StaffScope,
+		arg.ClientUserID,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -748,16 +748,10 @@ LEFT JOIN main_categories main ON $1::boolean AND main.main_category_id = COALES
 WHERE a.asset_id = $2
   AND COALESCE(c.scope_category_id, c.category_id) IS NOT NULL
   AND strpos(lower(COALESCE(cat.category_name, '')), lower($3::text)) > 0
-  AND ($4::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
-      SELECT 1
-      FROM projects p
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE p.project_id = a.assigned_project_id
-        AND upa.user_id = $4
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+  AND ($4::boolean OR EXISTS (
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = a.asset_id
+        AND visible.user_id = $5::uuid
   ))
 GROUP BY COALESCE(c.scope_category_id, c.category_id)
 ORDER BY min(COALESCE(scoped_main.sort_order, main.sort_order)) NULLS LAST,
@@ -766,13 +760,14 @@ ORDER BY min(COALESCE(scoped_main.sort_order, main.sort_order)) NULLS LAST,
     CASE WHEN $1::boolean THEN min(COALESCE(scoped.sort_order, cat.sort_order)) END NULLS LAST,
     CASE WHEN $1::boolean THEN COALESCE(c.scope_category_id, c.category_id) END,
     category_name, COALESCE(c.scope_category_id, c.category_id)
-LIMIT $6 OFFSET $5
+LIMIT $7 OFFSET $6
 `
 
 type SearchAssetComponentCategoriesParams struct {
 	SortByCatalog bool      `json:"sort_by_catalog"`
 	AssetID       uuid.UUID `json:"asset_id"`
 	SearchText    string    `json:"search_text"`
+	StaffScope    bool      `json:"staff_scope"`
 	ClientUserID  uuid.UUID `json:"client_user_id"`
 	PageOffset    int32     `json:"page_offset"`
 	PageLimit     int32     `json:"page_limit"`
@@ -788,6 +783,7 @@ func (q *Queries) SearchAssetComponentCategories(ctx context.Context, arg Search
 		arg.SortByCatalog,
 		arg.AssetID,
 		arg.SearchText,
+		arg.StaffScope,
 		arg.ClientUserID,
 		arg.PageOffset,
 		arg.PageLimit,

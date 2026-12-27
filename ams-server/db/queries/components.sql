@@ -278,16 +278,10 @@ LEFT JOIN main_categories main ON sqlc.arg(sort_by_catalog)::boolean AND main.ma
 WHERE a.asset_id = sqlc.arg(asset_id)
   AND COALESCE(c.scope_category_id, c.category_id) IS NOT NULL
   AND strpos(lower(COALESCE(cat.category_name, '')), lower(sqlc.arg(search_text)::text)) > 0
-  AND (sqlc.arg(client_user_id)::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
-      SELECT 1
-      FROM projects p
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE p.project_id = a.assigned_project_id
-        AND upa.user_id = sqlc.arg(client_user_id)
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+  AND (sqlc.arg(staff_scope)::boolean OR EXISTS (
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = a.asset_id
+        AND visible.user_id = sqlc.arg(client_user_id)::uuid
   ))
 GROUP BY COALESCE(c.scope_category_id, c.category_id)
 ORDER BY min(COALESCE(scoped_main.sort_order, main.sort_order)) NULLS LAST,
@@ -307,14 +301,8 @@ LEFT JOIN categories cat ON cat.category_id = COALESCE(scoped.category_id, c.cat
 WHERE a.asset_id = sqlc.arg(asset_id)
   AND COALESCE(c.scope_category_id, c.category_id) IS NOT NULL
   AND strpos(lower(COALESCE(cat.category_name, '')), lower(sqlc.arg(search_text)::text)) > 0
-  AND (sqlc.arg(client_user_id)::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
-      SELECT 1
-      FROM projects p
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE p.project_id = a.assigned_project_id
-        AND upa.user_id = sqlc.arg(client_user_id)
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+  AND (sqlc.arg(staff_scope)::boolean OR EXISTS (
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = a.asset_id
+        AND visible.user_id = sqlc.arg(client_user_id)::uuid
   ));

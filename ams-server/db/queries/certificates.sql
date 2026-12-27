@@ -496,16 +496,10 @@ WITH scoped_asset AS (
     SELECT a.asset_id, a.asset_kind
     FROM assets a
     WHERE a.asset_id = sqlc.arg(asset_id)
-      AND (sqlc.arg(client_user_id)::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
-          SELECT 1
-          FROM projects p
-          JOIN user_project_access upa ON upa.project_id = p.project_id
-          JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-          WHERE p.project_id = a.assigned_project_id
-            AND upa.user_id = sqlc.arg(client_user_id)
-            AND upa.status = 'ACTIVE'
-            AND p.status = 'ACTIVE'
-            AND u.status = 'ACTIVE'
+      AND (sqlc.arg(staff_scope)::boolean OR EXISTS (
+          SELECT 1 FROM client_visible_assets visible
+          WHERE visible.asset_id = a.asset_id
+            AND visible.user_id = sqlc.arg(client_user_id)::uuid
       ))
 ), component_counts AS (
     SELECT COUNT(*) FILTER (WHERE c.component_kind <> 'SELF')::bigint AS components,

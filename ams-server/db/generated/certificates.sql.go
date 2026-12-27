@@ -655,16 +655,10 @@ WITH scoped_asset AS (
     SELECT a.asset_id, a.asset_kind
     FROM assets a
     WHERE a.asset_id = $1
-      AND ($2::uuid = '00000000-0000-0000-0000-000000000000' OR EXISTS (
-          SELECT 1
-          FROM projects p
-          JOIN user_project_access upa ON upa.project_id = p.project_id
-          JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-          WHERE p.project_id = a.assigned_project_id
-            AND upa.user_id = $2
-            AND upa.status = 'ACTIVE'
-            AND p.status = 'ACTIVE'
-            AND u.status = 'ACTIVE'
+      AND ($2::boolean OR EXISTS (
+          SELECT 1 FROM client_visible_assets visible
+          WHERE visible.asset_id = a.asset_id
+            AND visible.user_id = $3::uuid
       ))
 ), component_counts AS (
     SELECT COUNT(*) FILTER (WHERE c.component_kind <> 'SELF')::bigint AS components,
@@ -673,8 +667,8 @@ WITH scoped_asset AS (
 ), current_certificates AS (
     SELECT CASE
         WHEN cert.expiry_date IS NULL THEN COALESCE(NULLIF(cert.status, ''), 'PENDING')
-        WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date < $3::text::date THEN 'EXPIRED'
-        WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date <= $3::text::date + 30 THEN 'EXPIRING_SOON'
+        WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date < $4::text::date THEN 'EXPIRED'
+        WHEN (cert.expiry_date AT TIME ZONE 'UTC')::date <= $4::text::date + 30 THEN 'EXPIRING_SOON'
         ELSE 'VALID'
     END AS status
     FROM scoped_asset a JOIN components c USING (asset_id)
@@ -695,6 +689,7 @@ GROUP BY a.asset_kind, cc.components, cc.all_components
 
 type GetAssetCertificateSummaryParams struct {
 	AssetID      uuid.UUID `json:"asset_id"`
+	StaffScope   bool      `json:"staff_scope"`
 	ClientUserID uuid.UUID `json:"client_user_id"`
 	AsOf         string    `json:"as_of"`
 }
@@ -709,7 +704,12 @@ type GetAssetCertificateSummaryRow struct {
 }
 
 func (q *Queries) GetAssetCertificateSummary(ctx context.Context, arg GetAssetCertificateSummaryParams) (GetAssetCertificateSummaryRow, error) {
-	row := q.db.QueryRow(ctx, getAssetCertificateSummary, arg.AssetID, arg.ClientUserID, arg.AsOf)
+	row := q.db.QueryRow(ctx, getAssetCertificateSummary,
+		arg.AssetID,
+		arg.StaffScope,
+		arg.ClientUserID,
+		arg.AsOf,
+	)
 	var i GetAssetCertificateSummaryRow
 	err := row.Scan(
 		&i.ComponentCount,

@@ -249,6 +249,25 @@ type CertificateUploadAudit struct {
 	IssuanceID        *uuid.UUID `json:"issuance_id"`
 }
 
+type ClientVisibleAsset struct {
+	UserID           uuid.UUID  `json:"user_id"`
+	ProjectName      string     `json:"project_name"`
+	AssetID          uuid.UUID  `json:"asset_id"`
+	DisplayID        string     `json:"display_id"`
+	Name             string     `json:"name"`
+	Photo            string     `json:"photo"`
+	Datasheet        string     `json:"datasheet"`
+	Description      string     `json:"description"`
+	Status           string     `json:"status"`
+	AssetKind        string     `json:"asset_kind"`
+	Location         string     `json:"location"`
+	WorkingHours     int64      `json:"working_hours"`
+	WorkingHoursNote string     `json:"working_hours_note"`
+	TemplateID       *uuid.UUID `json:"template_id"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
 type CompetencyCategory struct {
 	CompetencyCategoryID uuid.UUID `json:"competency_category_id"`
 	CategoryCode         string    `json:"category_code"`

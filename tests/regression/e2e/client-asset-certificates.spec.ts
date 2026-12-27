@@ -447,6 +447,9 @@ test.describe("client asset certificates browser flow", () => {
         status: "SUSPENDED",
       });
 
+      await page.goto(`/client/assets/${asset.asset_id}`);
+      await expect(page.getByText("This asset could not be loaded, or it is not assigned to your active projects.", { exact: true })).toBeVisible();
+      await expect(page.getByText(certificateName, { exact: true })).toHaveCount(0);
       await page.goto("/client/assets");
       await expect(page.getByRole("heading", { name: "No assets available" })).toBeVisible();
     } finally {

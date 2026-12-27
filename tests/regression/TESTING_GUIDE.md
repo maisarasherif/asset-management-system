@@ -2205,3 +2205,23 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Go integration](../../ams-server/maintenance_integration_test.go) holds the first stock row while cancellations on different Assets submit opposite orders. Both must wait before locking the second row. It also checks a stale final entry, two entries sharing a balance, final stock, one audit credit per return, and replay.
 - [Newman](./api/spare-parts-inventory.postman_collection.json) returns two usage entries to the same Warehouse balance and checks the net balance after replay. [Playwright](./e2e/spare-parts-inventory.spec.ts) enters two returns for the same worksite balance in the cancellation dialog and checks the final count and both history entries.
 - The existing runner already includes this collection and the browser spec is in the `maintenance-final` profile. The lock ordering change uses the existing schema and queries.
+
+Fedora VPS run `run.Qs7XfU` passed both selected Go tests with zero failures or skips, the Newman inventory collection, and both Playwright tests. Storage cleanup found zero journaled objects, the isolated database was dropped, and the runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.Qs7XfU`.
+
+## Shared client Asset visibility
+
+Migration 81 adds the `client_visible_assets` view. Client list, detail, Certificate, download and facet queries use the same active account, Product Access, project and grant checks. Staff summary and category reads explicitly select staff scope. Apply the migration before deploying the updated API. Keep the view in place during an application rollback. Existing signed download URLs remain usable until their storage expiry, which is set to five minutes. Suspension blocks fresh URLs immediately.
+
+Run from the repository root in the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestProjectIdentity|TestProductUserManagement|TestClient' \
+NEWMAN_COLLECTIONS='tests/regression/api/client-asset-certificates.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/client-asset-certificates.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/project_identity_integration_test.go) compares two clients, project rename and name reuse, Warehouse, archive, account and Product Access suspension, grant suspension, staff access and projection totals. Its storage-backed subtest downloads the original issued URL after grant suspension and confirms a fresh URL request returns 404. Review the skip summary. This subtest requires configured storage and the isolated storage journal.
+- [Newman](./api/client-asset-certificates.postman_collection.json) checks lists, Certificate totals, bookmarked details, facets and fresh download requests after suspension. [Playwright](./e2e/client-asset-certificates.spec.ts) reloads the bookmarked detail after suspension and then verifies an empty client register.
+- The Newman collection is in the default set and the browser spec is in `certificates-final` and `maintenance-final`. Before release, compare the old and new list, count and Certificate query plans with `EXPLAIN (ANALYZE, BUFFERS)` on a representative isolated dataset. Check index use and timings for a client with several projects, a filtered page of Assets, and a direct Certificate lookup.

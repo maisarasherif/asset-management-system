@@ -1,16 +1,20 @@
 package main_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
+	"github.com/maisarasherif/asset-management-system/ams-server/utils"
 )
 
 func projectStamp(t *testing.T, h *integrationHarness, id string) string {
@@ -146,6 +150,22 @@ func TestProjectIdentitySurvivesRenameAndNameReuse(t *testing.T) {
 	clientGet := func(token, route string, status int) map[string]any {
 		return decodeObject(t, performJSONRequest(t, h.router, token, http.MethodGet, "/v1/client"+route, nil, status))
 	}
+	clientAssetPath := "/asset/" + assetID
+	clientFilePath := "/certificate/" + certificateID + "/file"
+	facetRoutes := []string{"/components", "/component-categories", "/certificate-types"}
+	assertHidden := func(token string) {
+		t.Helper()
+		for _, route := range []string{clientAssetPath, clientAssetPath + "/certificate-summary", clientAssetPath + "/certificates", clientFilePath} {
+			clientGet(token, route, http.StatusNotFound)
+		}
+		for _, route := range facetRoutes {
+			page := clientGet(token, clientAssetPath+route+"?limit=1&page=1", http.StatusOK)
+			assertField(t, objectField(t, page, "meta"), "total", 0)
+			if rows := dataArray(t, page); len(rows) != 0 {
+				t.Fatalf("hidden projection %q returned rows: %v", route, rows)
+			}
+		}
+	}
 	clientGet(firstClient, "/asset/"+assetID, http.StatusOK)
 	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": projectStamp(t, h, projectID), "project_name": newName, "status": "ACTIVE"}, http.StatusOK)
 	reusedID := ensureIntegrationProject(t, h, originalName)
@@ -154,12 +174,28 @@ func TestProjectIdentitySurvivesRenameAndNameReuse(t *testing.T) {
 	assertField(t, objectField(t, clientGet(firstClient, "/asset/"+assetID, http.StatusOK), "asset"), "assigned_project", newName)
 	assertField(t, objectField(t, clientGet(firstClient, "/assets", http.StatusOK), "meta"), "total", 1)
 	assertField(t, objectField(t, clientGet(secondClient, "/assets", http.StatusOK), "meta"), "total", 0)
-	for _, route := range []string{"/asset/" + assetID, "/asset/" + assetID + "/certificate-summary", "/asset/" + assetID + "/certificates", "/certificate/" + certificateID + "/file"} {
-		clientGet(secondClient, route, http.StatusNotFound)
+	assertHidden(secondClient)
+	secondAsset := createAsset(t, h, map[string]any{"name": "Other client equipment " + suffix, "status": "ACTIVE", "assigned_project_id": reusedID})
+	secondAssetID := stringField(t, secondAsset, "asset_id")
+	clientGet(firstClient, "/asset/"+secondAssetID, http.StatusNotFound)
+	secondList := clientGet(secondClient, "/assets?limit=1&page=1", http.StatusOK)
+	assertField(t, objectField(t, secondList, "meta"), "total", 1)
+	assertField(t, dataArray(t, secondList)[0], "asset_id", secondAssetID)
+	for _, route := range append(facetRoutes, "/certificates") {
+		firstPage := clientGet(firstClient, clientAssetPath+route+"?limit=1&page=1", http.StatusOK)
+		assertField(t, objectField(t, firstPage, "meta"), "total", 1)
+		if rows := dataArray(t, firstPage); len(rows) != 1 {
+			t.Fatalf("visible projection %q returned %d rows", route, len(rows))
+		}
 	}
 	clientGet(firstClient, "/asset/"+stringField(t, warehouse, "asset_id"), http.StatusNotFound)
 	assertField(t, clientGet(firstClient, "/asset/"+assetID+"/certificate-summary", http.StatusOK), "certificate_count", 1)
 	queries := db.New(h.pool)
+	if _, err := queries.GetAssetCertificateSummary(context.Background(), db.GetAssetCertificateSummaryParams{
+		AssetID: uuid.MustParse(assetID), AsOf: utils.DubaiDocumentDate(time.Now()),
+	}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("empty client identity must not select staff scope: %v", err)
+	}
 	reader, err := queries.GetUserByEmail(context.Background(), "first-"+suffix+"@example.test")
 	if err != nil {
 		t.Fatal(err)
@@ -170,12 +206,84 @@ func TestProjectIdentitySurvivesRenameAndNameReuse(t *testing.T) {
 	if err != nil || key != storedKey {
 		t.Fatalf("original project file lookup failed: %v", err)
 	}
+	for _, table := range []string{"users", "product_access"} {
+		ctx := context.Background()
+		suspend := "UPDATE " + table + " SET status = 'SUSPENDED' WHERE user_id = $1"
+		if _, err := h.pool.Exec(ctx, suspend, reader.UserID); err != nil {
+			t.Fatal(err)
+		}
+		clientGet(firstClient, "/assets", http.StatusForbidden)
+		if _, err := queries.GetClientCertificateFileForUser(ctx, db.GetClientCertificateFileForUserParams{
+			CertificateID: uuid.MustParse(certificateID), UserID: reader.UserID,
+		}); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("suspended %s must also deny access in the query: %v", table, err)
+		}
+		restore := "UPDATE " + table + " SET status = 'ACTIVE' WHERE user_id = $1"
+		if _, err := h.pool.Exec(ctx, restore, reader.UserID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	beforeArchive := projectStamp(t, h, projectID)
 	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": projectStamp(t, h, projectID), "project_name": newName, "status": "ARCHIVED"}, http.StatusOK)
 	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": beforeArchive, "project_name": newName, "status": "ACTIVE"}, http.StatusConflict)
-	clientGet(firstClient, "/asset/"+assetID, http.StatusNotFound)
+	assertHidden(firstClient)
+	assertField(t, objectField(t, clientGet(firstClient, "/assets?limit=1&page=1", http.StatusOK), "meta"), "total", 0)
+	clientGet(secondClient, "/asset/"+secondAssetID, http.StatusOK)
 	assertField(t, admin(http.MethodGet, path, nil, http.StatusOK), "assigned_project_id", projectID)
+	assertField(t, admin(http.MethodGet, path+"/certificate-summary", nil, http.StatusOK), "certificate_count", 1)
 	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": projectStamp(t, h, projectID), "project_name": newName, "status": "ACTIVE"}, http.StatusOK)
+
+	grantRoute := "/v1/user/" + reader.UserID.String() + "/project-access"
+	setGrant := func(t *testing.T, status string) {
+		t.Helper()
+		performJSONRequest(t, h.router, h.adminToken, http.MethodPost, grantRoute,
+			map[string]any{"project_id": projectID, "status": status}, http.StatusOK)
+	}
+	setGrant(t, "SUSPENDED")
+	assertHidden(firstClient)
+	assertField(t, objectField(t, clientGet(firstClient, "/assets", http.StatusOK), "meta"), "total", 0)
+	clientGet(secondClient, "/asset/"+secondAssetID, http.StatusOK)
+	setGrant(t, "ACTIVE")
+	t.Run("issued download remains usable after grant suspension", func(t *testing.T) {
+		requireStorageIntegrationEnv(t)
+		if !utils.IsolatedTestStorageEnabled() {
+			t.Skip("run with the isolated storage journal")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		objectKey, err := utils.PrepareObjectKey(storedKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pdf, err := os.ReadFile("../tests/regression/fixtures/sample-certificate.pdf")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := utils.UploadImmutablePreparedBytes(ctx, objectKey, "application/pdf", pdf); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.pool.Exec(ctx, "UPDATE certificates SET certificate_file = $1 WHERE certificate_id = $2", objectKey, certificateID); err != nil {
+			t.Fatal(err)
+		}
+		link := performJSONRequest(t, h.router, firstClient, http.MethodGet, "/v1/client"+clientFilePath, nil, http.StatusOK)
+		issuedURL := stringField(t, decodeObject(t, link), "url")
+		setGrant(t, "SUSPENDED")
+		defer setGrant(t, "ACTIVE")
+		performJSONRequest(t, h.router, firstClient, http.MethodGet, "/v1/client"+clientFilePath, nil, http.StatusNotFound)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, issuedURL, nil)
+		if err != nil {
+			t.Fatal("could not build the issued download request")
+		}
+		response, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal("could not fetch the previously issued download")
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(io.LimitReader(response.Body, int64(len(pdf))+1))
+		if err != nil || response.StatusCode != http.StatusOK || !bytes.Equal(body, pdf) {
+			t.Fatalf("previously issued download returned status %d and %d bytes: %v", response.StatusCode, len(body), err)
+		}
+	})
 
 	admin(http.MethodPatch, path, map[string]any{"assigned_project": originalName, "location": "Unapplied edit"}, http.StatusConflict)
 	admin(http.MethodPatch, path, map[string]any{"assigned_project": newName, "location": "Preserved assignment"}, http.StatusOK)

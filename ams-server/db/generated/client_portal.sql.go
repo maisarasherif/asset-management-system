@@ -14,16 +14,10 @@ import (
 
 const countClientAssets = `-- name: CountClientAssets :one
 SELECT COUNT(DISTINCT a.asset_id)
-FROM assets a
-JOIN projects p ON p.project_id = a.assigned_project_id
-JOIN user_project_access upa ON upa.project_id = p.project_id
-JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-WHERE upa.user_id = $1
-  AND upa.status = 'ACTIVE'
-  AND p.status = 'ACTIVE'
-  AND u.status = 'ACTIVE'
-  AND strpos(lower(concat_ws(' ', a.display_id, a.name, a.description, a.location, p.project_name)), lower($2::text)) > 0
-  AND ($3::text = '' OR lower(p.project_name) = lower($3))
+FROM client_visible_assets a
+WHERE a.user_id = $1
+  AND strpos(lower(concat_ws(' ', a.display_id, a.name, a.description, a.location, a.project_name)), lower($2::text)) > 0
+  AND ($3::text = '' OR lower(a.project_name) = lower($3))
   AND ($4::text = '' OR CASE WHEN $4 = 'QUARANTINED' THEN EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) ELSE lower(a.status) = lower($4) AND NOT EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) END)
 `
 
@@ -53,16 +47,8 @@ JOIN certificates cert ON cert.test_id = test.test_id
 JOIN components c ON c.component_id = cert.component_id
 WHERE cert.archived_at IS NULL AND c.asset_id = $1
   AND EXISTS (
-      SELECT 1
-      FROM assets a
-      JOIN projects p ON p.project_id = a.assigned_project_id
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE a.asset_id = c.asset_id
-        AND upa.user_id = $2
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = c.asset_id AND visible.user_id = $2
   )
   AND strpos(lower(test.test_name), lower($3::text)) > 0
 `
@@ -87,16 +73,8 @@ JOIN components c ON c.component_id = cert.component_id
 LEFT JOIN test_types test ON test.test_id = cert.test_id
 WHERE cert.archived_at IS NULL AND c.asset_id = $1
   AND EXISTS (
-      SELECT 1
-      FROM assets a
-      JOIN projects p ON p.project_id = a.assigned_project_id
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE a.asset_id = c.asset_id
-        AND upa.user_id = $2
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = c.asset_id AND visible.user_id = $2
   )
   AND strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, c.name, test.test_name)), lower($3::text)) > 0
   AND ($4::text = '' OR $4 = CASE
@@ -146,16 +124,8 @@ LEFT JOIN catalog_scope_main_categories sm ON sm.scope_id = sc.scope_id AND sm.m
 LEFT JOIN main_categories mc ON mc.main_category_id = COALESCE(sc.main_category_id, cat.main_category_id)
 WHERE c.asset_id = $1
   AND EXISTS (
-      SELECT 1
-      FROM assets a
-      JOIN projects p ON p.project_id = a.assigned_project_id
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE a.asset_id = c.asset_id
-        AND upa.user_id = $2
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = c.asset_id AND visible.user_id = $2
   )
   AND strpos(lower(concat_ws(' ', c.display_id, c.name, c.serial_number, c.manufacturer, cat.category_name)), lower($3::text)) > 0
   AND ($4::text = '' OR c.component_kind = $4)
@@ -194,22 +164,16 @@ SELECT
     a.status,
     a.asset_kind,
     a.location,
-    p.project_name AS assigned_project,
+    a.project_name AS assigned_project,
     a.working_hours,
     a.working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
     a.template_id,
     a.created_at,
     a.updated_at
-FROM assets a
-JOIN projects p ON p.project_id = a.assigned_project_id
-JOIN user_project_access upa ON upa.project_id = p.project_id
-JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
+FROM client_visible_assets a
 WHERE a.asset_id = $1
-  AND upa.user_id = $2
-  AND upa.status = 'ACTIVE'
-  AND p.status = 'ACTIVE'
-  AND u.status = 'ACTIVE'
+  AND a.user_id = $2
 LIMIT 1
 `
 
@@ -272,23 +236,17 @@ SELECT DISTINCT
     a.status,
     a.asset_kind,
     a.location,
-    p.project_name AS assigned_project,
+    a.project_name AS assigned_project,
     a.working_hours,
     a.working_hours_note,
     EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) AS quarantined,
     a.template_id,
     a.created_at,
     a.updated_at
-FROM assets a
-JOIN projects p ON p.project_id = a.assigned_project_id
-JOIN user_project_access upa ON upa.project_id = p.project_id
-JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-WHERE upa.user_id = $1
-  AND upa.status = 'ACTIVE'
-  AND p.status = 'ACTIVE'
-  AND u.status = 'ACTIVE'
-  AND strpos(lower(concat_ws(' ', a.display_id, a.name, a.description, a.location, p.project_name)), lower($2::text)) > 0
-  AND ($3::text = '' OR lower(p.project_name) = lower($3))
+FROM client_visible_assets a
+WHERE a.user_id = $1
+  AND strpos(lower(concat_ws(' ', a.display_id, a.name, a.description, a.location, a.project_name)), lower($2::text)) > 0
+  AND ($3::text = '' OR lower(a.project_name) = lower($3))
   AND ($4::text = '' OR CASE WHEN $4 = 'QUARANTINED' THEN EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) ELSE lower(a.status) = lower($4) AND NOT EXISTS (SELECT 1 FROM maintenance_quarantines q WHERE q.asset_id = a.asset_id AND q.component_id IS NULL AND q.released_at IS NULL) END)
 ORDER BY a.created_at DESC, a.asset_id
 LIMIT $6 OFFSET $5
@@ -370,15 +328,9 @@ const getClientCertificateFileForUser = `-- name: GetClientCertificateFileForUse
 SELECT cert.certificate_file
 FROM certificates cert
 JOIN components c ON c.component_id = cert.component_id
-JOIN assets a ON a.asset_id = c.asset_id
-JOIN projects p ON p.project_id = a.assigned_project_id
-JOIN user_project_access upa ON upa.project_id = p.project_id
-JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
+JOIN client_visible_assets visible ON visible.asset_id = c.asset_id
 WHERE cert.archived_at IS NULL AND cert.certificate_id = $1
-  AND upa.user_id = $2
-  AND upa.status = 'ACTIVE'
-  AND p.status = 'ACTIVE'
-  AND u.status = 'ACTIVE'
+  AND visible.user_id = $2
   AND cert.certificate_file <> ''
 LIMIT 1
 `
@@ -420,16 +372,8 @@ JOIN components c ON c.component_id = cert.component_id
 LEFT JOIN test_types test ON test.test_id = cert.test_id
 WHERE cert.archived_at IS NULL AND c.asset_id = $1
   AND EXISTS (
-      SELECT 1
-      FROM assets a
-      JOIN projects p ON p.project_id = a.assigned_project_id
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE a.asset_id = c.asset_id
-        AND upa.user_id = $2
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = c.asset_id AND visible.user_id = $2
   )
 ORDER BY cert.expiry_date ASC NULLS LAST, cert.created_at DESC
 `
@@ -531,16 +475,8 @@ LEFT JOIN catalog_scope_main_categories sm ON sm.scope_id = sc.scope_id AND sm.m
 LEFT JOIN main_categories mc ON mc.main_category_id = COALESCE(sc.main_category_id, cat.main_category_id)
 WHERE c.asset_id = $1
   AND EXISTS (
-      SELECT 1
-      FROM assets a
-      JOIN projects p ON p.project_id = a.assigned_project_id
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE a.asset_id = c.asset_id
-        AND upa.user_id = $2
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = c.asset_id AND visible.user_id = $2
   )
 ORDER BY COALESCE(sm.sort_order, mc.sort_order) NULLS LAST, mc.main_category_id, sc.scope_id,
     COALESCE(sc.sort_order, cat.sort_order) NULLS LAST, COALESCE(c.scope_category_id, c.category_id),
@@ -629,16 +565,8 @@ JOIN certificates cert ON cert.test_id = test.test_id
 JOIN components c ON c.component_id = cert.component_id
 WHERE cert.archived_at IS NULL AND c.asset_id = $1
   AND EXISTS (
-      SELECT 1
-      FROM assets a
-      JOIN projects p ON p.project_id = a.assigned_project_id
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE a.asset_id = c.asset_id
-        AND upa.user_id = $2
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = c.asset_id AND visible.user_id = $2
   )
   AND strpos(lower(test.test_name), lower($3::text)) > 0
 ORDER BY test.test_name, test.test_id
@@ -709,16 +637,8 @@ JOIN components c ON c.component_id = cert.component_id
 LEFT JOIN test_types test ON test.test_id = cert.test_id
 WHERE cert.archived_at IS NULL AND c.asset_id = $1
   AND EXISTS (
-      SELECT 1
-      FROM assets a
-      JOIN projects p ON p.project_id = a.assigned_project_id
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE a.asset_id = c.asset_id
-        AND upa.user_id = $2
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = c.asset_id AND visible.user_id = $2
   )
   AND strpos(lower(concat_ws(' ', cert.display_id, cert.certificate_name, cert.issuing_authority, c.name, test.test_name)), lower($3::text)) > 0
   AND ($4::text = '' OR $4 = CASE
@@ -850,16 +770,8 @@ LEFT JOIN catalog_scope_main_categories sm ON sm.scope_id = sc.scope_id AND sm.m
 LEFT JOIN main_categories mc ON mc.main_category_id = COALESCE(sc.main_category_id, cat.main_category_id)
 WHERE c.asset_id = $1
   AND EXISTS (
-      SELECT 1
-      FROM assets a
-      JOIN projects p ON p.project_id = a.assigned_project_id
-      JOIN user_project_access upa ON upa.project_id = p.project_id
-      JOIN ams_accounts u ON u.user_id = upa.user_id AND u.product_status = 'ACTIVE' AND u.role = 'CLIENT'
-      WHERE a.asset_id = c.asset_id
-        AND upa.user_id = $2
-        AND upa.status = 'ACTIVE'
-        AND p.status = 'ACTIVE'
-        AND u.status = 'ACTIVE'
+      SELECT 1 FROM client_visible_assets visible
+      WHERE visible.asset_id = c.asset_id AND visible.user_id = $2
   )
   AND strpos(lower(concat_ws(' ', c.display_id, c.name, c.serial_number, c.manufacturer, cat.category_name)), lower($3::text)) > 0
   AND ($4::text = '' OR c.component_kind = $4)
