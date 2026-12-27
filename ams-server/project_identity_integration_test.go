@@ -168,6 +168,12 @@ func TestProjectIdentitySurvivesRenameAndNameReuse(t *testing.T) {
 	}
 	clientGet(firstClient, "/asset/"+assetID, http.StatusOK)
 	admin(http.MethodPut, "/v1/project/"+projectID, map[string]any{"updated_at": projectStamp(t, h, projectID), "project_name": newName, "status": "ACTIVE"}, http.StatusOK)
+	projectSearch := admin(http.MethodGet, "/v1/projects/search?page=1&limit=20&search="+suffix, nil, http.StatusOK)
+	if paginatedCount(t, projectSearch) != 1 {
+		t.Fatalf("expected one matching renamed project: %v", projectSearch)
+	}
+	assertField(t, dataArray(t, projectSearch)[0], "project_id", projectID)
+	assertField(t, dataArray(t, projectSearch)[0], "project_name", newName)
 	reusedID := ensureIntegrationProject(t, h, originalName)
 	secondClient := client("second-"+suffix+"@example.test", reusedID)
 

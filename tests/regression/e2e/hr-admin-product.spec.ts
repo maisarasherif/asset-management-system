@@ -514,6 +514,46 @@ test.describe("HR/Admin product E2E", () => {
     }
   });
 
+  test("record type configuration and reminder policy share matching list results", async ({ page, request }) => {
+    const token = await loginApi(request);
+    const search = `PW shared record type ${Date.now()}`;
+    const original = await createRecordType(request, token, "PERSON", `${search} before rename`, "RENEWABLE");
+    const updatedName = `${search} after rename`;
+    await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+
+    const matchingRequests: string[] = [];
+    page.on("request", (event) => {
+      const url = new URL(event.url());
+      if (event.method() === "GET" && url.pathname.endsWith("/hr-admin/compliance-record-types") &&
+        url.searchParams.get("search") === search) {
+        matchingRequests.push(event.url());
+      }
+    });
+    const originalRow = page.getByRole("row").filter({ hasText: original.type_name });
+    await page.goto("/hr-admin/record-types");
+    await page.getByRole("searchbox", { name: "Search record types" }).fill(search);
+    await expect(originalRow).toBeVisible();
+
+    await page.getByRole("link", { name: "Reminder policy", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Search record type policies" }).fill(search);
+    await expect(originalRow).toBeVisible();
+    expect(matchingRequests).toHaveLength(1);
+
+    await page.getByRole("button", { name: "Manage record types", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Search record types" }).fill(search);
+    await originalRow.getByRole("button", { name: "Edit", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "Edit record type" });
+    await editor.getByLabel("Type name").fill(updatedName);
+    await editor.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect(page.getByRole("row").filter({ hasText: updatedName })).toBeVisible();
+
+    await page.getByRole("link", { name: "Reminder policy", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Search record type policies" }).fill(search);
+    await expect(page.getByRole("row").filter({ hasText: updatedName })).toBeVisible();
+    await expect(originalRow).toHaveCount(0);
+    expect(matchingRequests).toHaveLength(2);
+  });
+
   test("HR reminder timing and recipients save independently", async ({ page }) => {
     const api = await playwrightRequest.newContext();
     let original: NotificationConfiguration | null = null;

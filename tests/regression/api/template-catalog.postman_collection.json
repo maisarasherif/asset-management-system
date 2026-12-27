@@ -329,6 +329,29 @@
       ]
     },
     {
+      "name": "Find the saved test type through staff picker search",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/test-types/search?page=1&limit=20&search=Template%20filter%20test%20{{suffix}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Staff picker search finds the saved test type\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const { data, meta } = pm.response.json();",
+              "  pm.expect(meta.limit).to.equal(20);",
+              "  pm.expect(data.find(item => item.test_id === pm.collectionVariables.get(\"testId\"))).to.exist;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Create template",
       "request": {
         "method": "POST",

@@ -30,20 +30,19 @@ import {
   configureTemplate,
   getTemplate,
   getVersionedTemplateConfiguration,
-  listAllCatalogScopeCategories,
   listCatalogScopeCategories,
   searchCatalogScopes,
-  searchTestTypes,
   listActiveCompetencyCategories,
   listCatalogScopes,
   listTestTypes,
 } from "../../lib/api/ams";
+import { staffTestTypePickerQuery } from "../../lib/api/picker-queries";
+import { catalogCategoryLabels, scopeIdForPlacement, useCatalogCategoryLookup } from "../catalog/catalogCategoryLookup";
 import { ApiError } from "../../lib/api/client";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type {
   AssetTemplate,
   CatalogScope,
-  CatalogScopeCategory,
   CompetencyCategory,
   SafetyCritical,
   TemplateComponentInput,
@@ -65,22 +64,6 @@ interface TemplateComponentFormState extends TemplateComponentInput {
 }
 
 type CategorySelectOption = SelectProps.Option & { categoryId?: string };
-
-function findCategoryScopeId(
-  categoriesByScope: CatalogScopeCategory[][],
-  scopeCategoryId?: string
-) {
-  if (!scopeCategoryId) {
-    return "";
-  }
-  for (const categories of categoriesByScope) {
-    const match = categories.find((category) => category.scope_category_id === scopeCategoryId);
-    if (match) {
-      return match.scope_id;
-    }
-  }
-  return "";
-}
 
 type TemplateConfigureViewProps = {
   categoryMap: ReadonlyMap<string, string>;
@@ -257,14 +240,8 @@ function useTemplateConfigureData(templateId: string | undefined, requestedScope
     queryFn: listCatalogScopes,
   });
 
-  const scopeIds = catalogScopesQuery.data?.map((scope) => scope.scope_id) ?? [];
-  const selectedScopeId = requestedScopeId || scopeIds[0] || "";
-
-  const allScopeCategoriesQuery = useQuery({
-    queryKey: ["catalog-scope-categories", "template-configure", "all-scopes", scopeIds],
-    queryFn: () => Promise.all(scopeIds.map(listAllCatalogScopeCategories)),
-    enabled: scopeIds.length > 0,
-  });
+  const selectedScopeId = requestedScopeId || catalogScopesQuery.data?.[0]?.scope_id || "";
+  const catalogLookup = useCatalogCategoryLookup(catalogScopesQuery.data);
 
   const testTypesQuery = useQuery({
     queryKey: ["test-types"],
@@ -276,25 +253,12 @@ function useTemplateConfigureData(templateId: string | undefined, requestedScope
     queryFn: listActiveCompetencyCategories,
   });
 
-  const { categoryMap, categoryParents } = useMemo(
-    () => {
-      const labels = new Map<string, string>();
-      const parents = new Map<string, TemplateCategoryParent>();
-      for (const category of (allScopeCategoriesQuery.data || []).flat()) {
-        const label = `${category.main_category_name} > ${category.category_name}`;
-        labels.set(category.scope_category_id, label);
-        parents.set(category.scope_category_id, category);
-        if (!labels.has(category.category_id)) {
-          labels.set(category.category_id, label);
-          parents.set(category.category_id, category);
-        }
-      }
-      return { categoryMap: labels, categoryParents: parents };
-    },
-    [allScopeCategoriesQuery.data]
+  const categoryMap = useMemo(
+    () => catalogCategoryLabels(catalogLookup.categoriesById),
+    [catalogLookup.categoriesById]
   );
 
-  const categoriesInSelectedScope = allScopeCategoriesQuery.data?.[scopeIds.indexOf(selectedScopeId)];
+  const categoriesInSelectedScope = catalogLookup.categoriesByScope.get(selectedScopeId);
   const categoryOptions = useMemo<CategorySelectOption[]>(
     () => (categoriesInSelectedScope ?? []).map((category) => ({
       label: `${category.main_category_name} > ${category.category_name}`,
@@ -326,13 +290,13 @@ function useTemplateConfigureData(templateId: string | undefined, requestedScope
   );
 
   return {
-    allScopeCategoriesQuery,
+    catalogLookup,
     catalogScopesQuery,
     competencyCategoriesQuery,
     competencyCategoryOptions,
     categoryMap,
     categoryOptions,
-    categoryParents,
+    categoryParents: catalogLookup.categoriesById,
     configurationQuery,
     selectedScopeId,
     templateQuery,
@@ -523,7 +487,7 @@ export function TemplateConfigurePage() {
   >();
 
   const {
-    allScopeCategoriesQuery,
+    catalogLookup,
     catalogScopesQuery,
     categoryMap,
     categoryOptions,
@@ -542,7 +506,7 @@ export function TemplateConfigurePage() {
     setEditorMode("edit");
     setEditingComponentId(component.template_component_id);
     setDraft(toDraft(component));
-    const scopeId = findCategoryScopeId(allScopeCategoriesQuery.data || [], component.scope_category_id);
+    const scopeId = scopeIdForPlacement(catalogLookup.categoriesById, component.scope_category_id);
     if (scopeId) {
       setSelectedScopeId(scopeId);
     }
@@ -597,7 +561,7 @@ export function TemplateConfigurePage() {
     templateQuery.isLoading ||
     configurationQuery.isLoading ||
     catalogScopesQuery.isLoading ||
-    allScopeCategoriesQuery.isLoading ||
+    catalogLookup.isLoading ||
     testTypesQuery.isLoading ||
     competencyCategoriesQuery.isLoading
   ) {
@@ -608,7 +572,7 @@ export function TemplateConfigurePage() {
     templateQuery.isError ||
     configurationQuery.isError ||
     catalogScopesQuery.isError ||
-    allScopeCategoriesQuery.isError ||
+    catalogLookup.isError ||
     testTypesQuery.isError ||
     competencyCategoriesQuery.isError ||
     !templateQuery.data ||
@@ -624,7 +588,7 @@ export function TemplateConfigurePage() {
           void templateQuery.refetch();
           void configurationQuery.refetch();
           void catalogScopesQuery.refetch();
-          if (catalogScopesQuery.data?.length) void allScopeCategoriesQuery.refetch();
+          void catalogLookup.retry();
           void testTypesQuery.refetch();
           void competencyCategoriesQuery.refetch();
         }}
@@ -632,8 +596,7 @@ export function TemplateConfigurePage() {
     );
   }
 
-  const allScopedCategoryCount = (allScopeCategoriesQuery.data || []).flat().length;
-  if (allScopedCategoryCount === 0 || testTypesQuery.data.length === 0) {
+  if (catalogLookup.count === 0 || testTypesQuery.data.length === 0) {
     return (
       <PageEmpty
         action={
@@ -954,11 +917,8 @@ function TemplateComponentEditorModal({
   }, [draft]);
 
   const localSelectedCategory =
-    categoryOptions.find(
-      (option) =>
-        option.value === localDraft.scope_category_id ||
-        option.categoryId === localDraft.category_id
-    ) ?? null;
+    categoryOptions.find((option) => option.value === localDraft.scope_category_id) ??
+    categoryOptions.find((option) => option.categoryId === localDraft.category_id) ?? null;
   const localSelectedSafetyOption =
     SAFETY_OPTIONS.find((option) => option.value === localDraft.safety_critical) ??
     selectedSafetyOption;
@@ -1108,8 +1068,7 @@ function TemplateComponentClassificationFields({
       <FormField label="Assigned test types">
         <div data-testid="template-component-tests">
           <PagedMultiselect
-            label="Certificate test types" queryKey={["test-types", "template-picker"]}
-            load={(page, search) => searchTestTypes({ page, search, limit: 20 })}
+            label="Certificate test types" {...staffTestTypePickerQuery}
             getOption={(item) => ({ value: item.test_id, label: item.test_name, description: item.description })}
             placeholder="Choose required tests"
             selected={selectedTests}

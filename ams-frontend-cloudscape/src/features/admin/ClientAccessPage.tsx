@@ -33,6 +33,7 @@ import {
   updateUserProjectAccess,
   upsertUserProjectAccess,
 } from "../../lib/api/ams";
+import { projectPickerQuery } from "../../lib/api/picker-queries";
 import type {
   Project,
   PaginationMeta,
@@ -229,8 +230,7 @@ function AccessEditorModal({
             }} />
         </FormField>
         <FormField label="Project">
-          <PagedSelect label="Project" queryKey={["projects", "picker"]}
-            load={(page, search) => searchProjects({ page, search, limit: 20 })}
+          <PagedSelect label="Project" {...projectPickerQuery}
             getOption={projectOption} selected={selectedProject} onSelect={(option) => {
               setSelectedProject(option);
               setDraft((current) => current && { ...current, project_id: option?.value ?? "" });
@@ -718,8 +718,7 @@ function AccessFilters({ controls }: { controls: ListControls }) {
   const userId = controls.filters.user_id;
   return <>
     <FormField label="Project">
-      <PagedSelect label="Project" queryKey={["projects", "picker"]} allLabel="All projects"
-        load={(page, search) => searchProjects({ page, search, limit: 20 })} getOption={projectOption}
+      <PagedSelect label="Project" {...projectPickerQuery} allLabel="All projects" getOption={projectOption}
         selected={project?.value === projectId ? project : projectId ? { value: projectId, label: "Selected project" } : null}
         onSelect={(option) => { setProject(option); controls.setFilters({ project_id: option?.value ?? "" }); }} />
     </FormField>

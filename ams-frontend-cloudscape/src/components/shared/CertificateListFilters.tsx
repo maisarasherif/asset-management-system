@@ -1,6 +1,7 @@
 import { FormField } from "@cloudscape-design/components";
 import { useState, type ReactNode } from "react";
-import { listClientAssetCertificateTypes, searchTestTypes } from "../../lib/api/ams";
+import { listClientAssetCertificateTypes } from "../../lib/api/ams";
+import { staffTestTypePickerQuery } from "../../lib/api/picker-queries";
 import type { TestType } from "../../types/ams";
 import { ListFilters } from "./ListFilters";
 import { PagedSelect } from "./PagedSelect";
@@ -25,10 +26,11 @@ export function CertificateListFilters({ controls, clientAssetId, children, comp
   const facets = compact ? [{ ...certificateStatusFacet, label: "Status", allLabel: "All statuses" }] : [certificateStatusFacet];
   return <ListFilters controls={controls} label="Search certificates" facets={facets} compact={compact} filterPopover={filterPopover}>
     <FormField label="Certificate type">
-      <PagedSelect label="Certificate type" queryKey={["test-types", "certificate-filter", clientAssetId]}
+      <PagedSelect label="Certificate type"
+        queryKey={clientAssetId ? ["test-types", "certificate-filter", clientAssetId] : staffTestTypePickerQuery.queryKey}
         load={(page, search) => clientAssetId
           ? listClientAssetCertificateTypes(clientAssetId, { page, search, limit: 20 })
-          : searchTestTypes({ page, search, limit: 20 })}
+          : staffTestTypePickerQuery.load(page, search)}
         getOption={toTestOption} allLabel="All certificate types"
         selected={selected?.value === testId ? selected : testId ? { value: testId, label: "Selected type" } : null}
         onSelect={(_, item) => {

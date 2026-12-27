@@ -1,6 +1,7 @@
 import { ListFilters, ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
 import { recordTypeFacets } from "./hrAdminFacets";
+import { complianceRecordTypeListOptions } from "./recordTypeQueries";
 import {
   Alert,
   Box,
@@ -22,7 +23,6 @@ import { useNavigate } from "react-router-dom";
 import { PageError, PageLoading } from "../../components/shared/PageStates";
 import {
   getHRAdminNotificationConfiguration,
-  listComplianceRecordTypes,
   updateHRAdminReminderPolicy,
 } from "../../lib/api/ams";
 import { useFlashbar } from "../../providers/flashbar-context";
@@ -101,10 +101,7 @@ function ReminderPolicyForm({
   config: ProductNotificationConfiguration;
 }) {
   const controls = useListControls("policies", ["subject_type", "status"]);
-  const recordTypesQuery = useQuery({
-    queryKey: ["hr-admin", "compliance-record-types", "policies", controls.query],
-    queryFn: () => listComplianceRecordTypes(controls.page, 20, controls.query),
-  });
+  const recordTypesQuery = useQuery(complianceRecordTypeListOptions(controls.query));
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { success } = useFlashbar();

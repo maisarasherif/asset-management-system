@@ -40,7 +40,6 @@ import {
   listEquipmentTypes,
   searchTestTypes,
   searchCatalogScopes,
-  listAllCatalogScopeCategories,
   listAllCatalogScopeMainCategories,
   listAllEquipmentTypes,
   listCatalogScopes,
@@ -51,6 +50,7 @@ import {
   updateEquipmentType,
   updateTestType,
 } from "../../lib/api/ams";
+import { catalogScopeCategoriesOptions } from "./catalogCategoryLookup";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type {
   CatalogScope,
@@ -166,11 +166,7 @@ function useCatalogData(requestedScopeId: string) {
     enabled: Boolean(selectedScopeId),
   });
 
-  const categoriesQuery = useQuery({
-    queryKey: ["catalog-scope-categories", selectedScopeId],
-    queryFn: () => listAllCatalogScopeCategories(selectedScopeId),
-    enabled: Boolean(selectedScopeId),
-  });
+  const categoriesQuery = useQuery(catalogScopeCategoriesOptions(selectedScopeId));
 
   const testTypesQuery = useQuery({
     queryKey: ["test-types"],

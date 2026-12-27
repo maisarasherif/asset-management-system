@@ -1,6 +1,7 @@
 import { ListFilters, ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
 import { recordTypeFacets } from "./hrAdminFacets";
+import { complianceRecordTypeListOptions } from "./recordTypeQueries";
 import {
   Alert,
   Badge,
@@ -23,7 +24,6 @@ import { Select } from "../../components/shared/OptimizedSelect";
 import { TableCellActions, TableCellText } from "../../components/shared/TableCells";
 import {
   createComplianceRecordType,
-  listComplianceRecordTypes,
   updateComplianceRecordType,
 } from "../../lib/api/ams";
 import { useFlashbar } from "../../providers/flashbar-context";
@@ -297,8 +297,7 @@ export function HRAdminRecordTypesPage() {
   const [modalError, setModalError] = useState("");
 
   const recordTypesQuery = useQuery({
-    queryKey: ["hr-admin", "compliance-record-types", controls.query],
-    queryFn: () => listComplianceRecordTypes(controls.page, 20, controls.query),
+    ...complianceRecordTypeListOptions(controls.query),
     placeholderData: keepPreviousData,
   });
 

@@ -5,6 +5,57 @@ import { chooseOption, maintenanceEnabled, requestMaintenance, signInForMaintena
 test.describe("Spare parts inventory", () => {
   test.skip(!maintenanceEnabled, "Run against the isolated maintenance stack");
 
+  test("the worksite picker shares project search and refreshes after a rename", async ({ page, request }) => {
+    const token = await signInForMaintenance(page);
+    const search = `PW store project ${Date.now()}`;
+    const originalName = `${search} before rename`;
+    const updatedName = `${search} after rename`;
+    const project = await requestMaintenance<{ project_id: string }>(request, token, "/project", {
+      method: "POST", status: 201, data: { project_name: originalName, status: "ACTIVE" },
+    });
+    const firstPageSearches: string[] = [];
+    page.on("request", (event) => {
+      const url = new URL(event.url());
+      if (event.method() === "GET" && url.pathname.endsWith("/projects/search") && url.searchParams.get("search") === search) {
+        firstPageSearches.push(event.url());
+      }
+    });
+
+    const openProjectOptions = async () => {
+      await page.getByRole("button", { name: "Add worksite store", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Add worksite store" });
+      await dialog.getByRole("button", { name: /^Project\b/ }).click();
+      await page.getByRole("combobox", { name: "Filter options" }).fill(search);
+      return dialog;
+    };
+
+    await page.goto("/maintenance/inventory");
+    const storeDialog = await openProjectOptions();
+    await page.getByRole("option", { name: originalName, exact: true }).click();
+    await storeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    await page.getByRole("link", { name: "Client Access", exact: true }).click();
+    await page.getByRole("button", { name: /^Project\b.*All projects/ }).click();
+    await page.getByRole("combobox", { name: "Filter options" }).fill(search);
+    await page.getByRole("option", { name: new RegExp(`^${originalName}`) }).click();
+    expect(firstPageSearches).toHaveLength(1);
+    await page.getByRole("searchbox", { name: "Search projects" }).fill(originalName);
+    await page.getByRole("row").filter({ hasText: originalName }).getByRole("button", { name: "Edit", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "Edit project" });
+    await editor.getByRole("textbox", { name: "Project name" }).fill(updatedName);
+    await editor.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect(editor).toBeHidden();
+
+    await page.getByRole("link", { name: "Spare parts inventory", exact: true }).click();
+    await openProjectOptions();
+    await page.getByRole("option", { name: updatedName, exact: true }).click();
+    expect(firstPageSearches).toHaveLength(2);
+    await storeDialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(storeDialog).toBeHidden();
+    const stores = await requestMaintenance<{ project_id: string | null; name: string }[]>(request, token, "/maintenance/stores");
+    expect(stores.find(({ project_id }) => project_id === project.project_id)?.name).toBe(updatedName);
+  });
+
   test("store navigation discards count drafts and keeps a submitted count in its original store", async ({ page, request }) => {
     const token = await signInForMaintenance(page);
     const suffix = Date.now();

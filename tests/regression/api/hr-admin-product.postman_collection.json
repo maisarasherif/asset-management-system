@@ -1574,7 +1574,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/hr-admin/compliance-record-types?page=1&limit=100"
+            "url": "{{baseUrl}}/hr-admin/compliance-record-types?page=1&limit=20&subject_type=PERSON&status=ACTIVE&search=Postman%20Visa%20{{runSuffix}}"
           },
           "event": [
             {
@@ -1586,6 +1586,8 @@
                   "const body = pm.response.json();",
                   "const recordType = body.data.find((item) => item.record_type_id === pm.collectionVariables.get('hr_record_type_id'));",
                   "pm.expect(recordType).to.exist;",
+                  "pm.expect(body.meta.total).to.eql(1);",
+                  "pm.expect(recordType.subject_type).to.eql('PERSON');",
                   "pm.expect(recordType.reminder_policy_days).to.eql([120, 60, 30]);",
                   "pm.expect(recordType.description).to.eql('Updated by API regression');"
                 ]

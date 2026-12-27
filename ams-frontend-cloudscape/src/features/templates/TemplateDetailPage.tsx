@@ -26,11 +26,11 @@ import {
   deleteTemplate,
   getTemplate,
   getTemplateConfiguration,
-  listAllCatalogScopeCategories,
   listCatalogScopes,
   listTestTypes,
   updateTemplate,
 } from "../../lib/api/ams";
+import { catalogCategoryLabels, useCatalogCategoryLookup } from "../catalog/catalogCategoryLookup";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { AssetTemplate, TemplateConfigurationComponent } from "../../types/ams";
 import { formatDate, humanizeEnum, formatProjectAssignment } from "../../utils/format";
@@ -66,16 +66,7 @@ export function TemplateDetailPage() {
     queryFn: listCatalogScopes,
   });
 
-  const scopeCategoriesQuery = useQuery({
-    queryKey: ["catalog-scope-categories", "template-detail", "all-scopes"],
-    queryFn: () =>
-      Promise.all(
-        (catalogScopesQuery.data || []).map((scope) =>
-          listAllCatalogScopeCategories(scope.scope_id)
-        )
-      ),
-    enabled: Boolean(catalogScopesQuery.data?.length),
-  });
+  const catalogLookup = useCatalogCategoryLookup(catalogScopesQuery.data);
 
   const testTypesQuery = useQuery({
     queryKey: ["test-types"],
@@ -117,18 +108,8 @@ export function TemplateDetailPage() {
   });
 
   const categoryMap = useMemo(
-    () => {
-      const labels = new Map<string, string>();
-      for (const category of (scopeCategoriesQuery.data || []).flat()) {
-        const label = `${category.main_category_name} > ${category.category_name}`;
-        labels.set(category.scope_category_id, label);
-        if (!labels.has(category.category_id)) {
-          labels.set(category.category_id, label);
-        }
-      }
-      return labels;
-    },
-    [scopeCategoriesQuery.data]
+    () => catalogCategoryLabels(catalogLookup.categoriesById),
+    [catalogLookup.categoriesById]
   );
 
   const testTypeMap = useMemo(

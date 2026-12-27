@@ -24,19 +24,18 @@ import {
   createComponent,
   getAsset,
   getComponent,
-  listAllCatalogScopeCategories,
   listCatalogScopeCategories,
   searchCatalogScopes,
   listCatalogScopes,
   updateComponent,
 } from "../../lib/api/ams";
+import { catalogScopeCategoriesOptions, scopeIdForPlacement, useCatalogCategoryLookup } from "../catalog/catalogCategoryLookup";
 import { Select } from "../../components/shared/OptimizedSelect";
 import { PageError, PageLoading } from "../../components/shared/PageStates";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type {
   Asset,
   CatalogScope,
-  CatalogScopeCategory,
   ComponentInput,
   SafetyCritical,
 } from "../../types/ams";
@@ -48,22 +47,6 @@ const SAFETY_OPTIONS: SelectProps.Option[] = [
 ];
 
 type CategorySelectOption = SelectProps.Option & { categoryId?: string };
-
-function findCategoryScopeId(
-  categoriesByScope: CatalogScopeCategory[][],
-  scopeCategoryId?: string
-) {
-  if (!scopeCategoryId) {
-    return "";
-  }
-  for (const categories of categoriesByScope) {
-    const match = categories.find((category) => category.scope_category_id === scopeCategoryId);
-    if (match) {
-      return match.scope_id;
-    }
-  }
-  return "";
-}
 
 export function ComponentFormPage({ inline }: {
   inline?: { assetId: string; componentId?: string; close: () => void };
@@ -93,16 +76,7 @@ function ComponentEditor({ assetId, componentId, onClose }: { assetId?: string; 
     queryFn: listCatalogScopes,
   });
 
-  const allScopeCategoriesQuery = useQuery({
-    queryKey: ["catalog-scope-categories", "component-form", "all-scopes"],
-    queryFn: () =>
-      Promise.all(
-        (catalogScopesQuery.data || []).map((scope) =>
-          listAllCatalogScopeCategories(scope.scope_id)
-        )
-      ),
-    enabled: isEditing && Boolean(catalogScopesQuery.data?.length),
-  });
+  const catalogLookup = useCatalogCategoryLookup(catalogScopesQuery.data, isEditing);
 
   const componentQuery = useQuery({
     queryKey: ["component", componentId],
@@ -112,17 +86,13 @@ function ComponentEditor({ assetId, componentId, onClose }: { assetId?: string; 
   const openedProject = useOpenedProjectAssignment(componentId, componentQuery.data);
 
   const defaultScopeId = catalogScopesQuery.data?.[0]?.scope_id ?? "";
-  const componentScopeId = findCategoryScopeId(
-    allScopeCategoriesQuery.data || [],
-    componentQuery.data?.scope_category_id ?? undefined
+  const componentScopeId = scopeIdForPlacement(
+    catalogLookup.categoriesById,
+    componentQuery.data?.scope_category_id
   );
   const activeScopeId = selectedScopeId || componentScopeId || defaultScopeId;
 
-  const categoriesQuery = useQuery({
-    queryKey: ["catalog-scope-categories", activeScopeId, "component-form"],
-    queryFn: () => listAllCatalogScopeCategories(activeScopeId),
-    enabled: Boolean(activeScopeId),
-  });
+  const categoriesQuery = useQuery(catalogScopeCategoriesOptions(activeScopeId));
 
   const [opened, setOpened] = useState<typeof componentQuery.data>();
   if (componentQuery.data && opened?.component_id !== componentId) setOpened(componentQuery.data);
@@ -187,9 +157,8 @@ function ComponentEditor({ assetId, componentId, onClose }: { assetId?: string; 
   }, [categoriesQuery.data]);
 
   const selectedCategoryOption =
-    categoryOptions.find(
-      (option) => option.value === form.scope_category_id || option.categoryId === form.category_id
-    ) ?? null;
+    categoryOptions.find((option) => option.value === form.scope_category_id) ??
+    categoryOptions.find((option) => option.categoryId === form.category_id) ?? null;
   const selectedSafetyOption =
     SAFETY_OPTIONS.find((option) => option.value === form.safety_critical) ?? null;
 
@@ -248,7 +217,7 @@ function ComponentEditor({ assetId, componentId, onClose }: { assetId?: string; 
   if (
     assetQuery.isLoading ||
     catalogScopesQuery.isLoading ||
-    (isEditing && allScopeCategoriesQuery.isLoading) ||
+    catalogLookup.isLoading ||
     (Boolean(catalogScopesQuery.data?.length) && !activeScopeId) ||
     categoriesQuery.isLoading ||
     (isEditing && componentQuery.isLoading)
@@ -260,7 +229,7 @@ function ComponentEditor({ assetId, componentId, onClose }: { assetId?: string; 
     assetQuery.isError ||
     catalogScopesQuery.isError ||
     categoriesQuery.isError ||
-    (isEditing && allScopeCategoriesQuery.isError)
+    catalogLookup.isError
   ) {
     return (
       <PageError
@@ -268,9 +237,10 @@ function ComponentEditor({ assetId, componentId, onClose }: { assetId?: string; 
         onRetry={() => {
           void assetQuery.refetch();
           void catalogScopesQuery.refetch();
-          void categoriesQuery.refetch();
-          if (isEditing) {
-            void allScopeCategoriesQuery.refetch();
+          void catalogLookup.retry();
+          const scopeIsInLookup = isEditing && catalogScopesQuery.data?.some((scope) => scope.scope_id === activeScopeId);
+          if (categoriesQuery.isError && !scopeIsInLookup) {
+            void categoriesQuery.refetch();
           }
         }}
       />

@@ -2271,3 +2271,24 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Playwright](./e2e/template-catalog.spec.ts) checks that the editor saves the expected signer category and preserves it after deactivation, reload and a concurrent edit conflict.
 
 The Newman collection is registered in the default set, and the browser spec is included in the extended runner profiles. The existing runner setup covers all three layers.
+
+Fedora VPS run `run.ZI99WR` passed all 15 selected Go tests with zero failures or skips, the Newman template catalog collection, and all five Playwright tests. The frontend build succeeded. Storage cleanup found zero journaled objects, the isolated database was dropped, and the runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.ZI99WR`.
+
+## Shared catalog and picker reads
+
+The Catalog, template pages, Asset Workspace and component editor reuse category pages by Catalog Scope. Explicit category placements take precedence and older category IDs keep their fallback. Staff Certificate Type pickers and Project pickers reuse matching searches. The Record Types and Reminder Policy screens reuse matching HR/Admin record-type results. Project changes invalidate the search used by the Spare Parts worksite picker. Client Certificate Type filters use their own Asset-scoped data. This is a frontend change with no migration.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestTemplateConfiguration|TestCatalogScopeCategory|TestAssetWorkspaceCatalogOrder|TestProjectIdentitySurvivesRenameAndNameReuse|TestMaintenanceInventoryTransactions|TestHRAdminRecordType' \
+NEWMAN_COLLECTIONS='tests/regression/api/template-catalog.postman_collection.json tests/regression/api/spare-parts-inventory.postman_collection.json tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts ../tests/regression/e2e/spare-parts-inventory.spec.ts ../tests/regression/e2e/hr-admin-product.spec.ts ../tests/regression/e2e/client-asset-certificates.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- The focused [Go catalog](../../ams-server/template_catalog_integration_test.go), [project identity](../../ams-server/project_identity_integration_test.go), and [HR/Admin type rules](../../ams-server/hr_admin_type_rules_integration_test.go) fixtures check IDs, scope placement, search, and updated policy data. Newman covers the same request shapes in the [catalog](./api/template-catalog.postman_collection.json), [inventory](./api/spare-parts-inventory.postman_collection.json), and [HR/Admin](./api/hr-admin-product.postman_collection.json) collections.
+- [Catalog Playwright](./e2e/template-catalog.spec.ts) counts matching browser requests during in-app navigation and checks category recovery when the second page fails. [Inventory Playwright](./e2e/spare-parts-inventory.spec.ts) checks project search reuse, renames the project in Client Access, and creates the store under its original ID. [HR/Admin Playwright](./e2e/hr-admin-product.spec.ts) checks reuse and refresh after a record type rename. The [client portal spec](./e2e/client-asset-certificates.spec.ts) checks the existing Asset-scoped filters.
+
+The runner already registers all selected collections and specs in the `maintenance-final` profile.

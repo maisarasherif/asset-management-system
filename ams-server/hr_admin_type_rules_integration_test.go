@@ -30,8 +30,12 @@ func TestHRAdminRecordTypePreservesRenewalBehaviorInUse(t *testing.T) {
 	description["description"] = "Description remains editable"
 	call(http.MethodPut, types+"/"+original, description, http.StatusOK)
 
-	listed := decodeObject(t, call(http.MethodGet, types+"?record_type_id="+original, nil, http.StatusOK))
+	listed := decodeObject(t, call(http.MethodGet, types+"?page=1&limit=20&subject_type=PERSON&status=ACTIVE&search=Original+training", nil, http.StatusOK))
+	if paginatedCount(t, listed) != 1 {
+		t.Fatalf("expected one matching active record type: %v", listed)
+	}
 	originalType := dataArray(t, listed)[0]
+	assertField(t, originalType, "record_type_id", original)
 	assertField(t, originalType, "in_use", true)
 	assertField(t, originalType, "renewal_behavior", "ONE_TIME")
 	assertField(t, originalType, "description", "Description remains editable")

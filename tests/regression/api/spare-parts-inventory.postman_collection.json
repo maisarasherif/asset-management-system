@@ -174,7 +174,33 @@
               "  pm.expect(pm.response.json()).to.have.property(\"project_id\");",
               "  pm.collectionVariables.set(\"project\", pm.response.json().project_id);",
               "  pm.collectionVariables.set(\"projectName\", pm.response.json().project_name);",
+              "  pm.collectionVariables.set(\"projectSearch\", encodeURIComponent(pm.response.json().project_name));",
               " });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Find the project through the worksite picker search",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/projects/search?page=1&limit=20&search={{projectSearch}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Project search resolves the saved worksite ID\", () => {",
+              "  pm.response.to.have.status(200);",
+              "  const { data, meta } = pm.response.json();",
+              "  pm.expect(meta.limit).to.equal(20);",
+              "  pm.expect(data.find(item => item.project_id === pm.collectionVariables.get(\"project\"))).to.include({",
+              "    project_name: pm.collectionVariables.get(\"projectName\"), status: \"ACTIVE\",",
+              "  });",
+              "});"
             ]
           }
         }

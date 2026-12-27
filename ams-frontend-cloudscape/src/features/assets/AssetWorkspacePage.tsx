@@ -16,13 +16,13 @@ import { PageError, PageLoading } from "../../components/shared/PageStates";
 import {
   getAsset,
   getSingleAssetEquipment,
-  listAllCatalogScopeCategories,
   listCatalogScopes,
   listCertificatesByComponent,
   listComponentsByAsset,
   getComponent,
   listTestTypes,
 } from "../../lib/api/ams";
+import { catalogCategoryLabels, useCatalogCategoryLookup } from "../catalog/catalogCategoryLookup";
 import { useAuth } from "../../providers/auth-context";
 import type {
   Asset,
@@ -87,16 +87,7 @@ export function AssetWorkspacePage() {
     queryFn: listCatalogScopes,
   });
 
-  const scopeCategoriesQuery = useQuery({
-    queryKey: ["catalog-scope-categories", "asset-workspace", "all-scopes"],
-    queryFn: () =>
-      Promise.all(
-        (catalogScopesQuery.data || []).map((scope) =>
-          listAllCatalogScopeCategories(scope.scope_id)
-        )
-      ),
-    enabled: Boolean(catalogScopesQuery.data?.length),
-  });
+  const catalogLookup = useCatalogCategoryLookup(catalogScopesQuery.data);
   const testTypesQuery = useQuery({
     queryKey: ["test-types"],
     queryFn: listTestTypes,
@@ -151,32 +142,8 @@ export function AssetWorkspacePage() {
 
 
   const categoryMap = useMemo(
-    () => {
-      const labels = new Map<string, string>();
-      for (const category of (scopeCategoriesQuery.data || []).flat()) {
-        const label = `${category.main_category_name} › ${category.category_name}`;
-        labels.set(category.scope_category_id, label);
-        if (!labels.has(category.category_id)) {
-          labels.set(category.category_id, label);
-        }
-      }
-      return labels;
-    },
-    [scopeCategoriesQuery.data]
-  );
-
-  const categoryDetailMap = useMemo(
-    () => {
-      const categories = new Map<string, CatalogScopeCategory>();
-      for (const category of (scopeCategoriesQuery.data || []).flat()) {
-        categories.set(category.scope_category_id, category);
-        if (!categories.has(category.category_id)) {
-          categories.set(category.category_id, category);
-        }
-      }
-      return categories;
-    },
-    [scopeCategoriesQuery.data]
+    () => catalogCategoryLabels(catalogLookup.categoriesById, " › "),
+    [catalogLookup.categoriesById]
   );
 
   if (!assetId) {
@@ -186,7 +153,7 @@ export function AssetWorkspacePage() {
   if (
     assetQuery.isLoading ||
     catalogScopesQuery.isLoading ||
-    scopeCategoriesQuery.isLoading ||
+    catalogLookup.isLoading ||
     testTypesQuery.isLoading ||
     (isSingleEquipment && equipmentQuery.isLoading)
   ) {
@@ -196,7 +163,7 @@ export function AssetWorkspacePage() {
   if (
     assetQuery.isError ||
     catalogScopesQuery.isError ||
-    scopeCategoriesQuery.isError ||
+    catalogLookup.isError ||
     testTypesQuery.isError ||
     (isSingleEquipment && equipmentQuery.isError) ||
     !assetQuery.data ||
@@ -209,7 +176,7 @@ export function AssetWorkspacePage() {
           void assetQuery.refetch();
           if (hasComponentList) void firstComponentQuery.refetch();
           void catalogScopesQuery.refetch();
-          void scopeCategoriesQuery.refetch();
+          void catalogLookup.retry();
           void testTypesQuery.refetch();
           if (isSingleEquipment) {
             void equipmentQuery.refetch();
@@ -238,7 +205,7 @@ export function AssetWorkspacePage() {
       asset={assetQuery.data}
       assetId={assetId}
       categoryMap={categoryMap}
-      categoryDetailMap={categoryDetailMap}
+      categoryDetailMap={catalogLookup.categoriesById}
       testTypes={testTypeMap}
       certificateControls={certificateControls}
       certificateMeta={certificatesQuery.data?.meta}

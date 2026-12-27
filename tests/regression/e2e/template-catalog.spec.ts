@@ -372,8 +372,9 @@ test.describe("template and catalog browser flow", () => {
       componentIds.push(component.component_id);
     }
     const certName = `PW visual examination and function test ${suffix}`;
+    const testTypeName = `PW workspace test ${suffix}`;
     const testType = await requestMaintenance<{ test_id: string }>(request, token, "/test-type", {
-      method: "POST", status: 201, data: { test_name: `PW workspace test ${suffix}`, validity_duration: 6, requires_renewal: true },
+      method: "POST", status: 201, data: { test_name: testTypeName, validity_duration: 6, requires_renewal: true },
     });
     await requestMaintenance(request, token, "/certificate", {
       method: "POST", status: 201, data: { component_id: componentIds[0], test_id: testType.test_id,
@@ -383,9 +384,18 @@ test.describe("template and catalog browser flow", () => {
 
     const componentListPath = `/v1/components/asset/${asset.asset_id}`;
     const componentRequests: URLSearchParams[] = [];
+    const categoryPageRequests: string[] = [];
+    const typeSearchRequests: string[] = [];
     page.on("request", (event) => {
       const url = new URL(event.url());
-      if (event.method() === "GET" && url.pathname.endsWith(componentListPath)) componentRequests.push(url.searchParams);
+      if (event.method() !== "GET") return;
+      if (url.pathname.endsWith(componentListPath)) componentRequests.push(url.searchParams);
+      if (url.pathname.endsWith(`${scopePath}/categories`) && url.searchParams.get("limit") === "100") {
+        categoryPageRequests.push(url.searchParams.get("page")!);
+      }
+      if (url.pathname.endsWith("/test-types/search") && url.searchParams.get("search") === testTypeName) {
+        typeSearchRequests.push(event.url());
+      }
     });
     await page.goto(`/assets/${asset.asset_id}?components.page=2`);
     await expect(page.getByRole("heading", { name: assetName, exact: true })).toBeVisible();
@@ -454,8 +464,18 @@ test.describe("template and catalog browser flow", () => {
     await certificatePanel.getByRole("button", { name: "Certificate filters", exact: true }).click();
     const certificateFilters = page.getByRole("dialog", { name: "Certificate filters" });
     await expect(certificateFilters.getByRole("button", { name: /^Validity\b.*All/ })).toBeVisible();
-    await expect(certificateFilters.getByRole("button", { name: /^Certificate type\b.*All certificate types/ })).toBeVisible();
+    await certificateFilters.getByRole("button", { name: /^Certificate type\b.*All certificate types/ }).click();
+    await page.getByRole("combobox", { name: "Filter options" }).fill(testTypeName);
+    await page.getByRole("option", { name: testTypeName, exact: true }).click();
     await certificateFilters.getByRole("button", { name: "Close certificate filters" }).click();
+
+    await page.getByRole("button", { name: "Add certificate", exact: true }).click();
+    await page.getByRole("button", { name: /^Test \/ Certificate type/ }).click();
+    await page.getByRole("combobox", { name: "Filter options" }).fill(testTypeName);
+    await expect(page.getByRole("option", { name: new RegExp(`^${escapeRegExp(testTypeName)}`) })).toBeVisible();
+    expect(typeSearchRequests).toHaveLength(1);
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: assetName, exact: true })).toBeVisible();
 
     const search = picker.getByRole("searchbox", { name: "Search components" });
     const laterComponent = picker.getByRole("button", { name: new RegExp(`^Component for ${categories[1].name}`) });
@@ -495,6 +515,34 @@ test.describe("template and catalog browser flow", () => {
     await expect(page).toHaveURL(new RegExp(`components\\.category_id=${mappings[2]}`));
     await picker.getByRole("button", { name: new RegExp(`^Component for ${categories[2].name}`) }).click();
     await expect(page.getByRole("heading", { name: `Component for ${categories[2].name}` })).toBeVisible();
+    await page.getByRole("button", { name: "Edit component", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Edit component", exact: true })).toBeVisible();
+    const selectedCategory = page.getByRole("button", { name: new RegExp(`^Category.*${escapeRegExp(categories[2].name)}`) });
+    await expect(selectedCategory).toBeVisible();
+    expect(categoryPageRequests).toEqual(["1"]);
+
+    let failSecondPage = true;
+    await page.route((url) => url.pathname.endsWith(`${scopePath}/categories`) && url.searchParams.get("limit") === "100",
+      async (route) => {
+        const url = new URL(route.request().url());
+        const secondPage = url.searchParams.get("page") === "2";
+        if (secondPage && failSecondPage) return route.abort();
+        url.searchParams.set("page", "1");
+        const response = await route.fetch({ url: url.toString() });
+        const payload = await response.json() as { data: { scope_category_id: string }[]; meta: Record<string, number> };
+        await route.fulfill({
+          response,
+          json: {
+            data: payload.data.filter((category) => (category.scope_category_id === mappings[2]) === secondPage),
+            meta: { ...payload.meta, page: secondPage ? 2 : 1, total_pages: 2 },
+          },
+        });
+      });
+    await page.reload();
+    await expect(page.getByText("The component form could not load its asset or category references.")).toBeVisible();
+    failSecondPage = false;
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(selectedCategory).toBeVisible();
   });
 
   test("admin can create catalog entries and configure a template", async ({

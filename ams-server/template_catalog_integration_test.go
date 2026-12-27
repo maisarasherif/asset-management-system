@@ -422,6 +422,10 @@ func TestTemplateConfigurationCategoryMappingsAcrossScopes(t *testing.T) {
 	}, http.StatusCreated)
 
 	testID := createTestType(t, h, "Template filter test", 12)
+	testSearch := call(http.MethodGet, "/test-types/search?page=1&limit=20&search=Template+filter+test", nil, http.StatusOK)
+	if !slices.ContainsFunc(dataArray(t, testSearch), func(row map[string]any) bool { return row["test_id"] == testID }) {
+		t.Fatalf("test type picker did not return the saved test %s", testID)
+	}
 	scopes := decodeArray(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/catalog-scopes", nil, http.StatusOK))
 	var components []map[string]any
 	wantByName := make(map[string]string)
@@ -435,6 +439,7 @@ func TestTemplateConfigurationCategoryMappingsAcrossScopes(t *testing.T) {
 			t.Fatalf("expected one category in scope %s, got %d", scopeID, len(items))
 		}
 		assertField(t, items[0], "category_id", categoryID)
+		assertField(t, items[0], "scope_id", scopeID)
 		assertField(t, items[0], "main_category_id", mainID)
 		assertField(t, items[0], "main_category_name", mainName)
 		assertField(t, items[0], "category_name", categoryName)

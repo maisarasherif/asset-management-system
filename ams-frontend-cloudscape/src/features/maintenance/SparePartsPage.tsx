@@ -6,7 +6,7 @@ import { ListFilters } from "../../components/shared/ListFilters";
 import { Select } from "../../components/shared/OptimizedSelect";
 import { PagedSelect } from "../../components/shared/PagedSelect";
 import { useListControls } from "../../components/shared/useListControls";
-import { searchProjects } from "../../lib/api/ams";
+import { projectPickerQuery } from "../../lib/api/picker-queries";
 import { listStock, listStockChanges, maintenanceWrite } from "../../lib/api/maintenance";
 import { useAuth } from "../../providers/auth-context";
 import type { StockBalance } from "../../types/maintenance";
@@ -85,8 +85,7 @@ function SetupDialog({ kind, close }: { kind: "store" | "part"; close: () => voi
   return kind === "store" ? <Dialog title="Add worksite store" close={close} disabled={!project?.value}
     submit={() => maintenanceWrite("stores", { project_id: project?.value })}>
     <FormField label="Project">
-      <PagedSelect label="Project" selected={project} queryKey={["maintenance", "projects"]}
-        load={(page, search) => searchProjects({ page, search })}
+      <PagedSelect label="Project" selected={project} {...projectPickerQuery}
         getOption={(row) => ({ value: row.project_id, label: row.project_name })} onSelect={setProject} />
     </FormField>
   </Dialog> : <Dialog title="Add spare part" close={close} disabled={!partNumber.trim() || !name.trim()}

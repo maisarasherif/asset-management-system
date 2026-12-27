@@ -1,5 +1,5 @@
 import { FormField } from "@cloudscape-design/components";
-import { searchProjects } from "../../lib/api/ams";
+import { projectPickerQuery } from "../../lib/api/picker-queries";
 import { humanizeEnum } from "../../utils/format";
 import { PagedSelect } from "./PagedSelect";
 
@@ -16,9 +16,8 @@ export function ProjectAssignmentField({ projectId, projectName, description, on
 
   return (
     <FormField label="Assigned project" description={description}>
-      <PagedSelect label="Assigned project" queryKey={["projects", "assignment-picker"]}
+      <PagedSelect label="Assigned project" {...projectPickerQuery}
         allLabel="No project - warehouse"
-        load={(page, search) => searchProjects({ page, search, limit: 20 })}
         getOption={(project) => ({
           label: project.project_name,
           value: project.project_id,

@@ -29,10 +29,10 @@ import {
   listActiveCompetencyCategories,
   listActiveCompetentPersons,
   listTestTypes,
-  searchTestTypes,
   patchCertificate,
   uploadCertificateFile,
 } from "../../lib/api/ams";
+import { staffTestTypePickerQuery } from "../../lib/api/picker-queries";
 import { Multiselect } from "../../components/shared/OptimizedSelect";
 import { PageError, PageLoading } from "../../components/shared/PageStates";
 import { useFlashbar } from "../../providers/flashbar-context";
@@ -680,9 +680,8 @@ function CertificateCoreFields({
       </FormField>
 
       <FormField label="Test / Certificate type" description="Determines certificate renewal and compliance category." stretch>
-        <PagedSelect label="Test / Certificate type" queryKey={["test-types", "certificate-picker"]}
+        <PagedSelect label="Test / Certificate type" {...staffTestTypePickerQuery}
           selected={selectedTestTypeOption}
-          load={(page, search) => searchTestTypes({ page, limit: 20, search })}
           getOption={(item) => ({ value: item.test_id, label: item.test_name,
             description: formatRenewalDuration(item.requires_renewal, item.validity_duration) })}
           placeholder="Select a test type"

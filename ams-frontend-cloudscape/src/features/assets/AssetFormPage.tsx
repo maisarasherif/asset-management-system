@@ -25,10 +25,10 @@ import {
   createAsset,
   getAsset,
   listAllEquipmentTypes,
-  searchTestTypes,
   searchTemplates,
   updateAsset,
 } from "../../lib/api/ams";
+import { staffTestTypePickerQuery } from "../../lib/api/picker-queries";
 import { Select } from "../../components/shared/OptimizedSelect";
 import { PageError, PageLoading } from "../../components/shared/PageStates";
 import { useAuth } from "../../providers/auth-context";
@@ -517,8 +517,7 @@ function AssetModeFields({
           label="Certificate test types"
         >
           <div data-testid="single-equipment-test-types">
-            <PagedMultiselect label="Certificate test types" queryKey={["test-types", "equipment-picker"]}
-              load={(page, search) => searchTestTypes({ page, search, limit: 20 })}
+            <PagedMultiselect label="Certificate test types" {...staffTestTypePickerQuery}
               getOption={toTestOption} selected={selectedTestOptions}
               onSelect={(options) => {
                 setTestOptions([...options]);
