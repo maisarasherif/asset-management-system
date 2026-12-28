@@ -2495,3 +2495,19 @@ bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 The existing Go checks cover the HTTP routes, so this frontend-only cleanup does not require a separate Newman run. The runner already includes both browser specs in its extended profiles.
+
+Fedora VPS run `run.Xrc7nF` built and started the staged frontend, passed six Go tests and all seven Playwright tests, and completed storage cleanup and isolated database teardown. The runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.Xrc7nF`.
+
+## Unused role guard cleanup
+
+Removed the uncalled `AdminMiddleware`, `StaffMiddleware`, and `ClientMiddleware` definitions. The route registration files and Product Access implementation match the prior revision, and all three Super Admin registrations are still present. The backend passed `go build ./...` locally.
+
+From the configured Fedora checkout root, run the existing Go access checks for product isolation, AMS role changes, the AMS admin route, HR/Admin write permissions, and client project access.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=0 RUN_PLAYWRIGHT=0 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestAccessAdminRouteAsUser|TestProductUserManagementIsolation|TestProductUserManagementCurrentAMSRole|TestHRAdminProductRolesEnforceWriteArchiveAndConfigurationAccess|TestProjectIdentitySurvivesRenameAndNameReuse' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+These checks exercise the live routes directly. The runner and existing Newman and Playwright coverage need no updates for this deletion.
