@@ -44,10 +44,6 @@ export interface ProductAccess {
   can_change_product_access: boolean;
 }
 
-export interface PlatformProductsResponse {
-  products: ProductAccess[];
-}
-
 export interface ProductNotificationConfiguration {
   product_key: ProductKey;
   email_recipients: string;

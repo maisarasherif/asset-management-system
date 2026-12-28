@@ -395,6 +395,8 @@ test.describe("client asset certificates browser flow", () => {
 
       await page.getByRole("button", { name: "Open certificates" }).click();
       await expect(page).toHaveURL(new RegExp(`/client/assets/${asset.asset_id}$`));
+      const certificateOverview = page.getByLabel("Certificate status overview", { exact: true });
+      await expect(certificateOverview.getByText("1", { exact: true })).toBeVisible();
       await expect(page.getByText("Select a component to review its certificates.")).toBeVisible();
       await expect(page.getByText(certificateName, { exact: true })).toHaveCount(0);
 

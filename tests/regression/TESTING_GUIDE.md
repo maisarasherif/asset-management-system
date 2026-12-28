@@ -2478,3 +2478,20 @@ bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 Expect the frontend build, Playwright checks, and isolated cleanup to pass. This build-only change has no Go or Newman verification requirement.
+
+Fedora VPS run `run.CfZVfT` built and started the staged frontend, passed all three Playwright cookie-session tests, completed storage cleanup, and dropped the isolated database. The runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.CfZVfT`.
+
+## Unused frontend code cleanup
+
+The frontend removed the unused Template preview helper, Platform Products request wrapper and its response type, placeholder page, and dashboard chart re-export. The production build matched all 142 baseline files byte for byte. The client asset certificate browser spec now checks that the shared status chart shows the single certificate created by the fixture.
+
+From the configured Fedora checkout root, run the existing Go checks for Platform Products and Template Configuration, plus the template and client asset browser specs.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestProductUserManagementSessionProducts|TestTemplateConfigurationAndSpinUpRegression' \
+E2E_SPECS='../tests/regression/e2e/template-catalog.spec.ts ../tests/regression/e2e/client-asset-certificates.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The existing Go checks cover the HTTP routes, so this frontend-only cleanup does not require a separate Newman run. The runner already includes both browser specs in its extended profiles.

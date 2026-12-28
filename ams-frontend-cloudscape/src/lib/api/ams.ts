@@ -64,7 +64,6 @@ import type {
   MainCategory,
   MessageResponse,
   PaginatedResponse,
-  PlatformProductsResponse,
   ProductKey,
   ProductNotificationConfiguration,
   ProductNotificationConfigurationInput,
@@ -133,10 +132,6 @@ export function getSession() {
 
 export function logoutRequest() {
 	return apiRequest<MessageResponse>("/v1/logout", { method: "POST" });
-}
-
-export function listPlatformProducts() {
-  return apiRequest<PlatformProductsResponse>("/v1/platform/products");
 }
 
 export function forgotPassword(payload: ForgotPasswordInput) {
@@ -1023,20 +1018,6 @@ export async function getVersionedTemplateConfiguration(templateId: string) {
   return {
     version,
     components: components.map((component) => ({ ...component, tests: component.tests ?? [] })),
-  };
-}
-
-export async function getTemplatePreview(templateId: string) {
-  const components = await getTemplateConfiguration(templateId);
-
-  return {
-    components,
-    totalComponents: components.length,
-    totalTests: components.reduce((count, component) => count + (component.tests ?? []).length, 0),
-    testsByComponent: components.map((component) => ({
-      componentId: component.template_component_id,
-      count: (component.tests ?? []).length,
-    })),
   };
 }
 
