@@ -9,7 +9,7 @@ import type { ListControls } from "../../components/shared/useListControls";
 import { getCertificateDownloadUrl } from "../../lib/api/ams";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { Certificate, PaginationMeta, TestType } from "../../types/ams";
-import { formatDate, formatRenewalDuration, humanizeEnum } from "../../utils/format";
+import { formatCalendarDate, formatRenewalDuration, humanizeEnum } from "../../utils/format";
 import { certificateStatusType } from "../../utils/status";
 
 type AssetWorkspaceCertificatesProps = {
@@ -26,13 +26,17 @@ type AssetWorkspaceCertificatesProps = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const dubaiCalendar = new Intl.DateTimeFormat("en", {
+  timeZone: "Asia/Dubai", year: "numeric", month: "numeric", day: "numeric",
+});
 
 function certificateTimingLabel(expiry: string) {
   const date = new Date(expiry);
-  const today = new Date();
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  const expiryStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const days = Math.ceil((expiryStart - todayStart) / DAY_MS);
+  const dubaiDay = dubaiCalendar.formatToParts(new Date());
+  const part = (type: "year" | "month" | "day") => Number(dubaiDay.find((entry) => entry.type === type)?.value);
+  const todayStart = Date.UTC(part("year"), part("month") - 1, part("day"));
+  const expiryStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  const days = (expiryStart - todayStart) / DAY_MS;
 
   if (days < 0) return `${Math.abs(days)} d overdue`;
   if (days === 0) return "Due today";
@@ -88,7 +92,7 @@ export function AssetWorkspaceCertificates({
       <StatusIndicator type={certificateStatusType(item.status)}>{humanizeEnum(item.status)}</StatusIndicator>
   );
   const expiryCell = (item: Certificate) => {
-    const date = formatDate(item.expiry_date);
+    const date = formatCalendarDate(item.expiry_date);
     return <>
       <Box>{date}</Box>
       {date !== "Not set" && item.expiry_date && !item.archived_at && (

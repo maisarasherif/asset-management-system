@@ -725,6 +725,8 @@
               "  pm.expect(body.certificates[0].certificate_name).to.eql(pm.collectionVariables.get('certificateName'));",
               "  pm.expect(body.certificates[0].status).to.eql('VALID');",
               "  pm.expect(body.certificates[0].test_period_months).to.eql(6);",
+              "  pm.expect(new Date(body.certificates[0].issue_date).toISOString().slice(0, 10)).to.eql(pm.collectionVariables.get('issueDate').slice(0, 10));",
+              "  pm.expect(new Date(body.certificates[0].expiry_date).toISOString().slice(0, 10)).to.eql(pm.collectionVariables.get('expiryDate').slice(0, 10));",
               "  pm.expect(body.certificates[0].has_file).to.eql(false);",
               "});"
             ]

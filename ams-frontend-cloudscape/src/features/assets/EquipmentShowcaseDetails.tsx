@@ -13,7 +13,7 @@ import { listPlans } from "../../lib/api/maintenance";
 import type { Asset, CertificateWithContext } from "../../types/ams";
 import type { RoutinePlan } from "../../types/maintenance";
 import { certificateStatusType } from "../../utils/status";
-import { formatDate, humanizeEnum, formatProjectAssignment } from "../../utils/format";
+import { formatCalendarDate, humanizeEnum, formatProjectAssignment } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 
 type Editor =
@@ -126,7 +126,7 @@ export function EquipmentShowcaseDetails({ asset, onEdit }: { asset: Asset; onEd
           { id: "status", header: "Validity", cell: certificate =>
             certificate.archived_at ? <StatusIndicator type="stopped">Archived</StatusIndicator> :
               <StatusIndicator type={certificateStatusType(certificate.status)}>{humanizeEnum(certificate.status)}</StatusIndicator> },
-          { id: "expiry", header: "Expiry", cell: certificate => formatDate(certificate.expiry_date) },
+          { id: "expiry", header: "Expiry", cell: certificate => formatCalendarDate(certificate.expiry_date) },
           { id: "actions", header: "Actions", minWidth: 195, cell: certificate =>
             <SpaceBetween direction="horizontal" size="s">
               <Button variant="inline-link" disabled={!certificate.certificate_file}
@@ -164,7 +164,7 @@ export function EquipmentShowcaseDetails({ asset, onEdit }: { asset: Asset; onEd
                 {plan.next_due_hours != null && <>{plan.next_due_hours.toLocaleString()} h ({asset.working_hours < plan.next_due_hours
                   ? (plan.next_due_hours - asset.working_hours).toLocaleString() + " h remaining" : "threshold reached"})</>}
                 {plan.next_due_hours != null && plan.next_due_date ? " or " : ""}
-                {plan.next_due_date && formatDate(plan.next_due_date)}
+                {plan.next_due_date && formatCalendarDate(plan.next_due_date)}
               </li>)}
             </ul>
             <RouterLink to={"/maintenance/plans?asset_id=" + asset.asset_id}>View routine plans</RouterLink>

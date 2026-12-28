@@ -4,7 +4,7 @@ import { Alert, Box, Button, Container, FormField, Header, Modal, SpaceBetween, 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { getCertificateHistoryDocument, listCertificateHistory, recoverCertificateIssuance, type CertificateHistory, type IssuanceRecoveryAction } from "../../lib/api/certificate-issuance";
-import { formatDate, formatDateTime, humanizeEnum } from "../../utils/format";
+import { formatCalendarDate, formatDateTime, humanizeEnum } from "../../utils/format";
 
 const historyFacets = [
   { key: "source", label: "Source", options: [
@@ -73,7 +73,7 @@ export function CertificateIssuanceHistory({ certificateId }: { certificateId: s
             { id: "source", header: "Source", cell: item => item.source === "LEGACY" ? "Legacy upload" : item.source === "EXTERNAL" ? "External renewal" : "Generated certificate" },
             { id: "number", header: "Document / file", cell: item => item.document_number || item.file_name },
             { id: "state", header: "Status", cell: item => <StatusIndicator type={item.state === "COMPLETED" ? "success" : item.state === "FAILED" ? "error" : item.state === "PROCESSING" ? "in-progress" : "pending"}>{humanizeEnum(item.state)}</StatusIndicator> },
-            { id: "date", header: "Issue / expiry", cell: item => item.snapshot_available ? `${formatDate(item.issue_date)} / ${item.expiry_date ? formatDate(item.expiry_date) : "No expiry"}` : "Not recorded" },
+            { id: "date", header: "Issue / expiry", cell: item => item.snapshot_available ? `${formatCalendarDate(item.issue_date)} / ${item.expiry_date ? formatCalendarDate(item.expiry_date) : "No expiry"}` : "Not recorded" },
             { id: "signer", header: "Signer", cell: item => item.snapshot_available ? `${item.signer_name} — ${item.signer_organization}` : "Historical snapshot unavailable" },
             { id: "approved", header: "Recorded", cell: item => formatDateTime(item.recorded_at) },
             { id: "document", header: "Document", cell: item => item.state === "COMPLETED" || item.state === "LEGACY" ? <Button loading={opening === item.history_id} disabled={Boolean(opening)} onClick={() => void openDocument(item.history_id)}>{item.source === "GENERATED" ? "View issued PDF" : "View uploaded document"}</Button> : <Box>Current certificate unchanged</Box> },

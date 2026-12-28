@@ -34,7 +34,7 @@ import { listQuarantine } from "../../lib/api/maintenance";
 import { useAuth } from "../../providers/auth-context";
 import { useFlashbar } from "../../providers/flashbar-context";
 import type { Asset, CertificateWithContext } from "../../types/ams";
-import { formatDate, humanizeEnum, formatProjectAssignment } from "../../utils/format";
+import { formatCalendarDate, humanizeEnum, formatProjectAssignment } from "../../utils/format";
 import { certificateStatusType } from "../../utils/status";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { DashboardOverview } from "./DashboardOverview";
@@ -119,7 +119,7 @@ const certificateName = (item: CertificateWithContext) => (
 const certificateStatus = (item: CertificateWithContext) => (
   <StatusIndicator type={certificateStatusType(item.status)}>{humanizeEnum(item.status)}</StatusIndicator>
 );
-const certificateExpiry = (item: CertificateWithContext) => formatDate(item.expiry_date);
+const certificateExpiry = (item: CertificateWithContext) => formatCalendarDate(item.expiry_date);
 const certificateColumns: TableProps<CertificateWithContext>["columnDefinitions"] = [
   { id: "name", header: "Certificate", width: "50%", isRowHeader: true, cell: (item) => (
     <TableCellText title={item.certificate_name}>

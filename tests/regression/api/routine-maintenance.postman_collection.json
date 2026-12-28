@@ -340,6 +340,7 @@
               "pm.test(\"Response data\", function () {",
               "  pm.expect(pm.response.json()).to.have.property(\"plan_id\");",
               "  pm.collectionVariables.set(\"calendarPlan\", pm.response.json().plan_id);",
+              "  pm.expect(pm.response.json().next_due_date).to.equal(\"2001-01-01\");",
               " });"
             ]
           }

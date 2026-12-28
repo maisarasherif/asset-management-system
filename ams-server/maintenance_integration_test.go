@@ -588,6 +588,9 @@ func TestMaintenanceCalendarPlanOpensFromDubaiDate(t *testing.T) {
 	plan := flow("POST", "/plans", map[string]any{"asset_id": asset["asset_id"], "title": "Due today",
 		"interval_months": 1, "next_due_date": date, "active": true,
 	}, 201)
+	assertField(t, plan, "next_due_date", date)
+	listedPlan := dataArray(t, flow("GET", "/plans?asset_id="+stringField(t, asset, "asset_id"), nil, 200))[0]
+	assertField(t, listedPlan, "next_due_date", date)
 	orders := dataArray(t, flow("GET", "/work-orders?type=ROUTINE", nil, 200))
 	if len(orders) != 1 {
 		t.Fatalf("expected one due order, got %d", len(orders))

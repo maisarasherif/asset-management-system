@@ -2333,3 +2333,24 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Newman](./api/routine-maintenance.postman_collection.json) verifies filtered component lists and saves plans using the three target payloads. [Playwright](./e2e/routine-maintenance.spec.ts) uses the two labeled whole-equipment options and picks an actual part on the second page, then verifies the saved plan targets.
 
 The existing runner already includes the collection by default and the browser spec in the extended profiles.
+
+Fedora VPS run `run.cRErUs` passed all three selected Go tests with zero failures or skips, the Newman routine maintenance collection, and all five Playwright tests. The frontend build succeeded. Storage cleanup found zero journaled objects, the isolated database was dropped, and the runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.cRErUs`.
+
+## AMS calendar dates and local event timestamps
+
+AMS Certificate issue and expiry dates and maintenance due dates preserve their saved calendar day. Certificate countdown labels use the Dubai business day. A Certificate stays valid through its expiry date in Dubai and expires when the next Dubai day begins. Work Order event timestamps continue to display in the viewer's local time. This frontend change requires no migration.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestCertificateDubaiMidnight|TestCertificateExpiryDayIgnoresViewerOffset|TestComputeCertificateStatusAtUsesCalendarDates|TestMaintenanceCalendarPlanOpensFromDubaiDate' \
+NEWMAN_COLLECTIONS='tests/regression/api/routine-maintenance.postman_collection.json tests/regression/api/client-asset-certificates.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/equipment-showcase.spec.ts ../tests/regression/e2e/routine-maintenance.spec.ts ../tests/regression/e2e/client-asset-certificates.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go Certificate tests](../../ams-server/controllers/certificateController_test.go) cover the Dubai expiry boundary. The [Go maintenance test](../../ams-server/maintenance_integration_test.go) checks that the saved due date agrees with the plan list and Work Order.
+- [Maintenance Newman](./api/routine-maintenance.postman_collection.json) and [client Newman](./api/client-asset-certificates.postman_collection.json) check the API date fields. [Equipment Showcase Playwright](./e2e/equipment-showcase.spec.ts) checks Certificate and maintenance dates in Dubai and Los Angeles, including a leap day, and checks that the same Work Order's raised time displays locally. The other browser specs cover the affected maintenance and client flows.
+
+The runner already includes the collections by default and the browser specs in `maintenance-final`.

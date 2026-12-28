@@ -1,6 +1,82 @@
 import { expect, test } from "@playwright/test";
 import { chooseOption, requestMaintenance, signInForMaintenance } from "../support/maintenance-playwright";
 
+test("calendar dates stay the same across time zones while work order timestamps are local", async ({ browser, page, request }) => {
+  const token = await signInForMaintenance(page);
+  const name = `Calendar equipment ${Date.now()}`;
+  const equipmentType = await requestMaintenance<{ equipment_type_id: string }>(request, token, "/equipment-type", {
+    method: "POST", status: 201, data: { equipment_type_name: name, sort_order: 40 },
+  });
+  const testType = await requestMaintenance<{ test_id: string }>(request, token, "/test-type", {
+    method: "POST", status: 201, data: { test_name: name, validity_duration: 12, requires_renewal: true },
+  });
+  const asset = await requestMaintenance<{ asset_id: string }>(request, token, "/asset", {
+    method: "POST", status: 201, data: {
+      name, status: "ACTIVE", asset_kind: "SINGLE_EQUIPMENT",
+      single_equipment: { equipment_type_id: equipmentType.equipment_type_id, test_type_ids: [testType.test_id] },
+    },
+  });
+  const assetPath = `/assets/${asset.asset_id}`;
+  const componentList = await requestMaintenance<{ data: { component_id: string }[] }>(
+    request, token, `/components/asset/${asset.asset_id}?component_kind=SELF&limit=1`,
+  );
+  const [self] = componentList.data;
+  const certificate = await requestMaintenance<{ certificate_id: string }>(request, token, "/certificate", {
+    method: "POST", status: 201, data: {
+      component_id: self.component_id, test_id: testType.test_id, certificate_name: "Calendar test certificate",
+      issuing_authority: "Isolated test lab", issue_date: "2024-02-29T00:00:00Z", expiry_date: "2024-06-15T00:00:00Z",
+    },
+  });
+  const planTitle = "Calendar service test";
+  await requestMaintenance(request, token, "/maintenance/plans", {
+    method: "POST", status: 201, data: {
+      asset_id: asset.asset_id, title: planTitle, interval_months: 6, next_due_date: "2032-02-29", active: true,
+    },
+  });
+  const order = await requestMaintenance<{ work_order_id: string; created_at: string }>(request, token, "/maintenance/work-orders", {
+    method: "POST", status: 201, data: { asset_id: asset.asset_id, title: "Calendar display order", description: "Check local event time" },
+  });
+  const showcaseParams = new URLSearchParams({ equipment_type_id: equipmentType.equipment_type_id, asset: asset.asset_id });
+  const reference = new Date();
+  const todayInDubai = new Date(reference.getTime() + 4 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const daysOverdue = (Date.parse(todayInDubai) - Date.parse("2024-06-15")) / 86400000;
+
+  for (const timeZone of ["Asia/Dubai", "America/Los_Angeles"]) {
+    await test.step(timeZone, async () => {
+      const context = await browser.newContext({ locale: "en-US", timezoneId: timeZone, viewport: { width: 1600, height: 1000 } });
+      try {
+        const viewer = await context.newPage();
+        await signInForMaintenance(viewer);
+        await viewer.clock.setFixedTime(reference);
+        await viewer.goto(`/equipment-showcase?${showcaseParams}`);
+        const detail = viewer.getByRole("tabpanel", { name: "Equipment details" });
+        await expect(detail.getByRole("row").filter({ hasText: "Calendar test certificate" })).toContainText("Jun 15, 2024");
+        await expect(detail.getByRole("listitem").filter({ hasText: planTitle })).toContainText("Feb 29, 2032");
+
+        await viewer.goto(`/maintenance/plans?asset_id=${asset.asset_id}`);
+        await expect(viewer.getByRole("row").filter({ hasText: planTitle })).toContainText("Feb 29, 2032");
+
+        await viewer.goto(assetPath);
+        const workspaceCertificate = viewer.getByRole("row").filter({ hasText: "Calendar test certificate" });
+        await expect(workspaceCertificate).toContainText("Jun 15, 2024");
+        await expect(workspaceCertificate).toContainText(`${daysOverdue} d overdue`);
+
+        await viewer.goto(`${assetPath}/components/${self.component_id}/certificates/${certificate.certificate_id}`);
+        await expect(viewer.getByText("Feb 29, 2024", { exact: true })).toBeVisible();
+        await expect(viewer.getByText("Jun 15, 2024", { exact: true })).toBeVisible();
+
+        const localTime = new Intl.DateTimeFormat("en-US", {
+          year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone,
+        }).format(new Date(order.created_at));
+        await viewer.goto(`/work-orders/${order.work_order_id}`);
+        await expect(viewer.getByText(localTime, { exact: true })).toBeVisible();
+      } finally {
+        await context.close();
+      }
+    });
+  }
+});
+
 test("manages equipment and certificates separately from Diving Systems", async ({ page, request }) => {
   const token = await signInForMaintenance(page);
   const suffix = Date.now();

@@ -25,7 +25,7 @@ import {
   listClientAssetComponents,
   getClientCertificateDownloadUrl,
 } from "../../lib/api/ams";
-import { formatDate, formatRenewalDuration, humanizeEnum } from "../../utils/format";
+import { formatCalendarDate, formatRenewalDuration, humanizeEnum } from "../../utils/format";
 import { Availability } from "../maintenance/EquipmentMaintenanceSummary";
 import { certificateStatusType } from "../../utils/status";
 import type { ClientComponent } from "../../types/ams";
@@ -271,7 +271,7 @@ export function ClientAssetViewPage() {
                         <div className="client-certificate-record__field">
                           <span className="client-certificate-record__label">Expiry</span>
                           <span className="client-certificate-record__value">
-                            {formatDate(certificate.expiry_date)}
+                            {formatCalendarDate(certificate.expiry_date)}
                           </span>
                         </div>
                       </div>

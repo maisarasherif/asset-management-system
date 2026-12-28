@@ -10,6 +10,13 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
 });
 
+const calendarDateFormatter = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
 const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
   month: "short",
@@ -22,6 +29,13 @@ export function formatDate(value?: string | null): string {
   if (!value) return "Not set";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Not set" : dateFormatter.format(date);
+}
+
+// AMS stores calendar dates as dates or UTC-encoded timestamps. Keep the saved day.
+export function formatCalendarDate(value?: string | null): string {
+  if (!value) return "Not set";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Not set" : calendarDateFormatter.format(date);
 }
 
 export function formatDateTime(value: unknown): string {

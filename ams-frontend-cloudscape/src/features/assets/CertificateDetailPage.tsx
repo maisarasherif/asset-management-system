@@ -40,6 +40,7 @@ import type {
 } from "../../types/ams";
 import { certificateStatusType } from "../../utils/status";
 import {
+  formatCalendarDate,
   formatDate,
   humanizeEnum,
   toDateInputValue,
@@ -439,11 +440,11 @@ function renderCertificateDetailPage({
             </div>
             <div className="summary-row">
               <Box variant="awsui-key-label">Issue date</Box>
-              <Box>{formatDate(certificate.issue_date)}</Box>
+              <Box>{formatCalendarDate(certificate.issue_date)}</Box>
             </div>
             <div className="summary-row">
               <Box variant="awsui-key-label">Expiry date</Box>
-              <Box>{formatDate(certificate.expiry_date)}</Box>
+              <Box>{formatCalendarDate(certificate.expiry_date)}</Box>
             </div>
             <div className="summary-row">
               <Box variant="awsui-key-label">Issuing authority</Box>

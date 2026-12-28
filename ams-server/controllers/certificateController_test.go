@@ -57,3 +57,18 @@ func TestCertificateDubaiMidnight(t *testing.T) {
 		}
 	}
 }
+
+func TestCertificateExpiryDayIgnoresViewerOffset(t *testing.T) {
+	printedDay := time.Date(2026, time.June, 15, 0, 0, 0, 0, time.UTC)
+	boundary := time.Date(2026, time.June, 15, 20, 0, 0, 0, time.UTC)
+	for _, offset := range []int{-7, 0, 4} {
+		zone := time.FixedZone("viewer", offset*60*60)
+		expiry := printedDay.In(zone)
+		if status := computeCertificateStatusAt(expiry, boundary.Add(-time.Second).In(zone)); status != "EXPIRING_SOON" {
+			t.Fatalf("offset %d: expected validity through the Dubai expiry day, got %s", offset, status)
+		}
+		if status := computeCertificateStatusAt(expiry, boundary.In(zone)); status != "EXPIRED" {
+			t.Fatalf("offset %d: expected expiry at the start of the next Dubai day, got %s", offset, status)
+		}
+	}
+}
