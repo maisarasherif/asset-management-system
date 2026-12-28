@@ -249,13 +249,13 @@ test.describe("scheduler management flow", () => {
       await expect(auditRow.first()).toContainText(`Original expiry: ${printedExpiry}`);
 
       await page.goto("/hr-admin/scheduler");
-      await page.getByRole("button", { name: /^Status\b/ }).click();
-      const skipped = page.waitForRequest((event) => {
-        const url = new URL(event.url());
+      await page.getByRole("button", { name: "Status Status All", exact: true }).click();
+      const skipped = page.waitForResponse((response) => {
+        const url = new URL(response.url());
         return url.pathname.endsWith("/hr-admin/scheduler/notification-tasks") && url.searchParams.get("status") === "SKIPPED";
       });
       await page.getByRole("option", { name: "Skipped", exact: true }).click();
-      await skipped;
+      expect((await skipped).status()).toBe(200);
     } finally {
       // The isolated runner drops certificate and equipment history with the test database.
       await setupRequest.dispose();

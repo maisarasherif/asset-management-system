@@ -2450,3 +2450,13 @@ bash tests/regression/run-vps-isolated-tests.sh
 
 - [Go history integration](../../ams-server/notification_history_integration_test.go) verifies sent, failed and legacy rows after renewal in both product scopes. [Go worker checks](../../ams-server/utils/notificationJobs_test.go) simulate a database finalization failure for both channels. The selected integration tests also cover duplicate claims, archived Certificates, cleared recipients, and the Skipped filter.
 - [Newman](./api/hr-admin-product.postman_collection.json) renews a Compliance Record and checks that its email and ClickUp failure history retains the original expiry. [Playwright](./e2e/scheduler-management.spec.ts) checks the saved date in the Scheduler and the HR/Admin Skipped filter. The runner already includes the collection by default and the browser spec in the extended profiles.
+
+Fedora VPS run `run.cmilOC` reached the HR/Admin Skipped filter check after verifying the original expiry. The test matched both the Status dropdown and the sortable Status header. The updated locator selects the dropdown by its exact accessible name and checks that the filtered API response succeeds.
+
+Rerun the Scheduler browser spec from the same checkout.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/scheduler-management.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
