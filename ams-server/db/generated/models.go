@@ -448,6 +448,24 @@ type HrAdminPerson struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
+type HrAdminRenewalCandidate struct {
+	RecordID              uuid.UUID  `json:"record_id"`
+	RecordDisplayID       string     `json:"record_display_id"`
+	SubjectType           string     `json:"subject_type"`
+	SubjectID             uuid.UUID  `json:"subject_id"`
+	SubjectName           string     `json:"subject_name"`
+	RecordTypeID          uuid.UUID  `json:"record_type_id"`
+	TypeName              string     `json:"type_name"`
+	VersionID             uuid.UUID  `json:"version_id"`
+	ExpiryDate            *time.Time `json:"expiry_date"`
+	EffectiveReminderDays []int32    `json:"effective_reminder_days"`
+	ReminderPolicySource  string     `json:"reminder_policy_source"`
+	RecordCreatedAt       time.Time  `json:"record_created_at"`
+	EmailRecipients       string     `json:"email_recipients"`
+	ClickupListID         string     `json:"clickup_list_id"`
+	ClickupAssigneeIds    string     `json:"clickup_assignee_ids"`
+}
+
 type HrAdminRenewalStatus struct {
 	RecordID              uuid.UUID  `json:"record_id"`
 	RecordDisplayID       string     `json:"record_display_id"`

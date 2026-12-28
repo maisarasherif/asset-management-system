@@ -3405,7 +3405,7 @@
             "url": "{{baseUrl}}/hr-admin/reminder-policy",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"default_reminder_days\": [\n    30\n  ]\n}"
+              "raw": "{\n  \"default_reminder_days\": [\n    30, 7, 1\n  ]\n}"
             }
           },
           "event": [
@@ -3417,7 +3417,7 @@
                   "pm.test('configuration reset for scheduler failure path', function () {",
                   "  pm.response.to.have.status(200);",
                   "  const body = pm.response.json();",
-                  "  pm.expect(body.default_reminder_days).to.eql([30]);",
+                  "  pm.expect(body.default_reminder_days).to.eql([30, 7, 1]);",
                   "});"
                 ]
               }
@@ -3526,7 +3526,7 @@
                 "exec": [
                   "const now = new Date(Date.now() + 4 * 60 * 60 * 1000);",
                   "const issue = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1, 0, 0, 0));",
-                  "const expiry = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 30, 0, 0, 0));",
+                  "const expiry = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 6, 0, 0, 0));",
                   "pm.collectionVariables.set('scheduler_issue_date', issue.toISOString());",
                   "pm.collectionVariables.set('scheduler_expiry_date', expiry.toISOString());",
                   "pm.collectionVariables.set('scheduler_expiry_prefix', expiry.toISOString().slice(0, 10));"
@@ -3538,7 +3538,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('scheduler due record created', function () {",
+                  "pm.test('scheduler catch-up record created', function () {",
                   "  pm.response.to.have.status(201);",
                   "  const body = pm.response.json();",
                   "  const record = body.record || body;",
@@ -3576,13 +3576,13 @@
                   "  const data = pm.response.json().data || [];",
                   "  const recordId = pm.collectionVariables.get('scheduler_record_id');",
                   "  const expiry = pm.collectionVariables.get('scheduler_expiry_prefix');",
-                  "  const emailKey = `hr-admin-compliance-expiry:${recordId}:${expiry}:30d:EMAIL`;",
+                  "  const emailKey = `hr-admin-compliance-expiry:${recordId}:${expiry}:7d:EMAIL`;",
                   "  const email = data.find((item) => item.idempotency_key === emailKey);",
                   "  pm.expect(email, 'email failure').to.exist;",
                   "  pm.expect(email.source_type).to.eql('hr_admin_compliance_expiry');",
                   "  pm.expect(email.source_id).to.eql(recordId);",
                   "  pm.expect(email.channel).to.eql('EMAIL');",
-                  "  pm.expect(email.tier).to.eql('30d');",
+                  "  pm.expect(email.tier).to.eql('7d');",
                   "});"
                 ]
               }
@@ -3590,7 +3590,7 @@
           ]
         },
         {
-          "name": "Renewal Queue Includes Due Scheduler Record",
+          "name": "Renewal Queue Shows Upcoming While Scheduler Catches Up",
           "request": {
             "method": "GET",
             "header": [
@@ -3617,10 +3617,10 @@
                   "  const recordId = pm.collectionVariables.get('scheduler_record_id');",
                   "  const item = data.find((entry) => entry.record_id === recordId);",
                   "  pm.expect(item, 'queue item').to.exist;",
-                  "  pm.expect(item.queue_status).to.eql('DUE_NOW');",
-                  "  pm.expect(item.days_until_expiry).to.eql(30);",
+                  "  pm.expect(item.queue_status).to.eql('UPCOMING');",
+                  "  pm.expect(item.days_until_expiry).to.eql(6);",
                   "  pm.expect(item.reminder_policy_source).to.eql('PRODUCT_DEFAULT');",
-                  "  pm.expect(item.effective_reminder_days).to.eql([30]);",
+                  "  pm.expect(item.effective_reminder_days).to.eql([30, 7, 1]);",
                   "});"
                 ]
               }
@@ -3690,8 +3690,8 @@
                   "  const data = pm.response.json().data || [];",
                   "  const recordId = pm.collectionVariables.get('scheduler_record_id');",
                   "  const expiry = pm.collectionVariables.get('scheduler_expiry_prefix');",
-                  "  const emailKey = `hr-admin-compliance-expiry:${recordId}:${expiry}:30d:EMAIL`;",
-                  "  const clickUpKey = `hr-admin-compliance-expiry:${recordId}:${expiry}:30d:CLICKUP`;",
+                  "  const emailKey = `hr-admin-compliance-expiry:${recordId}:${expiry}:7d:EMAIL`;",
+                  "  const clickUpKey = `hr-admin-compliance-expiry:${recordId}:${expiry}:7d:CLICKUP`;",
                   "  const email = data.find((item) => item.idempotency_key === emailKey);",
                   "  const clickUp = data.find((item) => item.idempotency_key === clickUpKey);",
                   "  pm.expect(email, 'email failure').to.exist;",

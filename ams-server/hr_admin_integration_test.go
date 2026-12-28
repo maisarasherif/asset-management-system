@@ -3,11 +3,14 @@ package main_test
 import (
 	"context"
 	"net/http"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 	"github.com/maisarasherif/asset-management-system/ams-server/utils"
 )
 
@@ -562,7 +565,7 @@ func TestHRAdminRenewalQueueUsesSchedulerEligibilityRules(t *testing.T) {
 		"type_name":               "Queue Vehicle Registration",
 		"renewal_behavior":        "RENEWABLE",
 		"default_validity_months": 12,
-		"reminder_policy_days":    []int{30},
+		"reminder_policy_days":    []int{7, 0},
 		"requires_document":       false,
 		"active":                  true,
 	})
@@ -571,7 +574,7 @@ func TestHRAdminRenewalQueueUsesSchedulerEligibilityRules(t *testing.T) {
 		"subject_id":     upcomingVehicleID,
 		"record_type_id": vehicleTypeID,
 		"issue_date":     issueDate,
-		"expiry_date":    dateAtOffset(20),
+		"expiry_date":    dateAtOffset(6),
 	})
 
 	okCompanyID := createHRAdminCompany(t, h, "HRC-QUEUE-OK", "Queue OK Company")
@@ -613,6 +616,27 @@ func TestHRAdminRenewalQueueUsesSchedulerEligibilityRules(t *testing.T) {
 	if _, err := h.pool.Exec(context.Background(), "UPDATE hr_admin_vehicles SET status = 'ARCHIVED' WHERE vehicle_id = $1", archivedVehicleID); err != nil {
 		t.Fatal(err)
 	}
+	zeroRecordID := createComplianceRecord(t, h, map[string]any{
+		"subject_type": "VEHICLE", "subject_id": createHRAdminVehicle(t, h, "QUEUE-ZERO"),
+		"record_type_id": vehicleTypeID, "issue_date": issueDate, "expiry_date": dateAtOffset(0),
+	})
+	oneTimeTypeID := createComplianceRecordType(t, h, map[string]any{
+		"subject_type": "PERSON", "type_name": "Queue one-time record", "renewal_behavior": "ONE_TIME", "active": true,
+	})
+	oneTimeRecordID := createComplianceRecord(t, h, map[string]any{
+		"subject_type": "PERSON", "subject_id": defaultPolicyPersonID, "record_type_id": oneTimeTypeID, "issue_date": issueDate,
+	})
+	inactiveTypeID := createComplianceRecordType(t, h, map[string]any{
+		"subject_type": "PERSON", "type_name": "Queue inactive type", "renewal_behavior": "RENEWABLE", "active": true,
+	})
+	inactiveTypeRecordID := createComplianceRecord(t, h, map[string]any{
+		"subject_type": "PERSON", "subject_id": defaultPolicyPersonID, "record_type_id": inactiveTypeID,
+		"issue_date": issueDate, "expiry_date": dateAtOffset(120),
+	})
+	if _, err := h.pool.Exec(context.Background(), "UPDATE compliance_record_types SET active = FALSE WHERE record_type_id = $1", inactiveTypeID); err != nil {
+		t.Fatal(err)
+	}
+	excluded := map[string]bool{archivedRecordID: true, oneTimeRecordID: true, inactiveTypeRecordID: true}
 
 	queue := decodeArray(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, "/v1/hr-admin/renewal-queue", nil, http.StatusOK))
 	defaultPolicyItem := findByStringField(t, queue, "record_id", defaultPolicyRecordID)
@@ -623,8 +647,12 @@ func TestHRAdminRenewalQueueUsesSchedulerEligibilityRules(t *testing.T) {
 
 	upcomingItem := findByStringField(t, queue, "record_id", upcomingRecordID)
 	assertField(t, upcomingItem, "queue_status", "UPCOMING")
-	assertField(t, upcomingItem, "days_until_expiry", 20)
+	assertField(t, upcomingItem, "days_until_expiry", 6)
 	assertField(t, upcomingItem, "reminder_policy_source", "RECORD_TYPE")
+	assertField(t, upcomingItem, "effective_reminder_days", []any{float64(7), float64(0)})
+	zeroItem := findByStringField(t, queue, "record_id", zeroRecordID)
+	assertField(t, zeroItem, "queue_status", "DUE_NOW")
+	assertField(t, zeroItem, "days_until_expiry", 0)
 
 	okItem := findByStringField(t, queue, "record_id", okRecordID)
 	assertField(t, okItem, "queue_status", "OK")
@@ -635,10 +663,92 @@ func TestHRAdminRenewalQueueUsesSchedulerEligibilityRules(t *testing.T) {
 	assertField(t, expiredItem, "days_until_expiry", -2)
 
 	for _, item := range queue {
-		if item["record_id"] == archivedRecordID {
-			t.Fatalf("archived subject records must not appear in renewal queue, got %v", item)
+		if excluded[stringField(t, item, "record_id")] {
+			t.Fatalf("ineligible record appeared in the renewal queue: %v", item)
 		}
 	}
+
+	ctx := context.Background()
+	queries := db.New(h.pool)
+	full, err := queries.GetDueHRAdminComplianceReminderCandidates(ctx)
+	if err != nil || len(full) != len(queue) {
+		t.Fatalf("full scan candidates and queue differ: %d vs %d, %v", len(full), len(queue), err)
+	}
+	for _, candidate := range full {
+		row := findByStringField(t, queue, "record_id", candidate.RecordID.String())
+		assertField(t, row, "version_id", candidate.VersionID.String())
+		assertField(t, row, "reminder_policy_source", candidate.ReminderPolicySource)
+		days := make([]any, 0, len(candidate.EffectiveReminderDays))
+		for _, day := range candidate.EffectiveReminderDays {
+			days = append(days, float64(day))
+		}
+		assertField(t, row, "effective_reminder_days", days)
+		immediate, err := queries.GetDueHRAdminComplianceReminderCandidateByRecordID(ctx, candidate.RecordID)
+		if err != nil || len(immediate) != 1 || !reflect.DeepEqual(immediate[0], candidate) {
+			t.Fatalf("immediate scan differs for %s: %v, %v", candidate.RecordID, immediate, err)
+		}
+	}
+	for recordID := range excluded {
+		rows, err := queries.GetDueHRAdminComplianceReminderCandidateByRecordID(ctx, uuid.MustParse(recordID))
+		if err != nil || len(rows) != 0 {
+			t.Fatalf("immediate scan returned an ineligible record %s: %v, %v", recordID, rows, err)
+		}
+	}
+	// The queue says Upcoming while both scans recognize the same catch-up delivery.
+	assertCatchUp := func() {
+		t.Helper()
+		var count int
+		err := h.pool.QueryRow(ctx, `SELECT count(*) FROM notification_deliveries
+			WHERE source_type = 'hr_admin_compliance_expiry' AND source_id = $1 AND tier = '7d' AND channel = 'EMAIL'`, upcomingRecordID).Scan(&count)
+		if err != nil || count != 1 {
+			t.Fatalf("expected one 7d catch-up delivery for the upcoming record, got %d: %v", count, err)
+		}
+	}
+	assertCatchUp()
+	performJSONRequest(t, h.router, h.adminToken, http.MethodPost, "/v1/hr-admin/scheduler/run", nil, http.StatusOK)
+	assertCatchUp()
+
+	t.Run("migration preserves queue output", func(t *testing.T) {
+		tx, err := h.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		read := func() []db.HrAdminRenewalStatus {
+			t.Helper()
+			rows, err := queries.WithTx(tx).GetHRAdminRenewalQueue(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return rows
+		}
+		want := read()
+		for _, direction := range []string{"down", "up"} {
+			script, err := os.ReadFile("db/migrations/000082_hr_admin_renewal_candidates." + direction + ".sql")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.Exec(ctx, string(script)); err != nil {
+				t.Fatal(err)
+			}
+			if got := read(); !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s changed queue results: %v", direction, got)
+			}
+		}
+		if _, err := tx.Exec(ctx, "UPDATE product_notification_configurations SET default_reminder_days = '{}' WHERE product_key = 'HR_ADMIN'"); err != nil {
+			t.Fatal(err)
+		}
+		legacyDefault := []int32{30, 7, 1}
+		for _, row := range read() {
+			if row.RecordID.String() == defaultPolicyRecordID && !reflect.DeepEqual(row.EffectiveReminderDays, legacyDefault) {
+				t.Fatalf("legacy empty product policy did not use the default: %v", row)
+			}
+		}
+		rows, err := queries.WithTx(tx).GetDueHRAdminComplianceReminderCandidateByRecordID(ctx, uuid.MustParse(defaultPolicyRecordID))
+		if err != nil || len(rows) != 1 || !reflect.DeepEqual(rows[0].EffectiveReminderDays, legacyDefault) {
+			t.Fatalf("scan did not use the same default for a legacy empty policy: %v, %v", rows, err)
+		}
+	})
 }
 
 func TestHRAdminReminderPolicyDistinguishesZeroAndFallback(t *testing.T) {

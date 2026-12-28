@@ -2406,3 +2406,26 @@ RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
 E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
+
+Fedora VPS rerun `run.FwLiEn` passed all 17 HR/Admin Playwright tests, including the Reminder Policy input and cleanup checks. The frontend build succeeded. Storage cleanup found zero journaled objects, the isolated database was dropped, and the runner exited 0. Go and Newman were disabled for this browser-only rerun. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.FwLiEn`.
+
+## Shared HR/Admin renewal eligibility
+
+Migration 82 adds `hr_admin_renewal_candidates`, which selects active renewable records with a current expiry and resolves the effective Reminder Policy. The Renewal Queue, scheduled Expiry Scan and immediate check use this source. The queue still marks exact checkpoints as Due now. At six days left it can show Upcoming while the scan claims the missed seven-day reminder. A legacy empty Product-level policy now resolves to the built-in default in the queue as it already did in the scans.
+
+Apply migration 82 before deploying the updated API. The earlier API can run with migration 82 applied. If rolling the migration back, deploy the earlier API first. The down migration restores the original queue view and drops the new view.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestHRAdminRenewalQueueUsesSchedulerEligibilityRules|TestHRAdminReminderSchedulerUsesPolicyAndSkipsArchivedSubjects|TestHRAdminOverviewExpiryBoundaryAndDirectory|TestHRAdminReminderPolicyDistinguishesZeroAndFallback' \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/hr_admin_integration_test.go) compares the queue with full and per-record candidates, checks a seven-day catch-up claim across immediate and scheduled runs, and rehearses the migration down and up with populated fixtures. It also checks the fallback for a legacy empty Product policy.
+- [Newman](./api/hr-admin-product.postman_collection.json) checks Upcoming at six days while both reminder paths use the seven-day checkpoint. [Playwright](./e2e/hr-admin-product.spec.ts) verifies the Upcoming label for a six-day record with a seven-day policy in the directory across browser time zones.
+
+The runner already includes the collection and browser spec by default.

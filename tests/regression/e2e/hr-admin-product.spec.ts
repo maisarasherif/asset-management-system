@@ -1248,10 +1248,16 @@ test.describe("HR/Admin product E2E", () => {
           ["Motor insurance", "RENEWABLE"], ["Vehicle handover", "ONE_TIME"], ["Previous permit", "RENEWABLE"],
         ] as const) {
           const type = await createRecordType(api, token, "VEHICLE", name + " " + suffix, behavior);
+          if (name === "Motor insurance") {
+            await putJson(api, token, `/hr-admin/compliance-record-types/${type.record_type_id}`, {
+              subject_type: "VEHICLE", type_name: type.type_name, renewal_behavior: "RENEWABLE",
+              default_validity_months: 12, reminder_policy_days: [7], requires_document: false, active: true,
+            });
+          }
           const created = await postJson<{ record: { record_id: string } }>(api, token, "/hr-admin/compliance-records", {
             subject_type: "VEHICLE", subject_id: vehicle.vehicle_id, record_type_id: type.record_type_id,
             issue_date: "2000-01-01T00:00:00Z",
-            expiry_date: behavior === "RENEWABLE" ? isoDateOffset(7, new Date()) : null,
+            expiry_date: behavior === "RENEWABLE" ? isoDateOffset(name === "Motor insurance" ? 6 : 7, new Date()) : null,
           });
           if (name === "Previous permit") {
             const archived = await api.patch(API_BASE_URL + "/hr-admin/compliance-records/" + created.record.record_id + "/archive", {
@@ -1317,7 +1323,9 @@ test.describe("HR/Admin product E2E", () => {
         const row = page.getByRole("row").filter({ hasText: kind.type_name });
         await expect(row.getByText("Expired", { exact: true })).toBeVisible();
         await expect(row.getByRole("cell", { name: "19 Nov 2001" })).toBeVisible();
-        await expect(page.getByRole("row").filter({ hasText: "Motor insurance " + suffix }).getByRole("button", { name: "Renew" })).toBeVisible();
+        const upcoming = page.getByRole("row").filter({ hasText: "Motor insurance " + suffix });
+        await expect(upcoming.getByText("Upcoming", { exact: true })).toBeVisible();
+        await expect(upcoming.getByRole("button", { name: "Renew" })).toBeVisible();
         for (const name of ["Vehicle handover", "Previous permit"]) {
           const inactiveRow = page.getByRole("row").filter({ hasText: name + " " + suffix });
           await expect(inactiveRow).toBeVisible();

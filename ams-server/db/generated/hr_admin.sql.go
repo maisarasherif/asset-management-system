@@ -1270,81 +1270,36 @@ func (q *Queries) GetCurrentComplianceVersionForEdit(ctx context.Context, record
 }
 
 const getDueHRAdminComplianceReminderCandidateByRecordID = `-- name: GetDueHRAdminComplianceReminderCandidateByRecordID :many
-SELECT
-    cr.record_id,
-    cr.display_id AS record_display_id,
-    cr.subject_type,
-    cr.subject_id,
-    (CASE
-        WHEN cr.subject_type = 'PERSON' THEN COALESCE(p.full_name, '')
-        WHEN cr.subject_type = 'VEHICLE' THEN COALESCE(v.plate_number, '')
-        WHEN cr.subject_type = 'COMPANY' THEN COALESCE(c.company_name, '')
-        ELSE ''
-    END)::text AS subject_name,
-    crt.type_name,
-    crt.reminder_policy_days,
-    COALESCE(pnc.default_reminder_days, ARRAY[30, 7, 1]::int[])::int[] AS default_reminder_days,
-    COALESCE(pnc.email_recipients, '')::text AS email_recipients,
-    COALESCE(pnc.clickup_list_id, '')::text AS clickup_list_id,
-    COALESCE(pnc.clickup_assignee_ids, '')::text AS clickup_assignee_ids,
-    crv.expiry_date
-FROM compliance_records cr
-JOIN compliance_record_types crt ON crt.record_type_id = cr.record_type_id
-JOIN compliance_record_versions crv ON crv.record_id = cr.record_id AND crv.is_current
-LEFT JOIN product_notification_configurations pnc ON pnc.product_key = 'HR_ADMIN'
-LEFT JOIN hr_admin_persons p ON cr.subject_type = 'PERSON' AND p.person_id = cr.subject_id
-LEFT JOIN hr_admin_vehicles v ON cr.subject_type = 'VEHICLE' AND v.vehicle_id = cr.subject_id
-LEFT JOIN hr_admin_companies c ON cr.subject_type = 'COMPANY' AND c.company_id = cr.subject_id
-WHERE cr.record_id = $1
-  AND cr.status = 'ACTIVE'
-  AND crt.active = TRUE
-  AND crt.renewal_behavior = 'RENEWABLE'
-  AND crv.expiry_date IS NOT NULL
-  AND (
-    (cr.subject_type = 'PERSON' AND p.status = 'ACTIVE')
-    OR (cr.subject_type = 'VEHICLE' AND v.status = 'ACTIVE')
-    OR (cr.subject_type = 'COMPANY' AND c.status = 'ACTIVE')
-  )
-ORDER BY crv.expiry_date ASC, cr.created_at ASC
+SELECT record_id, record_display_id, subject_type, subject_id, subject_name, record_type_id, type_name, version_id, expiry_date, effective_reminder_days, reminder_policy_source, record_created_at, email_recipients, clickup_list_id, clickup_assignee_ids FROM hr_admin_renewal_candidates
+WHERE record_id = $1
+ORDER BY expiry_date ASC, record_created_at ASC
 `
 
-type GetDueHRAdminComplianceReminderCandidateByRecordIDRow struct {
-	RecordID            uuid.UUID  `json:"record_id"`
-	RecordDisplayID     string     `json:"record_display_id"`
-	SubjectType         string     `json:"subject_type"`
-	SubjectID           uuid.UUID  `json:"subject_id"`
-	SubjectName         string     `json:"subject_name"`
-	TypeName            string     `json:"type_name"`
-	ReminderPolicyDays  []int32    `json:"reminder_policy_days"`
-	DefaultReminderDays []int32    `json:"default_reminder_days"`
-	EmailRecipients     string     `json:"email_recipients"`
-	ClickupListID       string     `json:"clickup_list_id"`
-	ClickupAssigneeIds  string     `json:"clickup_assignee_ids"`
-	ExpiryDate          *time.Time `json:"expiry_date"`
-}
-
-func (q *Queries) GetDueHRAdminComplianceReminderCandidateByRecordID(ctx context.Context, recordID uuid.UUID) ([]GetDueHRAdminComplianceReminderCandidateByRecordIDRow, error) {
+func (q *Queries) GetDueHRAdminComplianceReminderCandidateByRecordID(ctx context.Context, recordID uuid.UUID) ([]HrAdminRenewalCandidate, error) {
 	rows, err := q.db.Query(ctx, getDueHRAdminComplianceReminderCandidateByRecordID, recordID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GetDueHRAdminComplianceReminderCandidateByRecordIDRow
+	var items []HrAdminRenewalCandidate
 	for rows.Next() {
-		var i GetDueHRAdminComplianceReminderCandidateByRecordIDRow
+		var i HrAdminRenewalCandidate
 		if err := rows.Scan(
 			&i.RecordID,
 			&i.RecordDisplayID,
 			&i.SubjectType,
 			&i.SubjectID,
 			&i.SubjectName,
+			&i.RecordTypeID,
 			&i.TypeName,
-			&i.ReminderPolicyDays,
-			&i.DefaultReminderDays,
+			&i.VersionID,
+			&i.ExpiryDate,
+			&i.EffectiveReminderDays,
+			&i.ReminderPolicySource,
+			&i.RecordCreatedAt,
 			&i.EmailRecipients,
 			&i.ClickupListID,
 			&i.ClickupAssigneeIds,
-			&i.ExpiryDate,
 		); err != nil {
 			return nil, err
 		}
@@ -1357,80 +1312,35 @@ func (q *Queries) GetDueHRAdminComplianceReminderCandidateByRecordID(ctx context
 }
 
 const getDueHRAdminComplianceReminderCandidates = `-- name: GetDueHRAdminComplianceReminderCandidates :many
-SELECT
-    cr.record_id,
-    cr.display_id AS record_display_id,
-    cr.subject_type,
-    cr.subject_id,
-    (CASE
-        WHEN cr.subject_type = 'PERSON' THEN COALESCE(p.full_name, '')
-        WHEN cr.subject_type = 'VEHICLE' THEN COALESCE(v.plate_number, '')
-        WHEN cr.subject_type = 'COMPANY' THEN COALESCE(c.company_name, '')
-        ELSE ''
-    END)::text AS subject_name,
-    crt.type_name,
-    crt.reminder_policy_days,
-    COALESCE(pnc.default_reminder_days, ARRAY[30, 7, 1]::int[])::int[] AS default_reminder_days,
-    COALESCE(pnc.email_recipients, '')::text AS email_recipients,
-    COALESCE(pnc.clickup_list_id, '')::text AS clickup_list_id,
-    COALESCE(pnc.clickup_assignee_ids, '')::text AS clickup_assignee_ids,
-    crv.expiry_date
-FROM compliance_records cr
-JOIN compliance_record_types crt ON crt.record_type_id = cr.record_type_id
-JOIN compliance_record_versions crv ON crv.record_id = cr.record_id AND crv.is_current
-LEFT JOIN product_notification_configurations pnc ON pnc.product_key = 'HR_ADMIN'
-LEFT JOIN hr_admin_persons p ON cr.subject_type = 'PERSON' AND p.person_id = cr.subject_id
-LEFT JOIN hr_admin_vehicles v ON cr.subject_type = 'VEHICLE' AND v.vehicle_id = cr.subject_id
-LEFT JOIN hr_admin_companies c ON cr.subject_type = 'COMPANY' AND c.company_id = cr.subject_id
-WHERE cr.status = 'ACTIVE'
-  AND crt.active = TRUE
-  AND crt.renewal_behavior = 'RENEWABLE'
-  AND crv.expiry_date IS NOT NULL
-  AND (
-    (cr.subject_type = 'PERSON' AND p.status = 'ACTIVE')
-    OR (cr.subject_type = 'VEHICLE' AND v.status = 'ACTIVE')
-    OR (cr.subject_type = 'COMPANY' AND c.status = 'ACTIVE')
-  )
-ORDER BY crv.expiry_date ASC, cr.created_at ASC
+SELECT record_id, record_display_id, subject_type, subject_id, subject_name, record_type_id, type_name, version_id, expiry_date, effective_reminder_days, reminder_policy_source, record_created_at, email_recipients, clickup_list_id, clickup_assignee_ids FROM hr_admin_renewal_candidates
+ORDER BY expiry_date ASC, record_created_at ASC
 `
 
-type GetDueHRAdminComplianceReminderCandidatesRow struct {
-	RecordID            uuid.UUID  `json:"record_id"`
-	RecordDisplayID     string     `json:"record_display_id"`
-	SubjectType         string     `json:"subject_type"`
-	SubjectID           uuid.UUID  `json:"subject_id"`
-	SubjectName         string     `json:"subject_name"`
-	TypeName            string     `json:"type_name"`
-	ReminderPolicyDays  []int32    `json:"reminder_policy_days"`
-	DefaultReminderDays []int32    `json:"default_reminder_days"`
-	EmailRecipients     string     `json:"email_recipients"`
-	ClickupListID       string     `json:"clickup_list_id"`
-	ClickupAssigneeIds  string     `json:"clickup_assignee_ids"`
-	ExpiryDate          *time.Time `json:"expiry_date"`
-}
-
-func (q *Queries) GetDueHRAdminComplianceReminderCandidates(ctx context.Context) ([]GetDueHRAdminComplianceReminderCandidatesRow, error) {
+func (q *Queries) GetDueHRAdminComplianceReminderCandidates(ctx context.Context) ([]HrAdminRenewalCandidate, error) {
 	rows, err := q.db.Query(ctx, getDueHRAdminComplianceReminderCandidates)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GetDueHRAdminComplianceReminderCandidatesRow
+	var items []HrAdminRenewalCandidate
 	for rows.Next() {
-		var i GetDueHRAdminComplianceReminderCandidatesRow
+		var i HrAdminRenewalCandidate
 		if err := rows.Scan(
 			&i.RecordID,
 			&i.RecordDisplayID,
 			&i.SubjectType,
 			&i.SubjectID,
 			&i.SubjectName,
+			&i.RecordTypeID,
 			&i.TypeName,
-			&i.ReminderPolicyDays,
-			&i.DefaultReminderDays,
+			&i.VersionID,
+			&i.ExpiryDate,
+			&i.EffectiveReminderDays,
+			&i.ReminderPolicySource,
+			&i.RecordCreatedAt,
 			&i.EmailRecipients,
 			&i.ClickupListID,
 			&i.ClickupAssigneeIds,
-			&i.ExpiryDate,
 		); err != nil {
 			return nil, err
 		}

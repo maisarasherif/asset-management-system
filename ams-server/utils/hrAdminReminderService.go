@@ -19,21 +19,6 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
-var defaultHRAdminReminderPolicy = []int32{30, 7, 1}
-
-type hrAdminReminderCandidate struct {
-	RecordID            uuid.UUID
-	RecordDisplayID     string
-	SubjectName         string
-	TypeName            string
-	ReminderPolicyDays  []int32
-	DefaultReminderDays []int32
-	EmailRecipients     string
-	ClickupListID       string
-	ClickupAssigneeIds  string
-	ExpiryDate          *time.Time
-}
-
 func HRAdminComplianceReminderEmailMessage(subjectName, recordTypeName, expiryDate, tier string) (string, string) {
 	subject := fmt.Sprintf("[HR/Admin %s] Compliance Renewal - %s", tier, recordTypeName)
 	body := fmt.Sprintf(`
@@ -90,25 +75,9 @@ func RunHRAdminReminderCheck(parent context.Context, pool *pgxpool.Pool, riverCl
 		return ScanResult{Incomplete: true}, err
 	}
 
-	candidates := make([]hrAdminReminderCandidate, 0, len(rows))
-	for _, row := range rows {
-		candidates = append(candidates, hrAdminReminderCandidate{
-			RecordID:            row.RecordID,
-			RecordDisplayID:     row.RecordDisplayID,
-			SubjectName:         row.SubjectName,
-			TypeName:            row.TypeName,
-			ReminderPolicyDays:  row.ReminderPolicyDays,
-			DefaultReminderDays: row.DefaultReminderDays,
-			EmailRecipients:     row.EmailRecipients,
-			ClickupListID:       row.ClickupListID,
-			ClickupAssigneeIds:  row.ClickupAssigneeIds,
-			ExpiryDate:          row.ExpiryDate,
-		})
-	}
-
-	processed := processHRAdminReminderCandidates(ctx, pool, riverClient, candidates)
+	processed := processHRAdminReminderCandidates(ctx, pool, riverClient, rows)
 	logger.Log.Info().
-		Int("candidates", len(candidates)).
+		Int("candidates", len(rows)).
 		Interface("result", processed).
 		Msg(processed.Message("HR/Admin compliance reminder check completed"))
 
@@ -125,26 +94,10 @@ func RunHRAdminReminderCheckForRecord(parent context.Context, pool *pgxpool.Pool
 		return 0, err
 	}
 
-	candidates := make([]hrAdminReminderCandidate, 0, len(rows))
-	for _, row := range rows {
-		candidates = append(candidates, hrAdminReminderCandidate{
-			RecordID:            row.RecordID,
-			RecordDisplayID:     row.RecordDisplayID,
-			SubjectName:         row.SubjectName,
-			TypeName:            row.TypeName,
-			ReminderPolicyDays:  row.ReminderPolicyDays,
-			DefaultReminderDays: row.DefaultReminderDays,
-			EmailRecipients:     row.EmailRecipients,
-			ClickupListID:       row.ClickupListID,
-			ClickupAssigneeIds:  row.ClickupAssigneeIds,
-			ExpiryDate:          row.ExpiryDate,
-		})
-	}
-
-	return processHRAdminReminderCandidates(ctx, pool, riverClient, candidates).Eligible, nil
+	return processHRAdminReminderCandidates(ctx, pool, riverClient, rows).Eligible, nil
 }
 
-func processHRAdminReminderCandidates(ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidates []hrAdminReminderCandidate) ScanResult {
+func processHRAdminReminderCandidates(ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidates []db.HrAdminRenewalCandidate) ScanResult {
 	var processed ScanResult
 	now := time.Now()
 	for _, candidate := range candidates {
@@ -155,8 +108,7 @@ func processHRAdminReminderCandidates(ctx context.Context, pool *pgxpool.Pool, r
 		expiry := *candidate.ExpiryDate
 		daysUntilExpiry := daysUntilCertificateExpiry(expiry, now)
 
-		policy := hrAdminReminderPolicy(candidate.ReminderPolicyDays, candidate.DefaultReminderDays)
-		tier, ok := hrAdminReminderTierForDays(policy, daysUntilExpiry)
+		tier, ok := hrAdminReminderTierForDays(candidate.EffectiveReminderDays, daysUntilExpiry)
 		if !ok {
 			continue
 		}
@@ -172,7 +124,7 @@ func processHRAdminReminderCandidates(ctx context.Context, pool *pgxpool.Pool, r
 	return processed
 }
 
-func notifyHRAdminComplianceReminder(result *ScanResult, ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate hrAdminReminderCandidate, expiry time.Time, tier string) {
+func notifyHRAdminComplianceReminder(result *ScanResult, ctx context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate db.HrAdminRenewalCandidate, expiry time.Time, tier string) {
 	expiryStr := DubaiDocumentDate(expiry)
 	emailRecipients := strings.TrimSpace(candidate.EmailRecipients)
 	clickUpListID := strings.TrimSpace(candidate.ClickupListID)
@@ -197,7 +149,7 @@ func notifyHRAdminComplianceReminder(result *ScanResult, ctx context.Context, po
 	}
 }
 
-func recordHRAdminReminderFailure(parent context.Context, pool *pgxpool.Pool, candidate hrAdminReminderCandidate, tier, expiryStr, channel, errorMessage string) deliveryOutcome {
+func recordHRAdminReminderFailure(parent context.Context, pool *pgxpool.Pool, candidate db.HrAdminRenewalCandidate, tier, expiryStr, channel, errorMessage string) deliveryOutcome {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
@@ -240,7 +192,7 @@ func recordHRAdminReminderFailure(parent context.Context, pool *pgxpool.Pool, ca
 	return deliveryFailed
 }
 
-func enqueueHRAdminReminderEmail(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate hrAdminReminderCandidate, tier, expiryStr, recipients string) deliveryOutcome {
+func enqueueHRAdminReminderEmail(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate db.HrAdminRenewalCandidate, tier, expiryStr, recipients string) deliveryOutcome {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
@@ -279,7 +231,7 @@ func enqueueHRAdminReminderEmail(parent context.Context, pool *pgxpool.Pool, riv
 	return deliveryQueued
 }
 
-func enqueueHRAdminReminderClickUp(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate hrAdminReminderCandidate, tier string, expiry time.Time, listID string) deliveryOutcome {
+func enqueueHRAdminReminderClickUp(parent context.Context, pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx], candidate db.HrAdminRenewalCandidate, tier string, expiry time.Time, listID string) deliveryOutcome {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
@@ -330,16 +282,6 @@ func runHRAdminReminderCheck(pool *pgxpool.Pool, riverClient *river.Client[pgx.T
 
 func buildHRAdminReminderIdempotencyKey(recordID, expiryDate, tier, channel string) string {
 	return fmt.Sprintf("hr-admin-compliance-expiry:%s:%s:%s:%s", recordID, expiryDate, tier, channel)
-}
-
-func hrAdminReminderPolicy(recordPolicy, defaultPolicy []int32) []int32 {
-	if len(recordPolicy) > 0 {
-		return recordPolicy
-	}
-	if len(defaultPolicy) > 0 {
-		return defaultPolicy
-	}
-	return defaultHRAdminReminderPolicy
 }
 
 func hrAdminReminderTierForDays(policy []int32, daysUntilExpiry int) (string, bool) {

@@ -705,79 +705,13 @@ ORDER BY
     expiry_date ASC;
 
 -- name: GetDueHRAdminComplianceReminderCandidates :many
-SELECT
-    cr.record_id,
-    cr.display_id AS record_display_id,
-    cr.subject_type,
-    cr.subject_id,
-    (CASE
-        WHEN cr.subject_type = 'PERSON' THEN COALESCE(p.full_name, '')
-        WHEN cr.subject_type = 'VEHICLE' THEN COALESCE(v.plate_number, '')
-        WHEN cr.subject_type = 'COMPANY' THEN COALESCE(c.company_name, '')
-        ELSE ''
-    END)::text AS subject_name,
-    crt.type_name,
-    crt.reminder_policy_days,
-    COALESCE(pnc.default_reminder_days, ARRAY[30, 7, 1]::int[])::int[] AS default_reminder_days,
-    COALESCE(pnc.email_recipients, '')::text AS email_recipients,
-    COALESCE(pnc.clickup_list_id, '')::text AS clickup_list_id,
-    COALESCE(pnc.clickup_assignee_ids, '')::text AS clickup_assignee_ids,
-    crv.expiry_date
-FROM compliance_records cr
-JOIN compliance_record_types crt ON crt.record_type_id = cr.record_type_id
-JOIN compliance_record_versions crv ON crv.record_id = cr.record_id AND crv.is_current
-LEFT JOIN product_notification_configurations pnc ON pnc.product_key = 'HR_ADMIN'
-LEFT JOIN hr_admin_persons p ON cr.subject_type = 'PERSON' AND p.person_id = cr.subject_id
-LEFT JOIN hr_admin_vehicles v ON cr.subject_type = 'VEHICLE' AND v.vehicle_id = cr.subject_id
-LEFT JOIN hr_admin_companies c ON cr.subject_type = 'COMPANY' AND c.company_id = cr.subject_id
-WHERE cr.status = 'ACTIVE'
-  AND crt.active = TRUE
-  AND crt.renewal_behavior = 'RENEWABLE'
-  AND crv.expiry_date IS NOT NULL
-  AND (
-    (cr.subject_type = 'PERSON' AND p.status = 'ACTIVE')
-    OR (cr.subject_type = 'VEHICLE' AND v.status = 'ACTIVE')
-    OR (cr.subject_type = 'COMPANY' AND c.status = 'ACTIVE')
-  )
-ORDER BY crv.expiry_date ASC, cr.created_at ASC;
+SELECT * FROM hr_admin_renewal_candidates
+ORDER BY expiry_date ASC, record_created_at ASC;
 
 -- name: GetDueHRAdminComplianceReminderCandidateByRecordID :many
-SELECT
-    cr.record_id,
-    cr.display_id AS record_display_id,
-    cr.subject_type,
-    cr.subject_id,
-    (CASE
-        WHEN cr.subject_type = 'PERSON' THEN COALESCE(p.full_name, '')
-        WHEN cr.subject_type = 'VEHICLE' THEN COALESCE(v.plate_number, '')
-        WHEN cr.subject_type = 'COMPANY' THEN COALESCE(c.company_name, '')
-        ELSE ''
-    END)::text AS subject_name,
-    crt.type_name,
-    crt.reminder_policy_days,
-    COALESCE(pnc.default_reminder_days, ARRAY[30, 7, 1]::int[])::int[] AS default_reminder_days,
-    COALESCE(pnc.email_recipients, '')::text AS email_recipients,
-    COALESCE(pnc.clickup_list_id, '')::text AS clickup_list_id,
-    COALESCE(pnc.clickup_assignee_ids, '')::text AS clickup_assignee_ids,
-    crv.expiry_date
-FROM compliance_records cr
-JOIN compliance_record_types crt ON crt.record_type_id = cr.record_type_id
-JOIN compliance_record_versions crv ON crv.record_id = cr.record_id AND crv.is_current
-LEFT JOIN product_notification_configurations pnc ON pnc.product_key = 'HR_ADMIN'
-LEFT JOIN hr_admin_persons p ON cr.subject_type = 'PERSON' AND p.person_id = cr.subject_id
-LEFT JOIN hr_admin_vehicles v ON cr.subject_type = 'VEHICLE' AND v.vehicle_id = cr.subject_id
-LEFT JOIN hr_admin_companies c ON cr.subject_type = 'COMPANY' AND c.company_id = cr.subject_id
-WHERE cr.record_id = $1
-  AND cr.status = 'ACTIVE'
-  AND crt.active = TRUE
-  AND crt.renewal_behavior = 'RENEWABLE'
-  AND crv.expiry_date IS NOT NULL
-  AND (
-    (cr.subject_type = 'PERSON' AND p.status = 'ACTIVE')
-    OR (cr.subject_type = 'VEHICLE' AND v.status = 'ACTIVE')
-    OR (cr.subject_type = 'COMPANY' AND c.status = 'ACTIVE')
-  )
-ORDER BY crv.expiry_date ASC, cr.created_at ASC;
+SELECT * FROM hr_admin_renewal_candidates
+WHERE record_id = $1
+ORDER BY expiry_date ASC, record_created_at ASC;
 
 -- name: GetHRAdminOverview :many
 WITH totals AS (
