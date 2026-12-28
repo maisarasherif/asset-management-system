@@ -2527,3 +2527,5 @@ bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 The existing Go checks exercise the affected query packages through their live callers. The runner and existing Newman and Playwright coverage need no updates for these deletions.
+
+Fedora VPS run `run.eNcwsa` verified the isolated admin login and passed all 12 Go tests with no failures or skips. Cleanup deleted three journaled storage objects and dropped the isolated database. The runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.eNcwsa`.

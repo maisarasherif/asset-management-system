@@ -19,8 +19,6 @@ Desktop.ini
 /postman/*
 /docs/*
 !/docs/architecture/
-!/docs/architecture/app-architecture-map.html
-!/docs/architecture/app-architecture-map.json
 /temp/*
 output/template-configurations/*
 docs/architecture/implicit-state-machines.md
