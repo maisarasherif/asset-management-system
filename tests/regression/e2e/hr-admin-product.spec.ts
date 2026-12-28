@@ -608,14 +608,16 @@ test.describe("HR/Admin product E2E", () => {
         await override.fill(text);
         await saveOverride.click();
         await expect(dialog).toBeHidden();
-        const list = await getJson<{ data: { reminder_policy_days: number[] }[] }>(request,
-          `${typesPath}?record_type_id=${type.record_type_id}`, token);
+        const list = await getJson<{ data: { reminder_policy_days: number[] }[] }>(page.request,
+          `${typesPath}?record_type_id=${type.record_type_id}`);
         expect(list.data[0].reminder_policy_days).toEqual(days);
         await edit.click();
       }
       await expect(override).toHaveValue("");
     } finally {
-      await restoreNotificationConfiguration(request, token, original);
+      await putJson(request, await loginApi(request), "/hr-admin/reminder-policy", {
+        default_reminder_days: original.default_reminder_days,
+      });
     }
   });
 

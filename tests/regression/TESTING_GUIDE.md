@@ -2396,3 +2396,13 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Playwright](./e2e/hr-admin-product.spec.ts) exercises trailing and repeated commas, whitespace, explicit zero, separator-only input and invalid values in both editors. It also compares the default preview with the saved policy.
 
 The runner already includes the collection and browser spec by default.
+
+Fedora VPS run `run.veEHik` reported 16 passing Playwright tests and one failure. The browser login replaced the setup API session for the same account. The browser now uses its own session to read back the override, and cleanup signs in again to restore the default reminder policy.
+
+Rerun the HR/Admin browser spec from the same checkout.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
