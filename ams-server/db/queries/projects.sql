@@ -84,21 +84,6 @@ JOIN ams_accounts u ON u.user_id = upa.user_id
 JOIN projects p ON p.project_id = upa.project_id
 ORDER BY p.project_name ASC, user_name ASC;
 
--- name: ListUserProjectAccessByUser :many
-SELECT
-    upa.access_id,
-    upa.user_id,
-    upa.project_id,
-    p.project_name,
-    p.status AS project_status,
-    upa.status,
-    upa.created_at,
-    upa.updated_at
-FROM user_project_access upa
-JOIN projects p ON p.project_id = upa.project_id
-WHERE upa.user_id = $1
-ORDER BY p.project_name ASC;
-
 -- name: UpsertUserProjectAccess :one
 INSERT INTO user_project_access (
     user_id,

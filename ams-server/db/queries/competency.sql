@@ -72,11 +72,6 @@ SET category_code = sqlc.arg(category_code),
     updated_at = NOW()
 WHERE competency_category_id = sqlc.arg(competency_category_id);
 
--- name: CountCompetentPersonsByCategoryID :one
-SELECT COUNT(*)
-FROM competent_persons
-WHERE competency_category_id = $1;
-
 -- name: GetAllCompetentPersonsPaginated :many
 SELECT
     cp.competent_person_id,
@@ -266,11 +261,6 @@ SET full_name = sqlc.arg(full_name),
     active = sqlc.arg(active),
     updated_at = NOW()
 WHERE competent_person_id = sqlc.arg(competent_person_id);
-
--- name: CountCertificateUploadAuditByCompetentPersonID :one
-SELECT COUNT(*)
-FROM certificate_upload_audit
-WHERE competent_person_id = $1;
 
 -- name: ListTemplateRequirements :many
 SELECT t.template_component_id, t.test_id, r.competency_category_id

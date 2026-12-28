@@ -25,32 +25,6 @@ func (q *Queries) CountTemplateComponentsByCategoryID(ctx context.Context, categ
 	return count, err
 }
 
-const countTemplateComponentsByScopeCategoryID = `-- name: CountTemplateComponentsByScopeCategoryID :one
-SELECT COUNT(*)
-FROM template_components
-WHERE scope_category_id = $1
-`
-
-func (q *Queries) CountTemplateComponentsByScopeCategoryID(ctx context.Context, scopeCategoryID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countTemplateComponentsByScopeCategoryID, scopeCategoryID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countTemplateComponentsByTemplateID = `-- name: CountTemplateComponentsByTemplateID :one
-SELECT COUNT(*)
-FROM template_components
-WHERE template_id = $1
-`
-
-func (q *Queries) CountTemplateComponentsByTemplateID(ctx context.Context, templateID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countTemplateComponentsByTemplateID, templateID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createTemplateComponent = `-- name: CreateTemplateComponent :one
 INSERT INTO template_components (
     display_id,
@@ -195,19 +169,6 @@ DELETE FROM template_components WHERE template_component_id = $1
 
 func (q *Queries) DeleteTemplateComponent(ctx context.Context, templateComponentID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteTemplateComponent, templateComponentID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const deleteTemplateComponentsByTemplateID = `-- name: DeleteTemplateComponentsByTemplateID :execrows
-DELETE FROM template_components
-WHERE template_id = $1
-`
-
-func (q *Queries) DeleteTemplateComponentsByTemplateID(ctx context.Context, templateID uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteTemplateComponentsByTemplateID, templateID)
 	if err != nil {
 		return 0, err
 	}

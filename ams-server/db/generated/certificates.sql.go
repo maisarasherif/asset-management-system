@@ -76,19 +76,6 @@ func (q *Queries) CountCertificates(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const countCertificatesByComponentID = `-- name: CountCertificatesByComponentID :one
-SELECT COUNT(*)
-FROM certificates
-WHERE component_id = $1
-`
-
-func (q *Queries) CountCertificatesByComponentID(ctx context.Context, componentID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countCertificatesByComponentID, componentID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countCertificatesByTestID = `-- name: CountCertificatesByTestID :one
 SELECT COUNT(*)
 FROM certificates
@@ -434,42 +421,6 @@ DELETE FROM certificates WHERE certificate_id = $1
 
 func (q *Queries) DeleteCertificate(ctx context.Context, certificateID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteCertificate, certificateID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const fillPendingCertificate = `-- name: FillPendingCertificate :execrows
-UPDATE certificates
-SET issue_date = $1, expiry_date = $2, issuing_authority = $3,
-    imca_ref = $4, imca_d018 = $5, maintenance_notes = $6,
-    status = $7, updated_at = NOW()
-WHERE archived_at IS NULL AND certificate_id = $8
-`
-
-type FillPendingCertificateParams struct {
-	IssueDate        *time.Time `json:"issue_date"`
-	ExpiryDate       *time.Time `json:"expiry_date"`
-	IssuingAuthority string     `json:"issuing_authority"`
-	ImcaRef          string     `json:"imca_ref"`
-	ImcaD018         string     `json:"imca_d018"`
-	MaintenanceNotes string     `json:"maintenance_notes"`
-	Status           string     `json:"status"`
-	CertificateID    uuid.UUID  `json:"certificate_id"`
-}
-
-func (q *Queries) FillPendingCertificate(ctx context.Context, arg FillPendingCertificateParams) (int64, error) {
-	result, err := q.db.Exec(ctx, fillPendingCertificate,
-		arg.IssueDate,
-		arg.ExpiryDate,
-		arg.IssuingAuthority,
-		arg.ImcaRef,
-		arg.ImcaD018,
-		arg.MaintenanceNotes,
-		arg.Status,
-		arg.CertificateID,
-	)
 	if err != nil {
 		return 0, err
 	}
@@ -1007,92 +958,6 @@ func (q *Queries) GetCertificateUploadAuditFileByID(ctx context.Context, arg Get
 	var i GetCertificateUploadAuditFileByIDRow
 	err := row.Scan(&i.FileKey, &i.FileName)
 	return i, err
-}
-
-const getCertificatesByComponentIDPaginated = `-- name: GetCertificatesByComponentIDPaginated :many
-SELECT
-    certificate_id,
-    display_id,
-    component_id,
-    certificate_name,
-    issue_date,
-    expiry_date,
-    certificate_file,
-    issuing_authority,
-    status,
-    test_id,
-    imca_ref,
-    imca_d018,
-    maintenance_notes,
-    created_at,
-    updated_at,
-    archived_at
-FROM certificates
-WHERE component_id = $1
-ORDER BY created_at DESC
-LIMIT $3 OFFSET $2
-`
-
-type GetCertificatesByComponentIDPaginatedParams struct {
-	ComponentID uuid.UUID `json:"component_id"`
-	PageOffset  int32     `json:"page_offset"`
-	PageLimit   int32     `json:"page_limit"`
-}
-
-type GetCertificatesByComponentIDPaginatedRow struct {
-	CertificateID    uuid.UUID  `json:"certificate_id"`
-	DisplayID        string     `json:"display_id"`
-	ComponentID      uuid.UUID  `json:"component_id"`
-	CertificateName  string     `json:"certificate_name"`
-	IssueDate        *time.Time `json:"issue_date"`
-	ExpiryDate       *time.Time `json:"expiry_date"`
-	CertificateFile  string     `json:"certificate_file"`
-	IssuingAuthority string     `json:"issuing_authority"`
-	Status           string     `json:"status"`
-	TestID           uuid.UUID  `json:"test_id"`
-	ImcaRef          string     `json:"imca_ref"`
-	ImcaD018         string     `json:"imca_d018"`
-	MaintenanceNotes string     `json:"maintenance_notes"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	ArchivedAt       *time.Time `json:"archived_at"`
-}
-
-func (q *Queries) GetCertificatesByComponentIDPaginated(ctx context.Context, arg GetCertificatesByComponentIDPaginatedParams) ([]GetCertificatesByComponentIDPaginatedRow, error) {
-	rows, err := q.db.Query(ctx, getCertificatesByComponentIDPaginated, arg.ComponentID, arg.PageOffset, arg.PageLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetCertificatesByComponentIDPaginatedRow
-	for rows.Next() {
-		var i GetCertificatesByComponentIDPaginatedRow
-		if err := rows.Scan(
-			&i.CertificateID,
-			&i.DisplayID,
-			&i.ComponentID,
-			&i.CertificateName,
-			&i.IssueDate,
-			&i.ExpiryDate,
-			&i.CertificateFile,
-			&i.IssuingAuthority,
-			&i.Status,
-			&i.TestID,
-			&i.ImcaRef,
-			&i.ImcaD018,
-			&i.MaintenanceNotes,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ArchivedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const getExpiringCertificates = `-- name: GetExpiringCertificates :many

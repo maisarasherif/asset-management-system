@@ -67,33 +67,6 @@ func (q *Queries) CountUsers(ctx context.Context, arg CountUsersParams) (int64, 
 	return count, err
 }
 
-const countUsersByEmail = `-- name: CountUsersByEmail :one
-SELECT COUNT(*) FROM users WHERE email = $1
-`
-
-func (q *Queries) CountUsersByEmail(ctx context.Context, email string) (int64, error) {
-	row := q.db.QueryRow(ctx, countUsersByEmail, email)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countUsersByEmailExcluding = `-- name: CountUsersByEmailExcluding :one
-SELECT COUNT(*) FROM users WHERE email = $1 AND user_id != $2
-`
-
-type CountUsersByEmailExcludingParams struct {
-	Email  string    `json:"email"`
-	UserID uuid.UUID `json:"user_id"`
-}
-
-func (q *Queries) CountUsersByEmailExcluding(ctx context.Context, arg CountUsersByEmailExcludingParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUsersByEmailExcluding, arg.Email, arg.UserID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (display_id, first_name, last_name, email, password, role, status, created_at, updated_at)
 VALUES (allocate_display_id('users.display_id', 'users'::REGCLASS), $1, $2, $3, $4, $5, $6, NOW(), NOW())
@@ -627,25 +600,6 @@ type UpdateUserPasswordParams struct {
 
 func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateUserPassword, arg.Password, arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const updateUserRoleByEmail = `-- name: UpdateUserRoleByEmail :execrows
-UPDATE users
-SET role = $2, status = 'ACTIVE', updated_at = NOW()
-WHERE email = $1
-`
-
-type UpdateUserRoleByEmailParams struct {
-	Email string `json:"email"`
-	Role  string `json:"role"`
-}
-
-func (q *Queries) UpdateUserRoleByEmail(ctx context.Context, arg UpdateUserRoleByEmailParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateUserRoleByEmail, arg.Email, arg.Role)
 	if err != nil {
 		return 0, err
 	}

@@ -113,11 +113,6 @@ SELECT COUNT(*)
 FROM components
 WHERE category_id = $1;
 
--- name: CountComponentsByScopeCategoryID :one
-SELECT COUNT(*)
-FROM components
-WHERE scope_category_id = $1;
-
 -- name: CreateComponent :one
 INSERT INTO components (
     display_id,

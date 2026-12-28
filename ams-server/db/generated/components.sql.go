@@ -99,19 +99,6 @@ func (q *Queries) CountComponentsByCategoryID(ctx context.Context, categoryID *u
 	return count, err
 }
 
-const countComponentsByScopeCategoryID = `-- name: CountComponentsByScopeCategoryID :one
-SELECT COUNT(*)
-FROM components
-WHERE scope_category_id = $1
-`
-
-func (q *Queries) CountComponentsByScopeCategoryID(ctx context.Context, scopeCategoryID *uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countComponentsByScopeCategoryID, scopeCategoryID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createComponent = `-- name: CreateComponent :one
 INSERT INTO components (
     display_id,

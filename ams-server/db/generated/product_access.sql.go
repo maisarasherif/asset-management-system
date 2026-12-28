@@ -33,44 +33,6 @@ func (q *Queries) DeleteProductAssignmentForUser(ctx context.Context, userID uui
 	return err
 }
 
-const getActiveProductAccessByUserAndProduct = `-- name: GetActiveProductAccessByUserAndProduct :one
-SELECT
-    access_id,
-    display_id,
-    user_id,
-    product_key,
-    product_role,
-    status,
-    created_at,
-    updated_at
-FROM product_access
-WHERE user_id = $1
-  AND product_key = $2
-  AND status = 'ACTIVE'
-LIMIT 1
-`
-
-type GetActiveProductAccessByUserAndProductParams struct {
-	UserID     uuid.UUID `json:"user_id"`
-	ProductKey string    `json:"product_key"`
-}
-
-func (q *Queries) GetActiveProductAccessByUserAndProduct(ctx context.Context, arg GetActiveProductAccessByUserAndProductParams) (ProductAccess, error) {
-	row := q.db.QueryRow(ctx, getActiveProductAccessByUserAndProduct, arg.UserID, arg.ProductKey)
-	var i ProductAccess
-	err := row.Scan(
-		&i.AccessID,
-		&i.DisplayID,
-		&i.UserID,
-		&i.ProductKey,
-		&i.ProductRole,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getCurrentAMSRole = `-- name: GetCurrentAMSRole :one
 SELECT COALESCE(role, '')::text AS role FROM ams_accounts
 WHERE user_id = $1 AND status = 'ACTIVE' AND product_status = 'ACTIVE'

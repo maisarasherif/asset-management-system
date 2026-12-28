@@ -2511,3 +2511,19 @@ bash tests/regression/run-vps-isolated-tests.sh
 ```
 
 These checks exercise the live routes directly. The runner and existing Newman and Playwright coverage need no updates for this deletion.
+
+Fedora VPS run `run.hvVJBl` verified the isolated admin login and passed all six Go tests with no failures or skips. Cleanup deleted one journaled storage object and dropped the isolated database. The runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.hvVJBl`.
+
+## Unused SQL query cleanup
+
+Removed 14 read queries and three write queries that had no repository callers. Regenerated the Go methods with sqlc 1.30.0. The diff contains only deletions in the SQL sources and generated query code. All remaining query definitions and generated declarations match the prior revision. No migration is required. `sqlc generate`, `sqlc compile`, and `go build ./...` passed locally.
+
+From the configured Fedora checkout root, run the existing Go checks for template configuration and catalog order, certificate renewal and signer eligibility, Scheduler history, and product and project access.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=0 RUN_PLAYWRIGHT=0 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='^Test(TemplateConfigurationAndSpinUpRegression|AssetWorkspaceCatalogOrder|GeneratedRenewalBaselinePreservesExternalDocumentsAndHistory|GeneratedRenewalSignerEligibilityRevalidatesCategoryStatusAndOwnership|CertificateNotificationSchedulerAudit|ProductUserManagementSessionProducts|ProjectIdentitySurvivesRenameAndNameReuse)$' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+The existing Go checks exercise the affected query packages through their live callers. The runner and existing Newman and Playwright coverage need no updates for these deletions.

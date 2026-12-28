@@ -280,62 +280,6 @@ func (q *Queries) ListAllUserProjectAccess(ctx context.Context) ([]ListAllUserPr
 	return items, nil
 }
 
-const listUserProjectAccessByUser = `-- name: ListUserProjectAccessByUser :many
-SELECT
-    upa.access_id,
-    upa.user_id,
-    upa.project_id,
-    p.project_name,
-    p.status AS project_status,
-    upa.status,
-    upa.created_at,
-    upa.updated_at
-FROM user_project_access upa
-JOIN projects p ON p.project_id = upa.project_id
-WHERE upa.user_id = $1
-ORDER BY p.project_name ASC
-`
-
-type ListUserProjectAccessByUserRow struct {
-	AccessID      uuid.UUID `json:"access_id"`
-	UserID        uuid.UUID `json:"user_id"`
-	ProjectID     uuid.UUID `json:"project_id"`
-	ProjectName   string    `json:"project_name"`
-	ProjectStatus string    `json:"project_status"`
-	Status        string    `json:"status"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
-}
-
-func (q *Queries) ListUserProjectAccessByUser(ctx context.Context, userID uuid.UUID) ([]ListUserProjectAccessByUserRow, error) {
-	rows, err := q.db.Query(ctx, listUserProjectAccessByUser, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListUserProjectAccessByUserRow
-	for rows.Next() {
-		var i ListUserProjectAccessByUserRow
-		if err := rows.Scan(
-			&i.AccessID,
-			&i.UserID,
-			&i.ProjectID,
-			&i.ProjectName,
-			&i.ProjectStatus,
-			&i.Status,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const searchProjects = `-- name: SearchProjects :many
 SELECT
     project_id,

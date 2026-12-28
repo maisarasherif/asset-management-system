@@ -135,55 +135,6 @@ func (q *Queries) GetTemplateComponentTestByID(ctx context.Context, templateComp
 	return i, err
 }
 
-const getTemplateComponentTestsByComponentID = `-- name: GetTemplateComponentTestsByComponentID :many
-SELECT
-    template_component_test_id,
-    display_id,
-    template_component_id,
-    test_id,
-    position,
-    created_at
-FROM template_component_tests
-WHERE template_component_id = $1
-ORDER BY position ASC, created_at ASC
-`
-
-type GetTemplateComponentTestsByComponentIDRow struct {
-	TemplateComponentTestID uuid.UUID `json:"template_component_test_id"`
-	DisplayID               string    `json:"display_id"`
-	TemplateComponentID     uuid.UUID `json:"template_component_id"`
-	TestID                  uuid.UUID `json:"test_id"`
-	Position                int32     `json:"position"`
-	CreatedAt               time.Time `json:"created_at"`
-}
-
-func (q *Queries) GetTemplateComponentTestsByComponentID(ctx context.Context, templateComponentID uuid.UUID) ([]GetTemplateComponentTestsByComponentIDRow, error) {
-	rows, err := q.db.Query(ctx, getTemplateComponentTestsByComponentID, templateComponentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetTemplateComponentTestsByComponentIDRow
-	for rows.Next() {
-		var i GetTemplateComponentTestsByComponentIDRow
-		if err := rows.Scan(
-			&i.TemplateComponentTestID,
-			&i.DisplayID,
-			&i.TemplateComponentID,
-			&i.TestID,
-			&i.Position,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getTemplateComponentTestsWithDetail = `-- name: GetTemplateComponentTestsWithDetail :many
 SELECT
     tct.template_component_test_id AS template_component_test_id,

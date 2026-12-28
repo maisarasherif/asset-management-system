@@ -96,19 +96,6 @@ func (q *Queries) CountCertificateCompetencyCategoryByIDs(ctx context.Context, a
 	return count, err
 }
 
-const countCertificateUploadAuditByCompetentPersonID = `-- name: CountCertificateUploadAuditByCompetentPersonID :one
-SELECT COUNT(*)
-FROM certificate_upload_audit
-WHERE competent_person_id = $1
-`
-
-func (q *Queries) CountCertificateUploadAuditByCompetentPersonID(ctx context.Context, competentPersonID *uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countCertificateUploadAuditByCompetentPersonID, competentPersonID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countCompetencyCategories = `-- name: CountCompetencyCategories :one
 SELECT COUNT(*) FROM competency_categories
 WHERE strpos(lower(concat_ws(' ', category_code, category_name, description)), lower($1::text)) > 0
@@ -143,19 +130,6 @@ type CountCompetentPersonsParams struct {
 
 func (q *Queries) CountCompetentPersons(ctx context.Context, arg CountCompetentPersonsParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countCompetentPersons, arg.SearchText, arg.FilterStatus, arg.FilterCategory)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countCompetentPersonsByCategoryID = `-- name: CountCompetentPersonsByCategoryID :one
-SELECT COUNT(*)
-FROM competent_persons
-WHERE competency_category_id = $1
-`
-
-func (q *Queries) CountCompetentPersonsByCategoryID(ctx context.Context, competencyCategoryID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countCompetentPersonsByCategoryID, competencyCategoryID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

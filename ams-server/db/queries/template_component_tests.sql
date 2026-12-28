@@ -18,18 +18,6 @@ FROM create_template_component_test(
     created_at
 );
 
--- name: GetTemplateComponentTestsByComponentID :many
-SELECT
-    template_component_test_id,
-    display_id,
-    template_component_id,
-    test_id,
-    position,
-    created_at
-FROM template_component_tests
-WHERE template_component_id = $1
-ORDER BY position ASC, created_at ASC;
-
 -- name: GetTemplateComponentTestByID :one
 SELECT
     template_component_test_id,

@@ -234,27 +234,6 @@ func (q *Queries) CountHRAdminNotificationDeliveryFailures(ctx context.Context, 
 	return count, err
 }
 
-const countUnresolvedNotificationDeliveryErrors = `-- name: CountUnresolvedNotificationDeliveryErrors :one
-SELECT COUNT(*)
-FROM notification_deliveries
-WHERE source_type = $1
-  AND source_id = $2
-  AND status IN ('PENDING', 'FAILED')
-  AND error_message != ''
-`
-
-type CountUnresolvedNotificationDeliveryErrorsParams struct {
-	SourceType string    `json:"source_type"`
-	SourceID   uuid.UUID `json:"source_id"`
-}
-
-func (q *Queries) CountUnresolvedNotificationDeliveryErrors(ctx context.Context, arg CountUnresolvedNotificationDeliveryErrorsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUnresolvedNotificationDeliveryErrors, arg.SourceType, arg.SourceID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const getCertificateNotificationDeliveriesPaginated = `-- name: GetCertificateNotificationDeliveriesPaginated :many
 SELECT
     nd.delivery_id AS task_id,

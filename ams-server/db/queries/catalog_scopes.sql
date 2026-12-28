@@ -366,12 +366,6 @@ WHERE category_id = sqlc.arg(category_id)
 ORDER BY created_at ASC
 LIMIT 1;
 
--- name: GetExistingScopeCategoryIDs :many
-SELECT scope_category_id
-FROM catalog_scope_categories
-WHERE scope_category_id = ANY($1::uuid[])
-ORDER BY scope_category_id ASC;
-
 -- name: CreateCatalogScopeCategory :one
 INSERT INTO catalog_scope_categories (
     display_id,

@@ -12,22 +12,6 @@ FROM product_access
 WHERE user_id = $1
 ORDER BY product_key ASC;
 
--- name: GetActiveProductAccessByUserAndProduct :one
-SELECT
-    access_id,
-    display_id,
-    user_id,
-    product_key,
-    product_role,
-    status,
-    created_at,
-    updated_at
-FROM product_access
-WHERE user_id = sqlc.arg(user_id)
-  AND product_key = sqlc.arg(product_key)
-  AND status = 'ACTIVE'
-LIMIT 1;
-
 -- name: GetProductAccessPaginated :many
 SELECT
     pa.access_id,

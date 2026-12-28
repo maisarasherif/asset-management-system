@@ -60,14 +60,6 @@ SET
     updated_at = NOW()
 WHERE delivery_id = sqlc.arg(delivery_id);
 
--- name: CountUnresolvedNotificationDeliveryErrors :one
-SELECT COUNT(*)
-FROM notification_deliveries
-WHERE source_type = sqlc.arg(source_type)
-  AND source_id = sqlc.arg(source_id)
-  AND status IN ('PENDING', 'FAILED')
-  AND error_message != '';
-
 -- name: GetCertificateNotificationDeliveriesPaginated :many
 SELECT
     nd.delivery_id AS task_id,

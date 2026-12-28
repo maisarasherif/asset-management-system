@@ -24,12 +24,6 @@ SELECT user_id FROM users WHERE user_id = ANY(sqlc.arg(user_ids)::uuid[])
 ORDER BY user_id
 FOR UPDATE;
 
--- name: CountUsersByEmail :one
-SELECT COUNT(*) FROM users WHERE email = $1;
-
--- name: CountUsersByEmailExcluding :one
-SELECT COUNT(*) FROM users WHERE email = $1 AND user_id != sqlc.arg(user_id);
-
 -- name: CreateUser :one
 INSERT INTO users (display_id, first_name, last_name, email, password, role, status, created_at, updated_at)
 VALUES (allocate_display_id('users.display_id', 'users'::REGCLASS), $1, $2, $3, $4, $5, sqlc.arg(status), NOW(), NOW())
@@ -88,11 +82,6 @@ SELECT status, token, role, email, first_name, last_name FROM users WHERE user_i
 UPDATE users
 SET first_name = $1, last_name = $2, email = $3, role = $4, status = sqlc.arg(status), updated_at = NOW()
 WHERE user_id = sqlc.arg(user_id);
-
--- name: UpdateUserRoleByEmail :execrows
-UPDATE users
-SET role = $2, status = 'ACTIVE', updated_at = NOW()
-WHERE email = $1;
 
 -- name: UpdateUserPassword :execrows
 UPDATE users

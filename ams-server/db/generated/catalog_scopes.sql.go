@@ -1010,33 +1010,6 @@ func (q *Queries) GetDefaultCatalogScope(ctx context.Context) (CatalogScope, err
 	return i, err
 }
 
-const getExistingScopeCategoryIDs = `-- name: GetExistingScopeCategoryIDs :many
-SELECT scope_category_id
-FROM catalog_scope_categories
-WHERE scope_category_id = ANY($1::uuid[])
-ORDER BY scope_category_id ASC
-`
-
-func (q *Queries) GetExistingScopeCategoryIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, getExistingScopeCategoryIDs, dollar_1)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var scope_category_id uuid.UUID
-		if err := rows.Scan(&scope_category_id); err != nil {
-			return nil, err
-		}
-		items = append(items, scope_category_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const searchCatalogScopes = `-- name: SearchCatalogScopes :many
 SELECT
     scope_id,

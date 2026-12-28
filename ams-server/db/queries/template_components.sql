@@ -130,21 +130,7 @@ WHERE template_component_id = sqlc.arg(template_component_id);
 -- name: DeleteTemplateComponent :execrows
 DELETE FROM template_components WHERE template_component_id = $1;
 
--- name: DeleteTemplateComponentsByTemplateID :execrows
-DELETE FROM template_components
-WHERE template_id = $1;
-
--- name: CountTemplateComponentsByTemplateID :one
-SELECT COUNT(*)
-FROM template_components
-WHERE template_id = $1;
-
 -- name: CountTemplateComponentsByCategoryID :one
 SELECT COUNT(*)
 FROM template_components
 WHERE category_id = $1;
-
--- name: CountTemplateComponentsByScopeCategoryID :one
-SELECT COUNT(*)
-FROM template_components
-WHERE scope_category_id = $1;

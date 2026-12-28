@@ -22,34 +22,6 @@ LIMIT $1 OFFSET $2;
 -- name: CountCertificates :one
 SELECT COUNT(*) FROM certificates WHERE archived_at IS NULL;
 
--- name: GetCertificatesByComponentIDPaginated :many
-SELECT
-    certificate_id,
-    display_id,
-    component_id,
-    certificate_name,
-    issue_date,
-    expiry_date,
-    certificate_file,
-    issuing_authority,
-    status,
-    test_id,
-    imca_ref,
-    imca_d018,
-    maintenance_notes,
-    created_at,
-    updated_at,
-    archived_at
-FROM certificates
-WHERE component_id = sqlc.arg(component_id)
-ORDER BY created_at DESC
-LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
-
--- name: CountCertificatesByComponentID :one
-SELECT COUNT(*)
-FROM certificates
-WHERE component_id = $1;
-
 -- name: CountCertificatesByTestID :one
 SELECT COUNT(*)
 FROM certificates
@@ -350,13 +322,6 @@ RETURNING
     maintenance_notes,
     created_at,
     updated_at;
-
--- name: FillPendingCertificate :execrows
-UPDATE certificates
-SET issue_date = $1, expiry_date = $2, issuing_authority = $3,
-    imca_ref = $4, imca_d018 = $5, maintenance_notes = $6,
-    status = $7, updated_at = NOW()
-WHERE archived_at IS NULL AND certificate_id = $8;
 
 -- name: CreateCertificateUploadAuditEntry :execrows
 INSERT INTO certificate_upload_audit (
