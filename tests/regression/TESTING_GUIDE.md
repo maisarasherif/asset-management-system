@@ -2460,3 +2460,21 @@ RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
 E2E_SPECS='../tests/regression/e2e/scheduler-management.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
+
+Fedora VPS rerun `run.ygdnd2` passed the Scheduler Playwright test, including the original expiry display and the HR/Admin Skipped filter. The frontend build and cleanup passed, the isolated database was dropped, and the runner exited 0. Go and Newman were disabled for this browser-only rerun. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.ygdnd2`.
+
+## Single Vite configuration
+
+Development, build, and preview explicitly load `vite.config.ts`. The TypeScript project checks the config without emitting JavaScript or declarations. The isolated runner stages the TypeScript config and calls the same `npm run build` script with its isolated API origin.
+
+Local clean and repeat builds matched all 142 baseline output files byte for byte. A fresh staged workspace built after a locked dependency install, and its bundle contained the isolated API origin. These builds left no JavaScript config or declaration. The resolved proxy, port, and manual chunk settings matched the baseline.
+
+From the repository root in the configured Fedora checkout, run the existing browser session smoke test to verify that the staged frontend builds, starts, and connects to the isolated API.
+
+```bash
+RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+E2E_SPECS='../tests/regression/e2e/auth-cookie-session.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+Expect the frontend build, Playwright checks, and isolated cleanup to pass. This build-only change has no Go or Newman verification requirement.

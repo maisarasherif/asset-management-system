@@ -548,9 +548,7 @@ if [[ "$RUN_PLAYWRIGHT" == "1" && -n "$E2E_SPECS" ]]; then
   echo "Building frontend for isolated API"
   (
     cd "$STAGED_FRONTEND_DIR"
-    npx tsc -p tsconfig.app.json --noEmit --incremental false
-    npx tsc vite.config.ts --noEmit --skipLibCheck --module ESNext --moduleResolution Bundler --allowSyntheticDefaultImports --strict --ignoreConfig
-    VITE_API_BASE_URL="$API_ORIGIN" npx vite build
+    VITE_API_BASE_URL="$API_ORIGIN" npm run build
   )
 
   echo "Starting isolated frontend on $FRONTEND_BASE_URL"
