@@ -384,6 +384,387 @@
       ]
     },
     {
+      "name": "Whole equipment and real part maintenance targets",
+      "item": [
+        {
+          "name": "Create a type for the maintenance picker",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/equipment-type",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"equipment_type_name\":\"Maintenance picker {{$guid}}\",\"sort_order\":25}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create a type for the maintenance picker\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"pickerType\", pm.response.json().equipment_type_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create classified equipment with a certificate record",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/asset",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Maintenance picker {{$guid}}\",\"status\":\"ACTIVE\",\"equipment_type_id\":\"{{pickerType}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create classified equipment with a certificate record\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"pickerAsset\", pm.response.json().asset_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a catalog scope for the picker part",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/catalog-scope",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope_name\":\"Maintenance picker {{$guid}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create a catalog scope for the picker part\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"pickerScope\", pm.response.json().scope_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create the picker part parent category",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/catalog-scope/{{pickerScope}}/main-category",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"main_category_name\":\"Maintenance motors {{$guid}}\",\"sort_order\":1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Create the picker part parent category\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"pickerParent\", pm.response.json().main_category_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place the picker part category in its scope",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/catalog-scope/{{pickerScope}}/category",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"main_category_id\":\"{{pickerParent}}\",\"category_name\":\"Drive motors\",\"sort_order\":1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Place the picker part category in its scope\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"pickerCategory\", pm.response.json().category_id);",
+                  "  pm.collectionVariables.set(\"pickerPlacement\", pm.response.json().scope_category_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add a real part to the equipment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/component",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"asset_id\":\"{{pickerAsset}}\",\"category_id\":\"{{pickerCategory}}\",\"scope_category_id\":\"{{pickerPlacement}}\",\"name\":\"Drive motor\",\"safety_critical\":\"NO\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Add a real part to the equipment\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"pickerPart\", pm.response.json().component_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read only the whole-equipment certificate record",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/components/asset/{{pickerAsset}}?component_kind=SELF&page=1&limit=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Read only the whole-equipment certificate record\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const { data, meta } = pm.response.json();",
+                  "  pm.expect(meta.total).to.equal(1);",
+                  "  pm.expect(data[0].component_kind).to.equal(\"SELF\");",
+                  "  pm.collectionVariables.set(\"pickerSelf\", data[0].component_id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read only the actual part",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/components/asset/{{pickerAsset}}?component_kind=NORMAL&page=1&limit=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Read only the actual part\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const { data, meta } = pm.response.json();",
+                  "  pm.expect(meta.total).to.equal(1);",
+                  "  pm.expect(data[0].component_kind).to.equal(\"NORMAL\");",
+                  "  pm.expect(data[0].component_id).to.equal(pm.collectionVariables.get(\"pickerPart\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Save a plan for whole equipment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/maintenance/plans",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"asset_id\":\"{{pickerAsset}}\",\"component_id\":null,\"title\":\"Whole equipment\",\"interval_hours\":100,\"active\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Save a plan for whole equipment\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().component_id).to.equal(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Save a plan for legacy certificate record",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/maintenance/plans",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"asset_id\":\"{{pickerAsset}}\",\"component_id\":\"{{pickerSelf}}\",\"title\":\"Legacy certificate record\",\"interval_hours\":100,\"active\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Save a plan for legacy certificate record\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().component_id).to.equal(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Save a plan for actual part",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/maintenance/plans",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"asset_id\":\"{{pickerAsset}}\",\"component_id\":\"{{pickerPart}}\",\"title\":\"Actual part\",\"interval_hours\":100,\"active\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Save a plan for actual part\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().component_id).to.equal(pm.collectionVariables.get(\"pickerPart\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Raise a fault at the worksite",
       "request": {
         "method": "POST",

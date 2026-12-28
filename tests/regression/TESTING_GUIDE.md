@@ -2312,3 +2312,24 @@ RUN_GO_REGRESSION=0 RUN_NEWMAN=0 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
 E2E_SPECS='../tests/regression/e2e/spare-parts-inventory.spec.ts' \
 bash tests/regression/run-vps-isolated-tests.sh
 ```
+
+Fedora VPS rerun `run.TImKFA` passed all three Spare Parts Playwright tests, including project search reuse and refresh after a rename. The frontend build succeeded. Storage cleanup found zero journaled objects, the isolated database was dropped, and the runner exited 0. The browser-only rerun skipped Go and Newman. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.TImKFA`.
+
+## Maintenance whole-equipment and part selection
+
+Routine plans, Work Orders and Quarantine use the same Component picker. It loads actual parts with `component_kind=NORMAL` and shows the protected equipment certificate record separately when present. Both whole-equipment options submit the same machine target. The API continues to accept the protected record ID from older callers.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestMaintenanceTargetPickerContract|TestMaintenanceComponentAvailability|TestMaintenanceRoutinePlansAndQuarantine' \
+NEWMAN_COLLECTIONS='tests/regression/api/routine-maintenance.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/routine-maintenance.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/maintenance_integration_test.go) checks each target for plan, Work Order and hold creation, including reuse of the whole-machine hold when the protected record ID is submitted.
+- [Newman](./api/routine-maintenance.postman_collection.json) verifies filtered component lists and saves plans using the three target payloads. [Playwright](./e2e/routine-maintenance.spec.ts) uses the two labeled whole-equipment options and picks an actual part on the second page, then verifies the saved plan targets.
+
+The existing runner already includes the collection by default and the browser spec in the extended profiles.

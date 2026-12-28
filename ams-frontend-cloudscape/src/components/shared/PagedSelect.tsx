@@ -13,6 +13,7 @@ interface PagedSelectProps<T> {
   selected: SelectProps.Option | null;
   onSelect: (option: SelectProps.Option | null, item: T | undefined) => void;
   allLabel?: string;
+  leadingOptions?: readonly SelectProps.Option[];
   disabled?: boolean;
   placeholder?: string;
   showSelectedDescription?: boolean;
@@ -56,10 +57,10 @@ const loadingLabels = {
 };
 
 export function PagedSelect<T>({
-  label, queryKey, load, getOption, selected, onSelect, allLabel, disabled, placeholder, showSelectedDescription, expandToViewport,
+  label, queryKey, load, getOption, selected, onSelect, allLabel, leadingOptions = [], disabled, placeholder, showSelectedDescription, expandToViewport,
 }: PagedSelectProps<T>) {
   const { items, onLoadItems, statusType } = usePagedOptions(queryKey, load);
-  const options = items.map(getOption);
+  const options = [...leadingOptions, ...items.map(getOption)];
   if (allLabel) options.unshift({ label: allLabel, value: "" });
   const current = selected ?? (allLabel ? { label: allLabel, value: "" } : null);
 
@@ -86,7 +87,7 @@ export function PagedSelect<T>({
 
 export function PagedMultiselect<T>({
   label, queryKey, load, getOption, selected, onSelect, disabled, placeholder,
-}: Omit<PagedSelectProps<T>, "selected" | "onSelect" | "allLabel"> & {
+}: Omit<PagedSelectProps<T>, "selected" | "onSelect" | "allLabel" | "leadingOptions"> & {
   selected: MultiselectProps.Option[];
   onSelect: (options: readonly MultiselectProps.Option[]) => void;
 }) {

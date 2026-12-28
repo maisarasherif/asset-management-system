@@ -5,6 +5,76 @@ import { chooseOption, maintenanceEnabled, requestMaintenance, signInForMaintena
 test.describe("Central routine and non-routine maintenance", () => {
   test.skip(!maintenanceEnabled, "Run against the isolated maintenance stack");
 
+  test("maintenance picker labels whole equipment and selects a real part from the next page", async ({ page, request }) => {
+    const token = await signInForMaintenance(page);
+    const equipmentName = `Picker compressor ${Date.now()}`;
+    const type = await requestMaintenance<{ equipment_type_id: string }>(request, token, "/equipment-type", {
+      method: "POST", status: 201, data: { equipment_type_name: equipmentName, sort_order: 25 },
+    });
+    const asset = await requestMaintenance<{ asset_id: string }>(request, token, "/asset", {
+      method: "POST", status: 201, data: { name: equipmentName, status: "ACTIVE", equipment_type_id: type.equipment_type_id },
+    });
+    const scope = await requestMaintenance<{ scope_id: string }>(request, token, "/catalog-scope", {
+      method: "POST", status: 201, data: { scope_name: equipmentName },
+    });
+    const scopePath = `/catalog-scope/${scope.scope_id}`;
+    const main = await requestMaintenance<{ main_category_id: string }>(request, token, `${scopePath}/main-category`, {
+      method: "POST", status: 201, data: { main_category_name: equipmentName, sort_order: 1 },
+    });
+    const category = await requestMaintenance<{ category_id: string; scope_category_id: string }>(request, token, `${scopePath}/category`, {
+      method: "POST", status: 201, data: { main_category_id: main.main_category_id, category_name: "Motors", sort_order: 1 },
+    });
+    for (let i = 1; i <= 21; i++) {
+      await requestMaintenance(request, token, "/component", {
+        method: "POST", status: 201, data: { ...category, asset_id: asset.asset_id, name: `Drive motor ${i}`, safety_critical: "NO" },
+      });
+    }
+    const componentPath = `/components/asset/${asset.asset_id}`;
+    const pageTwo = await requestMaintenance<{ data: { component_id: string; name: string }[] }>(
+      request, token, `${componentPath}?component_kind=NORMAL&page=2&limit=20`,
+    );
+    expect(pageTwo.data).toHaveLength(1);
+    const [part] = pageTwo.data;
+
+    const plansPath = `/maintenance/plans?asset_id=${asset.asset_id}`;
+    await page.goto(plansPath);
+    const dialog = page.getByRole("dialog", { name: "Add routine plan" });
+    const openPicker = async () => {
+      await page.getByRole("button", { name: "Add routine plan", exact: true }).click();
+      await dialog.getByRole("button", { name: /^Component\b/ }).click();
+    };
+    const save = async (title: string) => {
+      await dialog.getByRole("textbox", { name: "Plan name" }).fill(title);
+      await dialog.getByRole("textbox", { name: "Interval in hours" }).fill("100");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog).toBeHidden();
+    };
+
+    await openPicker();
+    await page.getByRole("option", { name: "Whole equipment", exact: true }).click();
+    await save("Whole machine service");
+    await openPicker();
+    const certificateChoice = `${equipmentName} — whole-equipment certificate record`;
+    await page.getByRole("option", { name: new RegExp(`^${certificateChoice}`) }).click();
+    await expect(dialog.getByRole("button", { name: new RegExp(certificateChoice) })).toBeVisible();
+    await save("Certificate record service");
+    await openPicker();
+    const parts = page.getByRole("option", { name: /^Drive motor / });
+    await expect(parts.first()).toBeVisible();
+    await parts.last().scrollIntoViewIfNeeded();
+    await parts.last().hover();
+    await page.mouse.wheel(0, 700);
+    await page.getByRole("option", { name: new RegExp(`^${part.name}\\b`) }).click();
+    await save("Motor service");
+
+    const plans = await requestMaintenance<{ data: { title: string; component_id: string | null }[] }>(request, token, plansPath);
+    expect(plans.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "Whole machine service", component_id: null }),
+      expect.objectContaining({ title: "Certificate record service", component_id: null }),
+      expect.objectContaining({ title: "Motor service", component_id: part.component_id }),
+    ]));
+  });
+
   test("stale routine plan changes require reopening after service", async ({ page, request }) => {
     const token = await signInForMaintenance(page);
     const asset = await requestMaintenance<{ asset_id: string }>(request, token, "/asset", {

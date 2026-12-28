@@ -228,6 +228,61 @@ func TestMaintenanceRoutinePlansAndQuarantine(t *testing.T) {
 	performJSONRequest(t, h.router, h.adminToken, "GET", apiAsset+"/routine-maintenance", nil, 404)
 }
 
+func TestMaintenanceTargetPickerContract(t *testing.T) {
+	h := setupIntegrationTest(t)
+	disableExternalMaintenanceNotifications(t)
+	typeID := createEquipmentType(t, h, "Maintenance target type", 25)
+	asset := createAsset(t, h, map[string]any{
+		"name": "Maintenance target compressor", "status": "ACTIVE", "equipment_type_id": typeID,
+	})
+	assetID := stringField(t, asset, "asset_id")
+	category := createCategory(t, h, createMainCategory(t, h, "Maintenance target parts"), "Drive")
+	part := createComponent(t, h, componentPayload(assetID, category, "Drive motor"))
+	partID := stringField(t, part, "component_id")
+	call := func(method, path string, body any, status int) map[string]any {
+		t.Helper()
+		return maintenanceJSON(t, h, h.adminToken, method, path, body, status)
+	}
+	components := "/v1/components/asset/" + assetID + "?limit=1&component_kind="
+	listed := call("GET", components+"SELF", nil, 200)
+	assertField(t, objectField(t, listed, "meta"), "total", 1)
+	self := dataArray(t, listed)[0]
+	selfID := stringField(t, self, "component_id")
+	assertField(t, self, "component_kind", "SELF")
+	listed = call("GET", components+"NORMAL", nil, 200)
+	assertField(t, objectField(t, listed, "meta"), "total", 1)
+	assertField(t, dataArray(t, listed)[0], "component_id", partID)
+
+	var wholeHoldID string
+	for _, target := range []struct {
+		name            string
+		input, expected any
+	}{
+		{"Whole equipment", nil, nil},
+		{"Certificate record", selfID, nil},
+		{"Drive motor", partID, partID},
+	} {
+		plan := call("POST", maintenanceAPI+"/plans", map[string]any{
+			"asset_id": assetID, "component_id": target.input, "title": target.name, "interval_hours": 100, "active": true,
+		}, 201)
+		assertField(t, plan, "component_id", target.expected)
+		order := call("POST", maintenanceAPI+"/work-orders", map[string]any{
+			"asset_id": assetID, "component_id": target.input, "title": target.name, "description": "Verify the maintenance target",
+		}, 201)
+		assertField(t, order, "component_id", target.expected)
+		hold := call("POST", maintenanceAPI+"/quarantine", map[string]any{
+			"asset_id": assetID, "component_id": target.input, "reason": target.name,
+		}, 201)
+		assertField(t, hold, "component_id", target.expected)
+		holdID := stringField(t, hold, "quarantine_id")
+		if target.input == nil {
+			wholeHoldID = holdID
+		} else if (target.expected == nil) != (holdID == wholeHoldID) {
+			t.Fatalf("unexpected hold %s for %s", holdID, target.name)
+		}
+	}
+}
+
 func TestMaintenanceComponentAvailability(t *testing.T) {
 	h := setupIntegrationTest(t)
 	disableExternalMaintenanceNotifications(t)

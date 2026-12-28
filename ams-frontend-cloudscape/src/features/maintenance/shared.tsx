@@ -8,7 +8,7 @@ import { ListPagination } from "../../components/shared/ListFilters";
 import type { ListControls } from "../../components/shared/useListControls";
 import { getAsset, getComponent, listAssets, listComponentsByAsset } from "../../lib/api/ams";
 import { useAuth } from "../../providers/auth-context";
-import type { PaginatedResponse } from "../../types/ams";
+import type { ComponentRecord, PaginatedResponse } from "../../types/ams";
 
 export function MaintenanceAccess() {
   const { isClient } = useAuth();
@@ -89,18 +89,41 @@ export function AssetPicker({ assetId, onChange, allLabel }: {
   );
 }
 
+function maintenanceComponentOption(item: ComponentRecord): SelectProps.Option {
+  return {
+    value: item.component_id,
+    label: item.component_kind === "SELF" ? `${item.name} — whole-equipment certificate record` : item.name,
+    description: item.display_id,
+  };
+}
+
 export function ComponentPicker({ assetId, selectedId, onChange }: { assetId: string; selectedId?: string | null; onChange: (id: string | null) => void }) {
   const [option, setOption] = useState<SelectProps.Option | null>(null);
+  const certificateRecordQuery = useQuery({
+    queryKey: ["components", assetId, "self"],
+    queryFn: () => listComponentsByAsset(assetId, 1, 1, { component_kind: "SELF" }),
+    enabled: Boolean(assetId),
+  });
   const component = useQuery({
     queryKey: ["component", selectedId], queryFn: () => getComponent(selectedId!), enabled: Boolean(selectedId),
   });
-  const selected = option ?? (selectedId ? { label: component.data?.name ?? "Selected component", value: selectedId } : null);
+  const certificateRecord = certificateRecordQuery.data?.data[0];
+  const certificateOption = certificateRecord ? maintenanceComponentOption(certificateRecord) : undefined;
+  const selected = option ?? (component.data ? maintenanceComponentOption(component.data) :
+    selectedId ? { label: "Selected component", value: selectedId } : null);
   return (
     <FormField label="Component">
       <PagedSelect label="Component" allLabel="Whole equipment" queryKey={["maintenance", "components", assetId]}
-        load={(page, search) => listComponentsByAsset(assetId, page, 20, { search, kind: "NORMAL" })}
-        getOption={(item) => ({ value: item.component_id, label: item.name, description: item.display_id })}
-        selected={selected} disabled={!assetId} onSelect={(next) => { setOption(next); onChange(next?.value ?? null); }} />
+        leadingOptions={certificateOption ? [certificateOption] : undefined}
+        load={(page, search) => listComponentsByAsset(assetId, page, 20, { search, component_kind: "NORMAL" })}
+        getOption={maintenanceComponentOption}
+        selected={selected} disabled={!assetId} onSelect={(next, part) => {
+          setOption(next);
+          onChange(part?.component_id ?? null);
+        }} />
+      {certificateRecordQuery.isError && <Alert type="error" action={<Button onClick={() => void certificateRecordQuery.refetch()}>Retry</Button>}>
+        The whole-equipment certificate record could not be checked.
+      </Alert>}
     </FormField>
   );
 }
