@@ -4141,7 +4141,94 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Stale correction rejected\", () => pm.response.to.have.status(409));"
+                  "pm.test(\"Stale correction rejected\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.equal('STALE_EDIT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Renewal rejects an older timestamp after a number correction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{matrix_record_id}}/versions",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version_id\": \"{{matrix_original_version_id}}\",\n  \"updated_at\": \"{{editTimestamp114}}\",\n  \"issue_date\": \"2025-12-01T00:00:00Z\",\n  \"document_number\": \"Stale write\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Renewal rejects an older timestamp after a number correction\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                  "  pm.expect(pm.response.json().error).to.equal('the record changed. Reopen the editor and try again.');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit rejects an older timestamp after a number correction",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{matrix_record_id}}/current-version",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{hr_user_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version_id\": \"{{matrix_original_version_id}}\",\n  \"updated_at\": \"{{editTimestamp114}}\",\n  \"issue_date\": \"2025-12-01T00:00:00Z\",\n  \"document_number\": \"Stale write\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Edit rejects an older timestamp after a number correction\", () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                  "  pm.expect(pm.response.json().error).to.equal('the record changed. Reopen the editor and try again.');",
+                  "});"
                 ]
               }
             }

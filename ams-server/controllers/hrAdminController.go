@@ -837,7 +837,11 @@ func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 		defer tx.Rollback(ctx)
 		queries := db.New(tx)
 
-		record, err := queries.LockComplianceRecord(ctx, recordID)
+		record, err := lockActiveComplianceRecordForWrite(ctx, queries, recordID)
+		if errors.Is(err, errComplianceRecordArchived) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "archived compliance records cannot be renewed"})
+			return
+		}
 		if err != nil {
 			if err == pgx.ErrNoRows {
 				c.JSON(http.StatusNotFound, gin.H{"error": "compliance record not found"})
@@ -846,21 +850,17 @@ func RenewComplianceRecord(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch compliance record"})
 			return
 		}
-		if record.Status != "ACTIVE" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "archived compliance records cannot be renewed"})
-			return
-		}
 		if input.VersionID == uuid.Nil || input.UpdatedAt.IsZero() {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "reopen the record to load the current version and try again"})
 			return
 		}
-		current, err := queries.GetCurrentComplianceVersionForEdit(ctx, recordID)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch the current compliance record version"})
+		current, err := expectedComplianceVersion(ctx, queries, recordID, input.VersionID, input.UpdatedAt)
+		if errors.Is(err, errStaleComplianceVersion) {
+			c.JSON(http.StatusConflict, gin.H{"error": errStaleComplianceVersion.Error()})
 			return
 		}
-		if errors.Is(err, pgx.ErrNoRows) || current.VersionID != input.VersionID || !current.UpdatedAt.Equal(input.UpdatedAt) {
-			c.JSON(http.StatusConflict, gin.H{"error": "the record changed. Reopen the editor and try again."})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch the current compliance record version"})
 			return
 		}
 		if input.DocumentNumber == nil && current.DocumentNumber.Valid {

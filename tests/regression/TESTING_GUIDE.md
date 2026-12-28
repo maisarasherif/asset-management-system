@@ -2354,3 +2354,24 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Maintenance Newman](./api/routine-maintenance.postman_collection.json) and [client Newman](./api/client-asset-certificates.postman_collection.json) check the API date fields. [Equipment Showcase Playwright](./e2e/equipment-showcase.spec.ts) checks Certificate and maintenance dates in Dubai and Los Angeles, including a leap day, and checks that the same Work Order's raised time displays locally. The other browser specs cover the affected maintenance and client flows.
 
 The runner already includes the collections by default and the browser specs in `maintenance-final`.
+
+Fedora VPS run `run.msPYOK` passed all eight selected Go tests with zero failures or skips, both Newman collections, and all ten Playwright tests. The timezone test verified that calendar dates agree in Dubai and Los Angeles and that the same Work Order timestamp displays in local time. The frontend build and cleanup passed, the isolated database was dropped, and the runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.msPYOK`.
+
+## HR/Admin shared Compliance Record version checks
+
+Renewal, version edits, and Document Number correction use the same active-record and current-version checks inside the record lock. A correction advances the update timestamp while keeping the issued version. An editor opened before the correction must reload. The correction still uses a conditional update in PostgreSQL. No migration is required.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestHRAdminRenewalRejectsStaleVersion|TestHRAdminProductAccessAndComplianceRecordVersionFlow|TestHRAdminComplianceValidationAndArchiveEdges|TestHRAdminPermanentDeletionAndArchiveGuards|TestHRTrainingMatrix' \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/hr_admin_integration_test.go) verifies that an in-place correction invalidates older timestamps on all three write routes and that rejected writes preserve the current version and history. [Training Matrix Go coverage](../../ams-server/hr_training_matrix_integration_test.go) checks metadata edits, document replacement and reminders.
+- [Newman](./api/hr-admin-product.postman_collection.json) checks stale renewals, edits and corrections after an in-place correction, including the correction's `STALE_EDIT` code. [Playwright](./e2e/hr-admin-product.spec.ts) checks that an open renewal form rejects an older timestamp and that reopening shows the corrected number.
+
+The runner already includes the HR/Admin collection and browser spec by default.

@@ -23,6 +23,34 @@ type complianceVersionWriteInput struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+var (
+	errComplianceRecordArchived = errors.New("compliance record is archived")
+	errStaleComplianceVersion   = errors.New("the record changed. Reopen the editor and try again.")
+)
+
+func lockActiveComplianceRecordForWrite(ctx context.Context, queries *db.Queries, recordID uuid.UUID) (db.ComplianceRecord, error) {
+	record, err := queries.LockComplianceRecord(ctx, recordID)
+	if err == nil && record.Status != "ACTIVE" {
+		return record, errComplianceRecordArchived
+	}
+	return record, err
+}
+
+// The caller holds the Compliance Record lock until the transaction ends.
+func expectedComplianceVersion(ctx context.Context, queries *db.Queries, recordID, versionID uuid.UUID, updatedAt time.Time) (db.GetCurrentComplianceVersionForEditRow, error) {
+	current, err := queries.GetCurrentComplianceVersionForEdit(ctx, recordID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return current, errStaleComplianceVersion
+	}
+	if err != nil {
+		return current, err
+	}
+	if current.VersionID != versionID || !current.UpdatedAt.Equal(updatedAt) {
+		return current, errStaleComplianceVersion
+	}
+	return current, nil
+}
+
 func GetComplianceVersionForEdit(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
@@ -72,26 +100,26 @@ func SaveComplianceVersion(pool *pgxpool.Pool, riverClient *river.Client[pgx.Tx]
 		}
 		defer tx.Rollback(ctx)
 		queries := db.New(tx)
-		record, err := queries.LockComplianceRecord(ctx, recordID)
+		record, err := lockActiveComplianceRecordForWrite(ctx, queries, recordID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "compliance record not found"})
+			return
+		}
+		if errors.Is(err, errComplianceRecordArchived) {
+			c.JSON(http.StatusConflict, gin.H{"error": "the compliance record has been archived"})
 			return
 		}
 		if err != nil {
 			lifecycleFailure(c, err)
 			return
 		}
-		if record.Status != "ACTIVE" {
-			c.JSON(http.StatusConflict, gin.H{"error": "the compliance record has been archived"})
+		current, err := expectedComplianceVersion(ctx, queries, recordID, input.VersionID, input.UpdatedAt)
+		if errors.Is(err, errStaleComplianceVersion) {
+			c.JSON(http.StatusConflict, gin.H{"error": errStaleComplianceVersion.Error()})
 			return
 		}
-		current, err := queries.GetCurrentComplianceVersionForEdit(ctx, recordID)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err != nil {
 			lifecycleFailure(c, err)
-			return
-		}
-		if errors.Is(err, pgx.ErrNoRows) || current.VersionID != input.VersionID || !current.UpdatedAt.Equal(input.UpdatedAt) {
-			c.JSON(http.StatusConflict, gin.H{"error": "the record changed. Reopen the editor and try again."})
 			return
 		}
 

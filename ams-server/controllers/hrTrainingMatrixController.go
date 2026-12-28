@@ -86,23 +86,27 @@ func CorrectComplianceDocumentNumber(pool *pgxpool.Pool) gin.HandlerFunc {
 		}
 		defer tx.Rollback(ctx)
 		queries := db.New(tx)
-		record, err := queries.LockComplianceRecord(ctx, recordID)
+		_, err = lockActiveComplianceRecordForWrite(ctx, queries, recordID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "compliance record not found"})
+			return
+		}
+		if errors.Is(err, errComplianceRecordArchived) {
+			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "the compliance record has been archived"})
 			return
 		}
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to lock the compliance record"})
 			return
 		}
-		if record.Status != "ACTIVE" {
-			c.JSON(http.StatusConflict, gin.H{"code": "STALE_EDIT", "error": "the compliance record has been archived"})
-			return
+		_, err = expectedComplianceVersion(ctx, queries, recordID, versionID, input.UpdatedAt)
+		var count int64
+		if err == nil {
+			count, err = queries.CorrectComplianceDocumentNumber(ctx, db.CorrectComplianceDocumentNumberParams{
+				ExpectedUpdatedAt: input.UpdatedAt, RecordID: recordID, VersionID: versionID, DocumentNumber: number,
+			})
 		}
-		count, err := queries.CorrectComplianceDocumentNumber(ctx, db.CorrectComplianceDocumentNumberParams{ExpectedUpdatedAt: input.UpdatedAt,
-			RecordID: recordID, VersionID: versionID, DocumentNumber: number,
-		})
-		if err != nil {
+		if err != nil && !errors.Is(err, errStaleComplianceVersion) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update the document number"})
 			return
 		}

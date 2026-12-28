@@ -269,10 +269,19 @@ func TestHRAdminRenewalRejectsStaleVersion(t *testing.T) {
 		base+"/versions/"+stringField(t, winner, "version_id")+"/document-number",
 		map[string]any{"updated_at": winnerBeforeCorrection["updated_at"], "document_number": "corrected"}, http.StatusNoContent)
 	assertField(t, renew(winnerBeforeCorrection, "stale-after-correction.pdf", 4, http.StatusConflict), "error", conflict)
+	winnerBeforeCorrection["notes"] = "Stale notes"
+	staleEdit := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut,
+		base+"/current-version", winnerBeforeCorrection, http.StatusConflict))
+	assertField(t, staleEdit, "error", conflict)
+	staleCorrection := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut,
+		base+"/versions/"+stringField(t, winner, "version_id")+"/document-number",
+		map[string]any{"updated_at": winnerBeforeCorrection["updated_at"], "document_number": "stale"}, http.StatusConflict))
+	assertField(t, staleCorrection, "code", "STALE_EDIT")
 	current := readCurrent()
 	assertField(t, current, "version_id", winner["version_id"])
 	assertField(t, current, "document_file", "winner.pdf")
 	assertField(t, current, "document_number", "corrected")
+	assertField(t, current, "notes", "")
 	versions := decodeArray(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet, base+"/versions", nil, http.StatusOK))
 	if len(versions) != 2 {
 		t.Fatalf("rejected renewals changed history: %v", versions)

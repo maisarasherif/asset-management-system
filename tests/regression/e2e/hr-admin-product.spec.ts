@@ -1138,7 +1138,22 @@ test.describe("HR/Admin product E2E", () => {
       await earlier.getByRole("button", { name: "Save document number" }).click();
       await expect(earlier).toBeHidden();
       await expect(secondTab.getByText(/record version changed.*Reopen/)).toBeVisible();
-      await editNumber(secondTab, "CORRECTED");
+      const confirmed = await editNumber(secondTab, "CORRECTED");
+      await confirmed.getByRole("button", { name: "Cancel", exact: true }).click();
+      await reopen.click();
+      await expect(stale.getByText("CORRECTED", { exact: true })).toBeVisible();
+      const correction = await editNumber(page, "CORRECTED");
+      await correction.getByRole("textbox").fill("FINAL CORRECTION");
+      await correction.getByRole("button", { name: "Save document number" }).click();
+      await expect(correction).toBeHidden();
+      await secondTab.bringToFront();
+      await stale.getByRole("textbox", { name: "New document number" }).fill("STALE RENEWAL");
+      await stale.getByLabel("Expiry date", { exact: true }).fill("01/01/2031");
+      await stale.getByRole("button", { name: "Add version" }).click();
+      await expect(stale.getByText("the record changed. Reopen the editor and try again.")).toBeVisible();
+      await stale.getByRole("button", { name: "Cancel", exact: true }).click();
+      await reopen.click();
+      await expect(stale.getByText("FINAL CORRECTION", { exact: true })).toBeVisible();
       const history = await getJson<{ is_current: boolean; document_file: string }[]>(
         secondTab.request, "/hr-admin/compliance-records/" + record.record_id + "/versions");
       expect(history.map(version => version.is_current)).toEqual([true, false]);
