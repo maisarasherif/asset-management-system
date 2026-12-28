@@ -2529,3 +2529,9 @@ bash tests/regression/run-vps-isolated-tests.sh
 The existing Go checks exercise the affected query packages through their live callers. The runner and existing Newman and Playwright coverage need no updates for these deletions.
 
 Fedora VPS run `run.eNcwsa` verified the isolated admin login and passed all 12 Go tests with no failures or skips. Cleanup deleted three journaled storage objects and dropped the isolated database. The runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.eNcwsa`.
+
+## Full architecture branch regression
+
+Fedora VPS run `run.WsFqqg` passed the full `maintenance-final` profile on `ams-ica`. Go passed 317 tests with zero failures or skips. Newman passed. Playwright passed all 62 tests in 13.3 minutes. Cleanup deleted 79 journaled storage objects and dropped `ams_e2e_20261228114934`. The runner exited 0.
+
+Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.WsFqqg`. The same directory contains `certificate-latency-summary.json` with the Browser and Newman request timings for completed successful certificate requests, excluding controlled faults.
