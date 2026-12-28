@@ -636,20 +636,21 @@ type MaintenanceWorkOrder struct {
 }
 
 type NotificationDelivery struct {
-	DeliveryID     uuid.UUID  `json:"delivery_id"`
-	DisplayID      string     `json:"display_id"`
-	SourceType     string     `json:"source_type"`
-	SourceID       uuid.UUID  `json:"source_id"`
-	Channel        string     `json:"channel"`
-	Status         string     `json:"status"`
-	Tier           string     `json:"tier"`
-	IdempotencyKey string     `json:"idempotency_key"`
-	ExternalID     string     `json:"external_id"`
-	ErrorMessage   string     `json:"error_message"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
-	SentAt         *time.Time `json:"sent_at"`
-	FailedAt       *time.Time `json:"failed_at"`
+	DeliveryID         uuid.UUID   `json:"delivery_id"`
+	DisplayID          string      `json:"display_id"`
+	SourceType         string      `json:"source_type"`
+	SourceID           uuid.UUID   `json:"source_id"`
+	Channel            string      `json:"channel"`
+	Status             string      `json:"status"`
+	Tier               string      `json:"tier"`
+	IdempotencyKey     string      `json:"idempotency_key"`
+	ExternalID         string      `json:"external_id"`
+	ErrorMessage       string      `json:"error_message"`
+	CreatedAt          time.Time   `json:"created_at"`
+	UpdatedAt          time.Time   `json:"updated_at"`
+	SentAt             *time.Time  `json:"sent_at"`
+	FailedAt           *time.Time  `json:"failed_at"`
+	OriginalExpiryDate pgtype.Date `json:"original_expiry_date"`
 }
 
 type PasswordResetToken struct {

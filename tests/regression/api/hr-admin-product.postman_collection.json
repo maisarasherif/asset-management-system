@@ -3706,6 +3706,99 @@
               }
             }
           ]
+        },
+        {
+          "name": "Open the current record before renewing",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{scheduler_record_id}}/current-version"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "const current = pm.response.json();",
+                  "pm.collectionVariables.set('scheduler_original_version', current.version_id);",
+                  "pm.collectionVariables.set('scheduler_original_revision', current.updated_at);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Renew the record after its reminder was logged",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/compliance-records/{{scheduler_record_id}}/versions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version_id\":\"{{scheduler_original_version}}\",\"updated_at\":\"{{scheduler_original_revision}}\",\"issue_date\":\"{{scheduler_issue_date}}\",\"expiry_date\":\"2090-06-15T00:00:00Z\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(201);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reminder failures keep the original expiry after renewal",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/scheduler/notification-failures?page=1&limit=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Both channels retain the original expiry', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const { data } = pm.response.json();",
+                  "  const date = pm.collectionVariables.get('scheduler_expiry_prefix');",
+                  "  const id = pm.collectionVariables.get('scheduler_record_id');",
+                  "  for (const channel of ['EMAIL', 'CLICKUP']) {",
+                  "    const row = data.find(item => item.idempotency_key === `hr-admin-compliance-expiry:${id}:${date}:7d:${channel}`);",
+                  "    pm.expect(row).to.exist;",
+                  "    pm.expect(row.expiry_date).to.eql(`${date}T00:00:00Z`);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

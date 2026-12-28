@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 	"github.com/maisarasherif/asset-management-system/ams-server/logger"
@@ -29,12 +30,13 @@ const (
 )
 
 type NotificationDeliveryParams struct {
-	SourceType     string
-	SourceID       uuid.UUID
-	Channel        string
-	Tier           string
-	IdempotencyKey string
-	Tags           []string
+	SourceType         string
+	SourceID           uuid.UUID
+	Channel            string
+	Tier               string
+	IdempotencyKey     string
+	OriginalExpiryDate string
+	Tags               []string
 }
 
 type NotificationEmailArgs struct {
@@ -95,11 +97,8 @@ func (w *NotificationEmailWorker) Work(ctx context.Context, job *river.Job[Notif
 		w.recordEmailDeliveryFailure(ctx, job, err)
 		return fmt.Errorf("notification email delivery failed: %w", err)
 	}
-	if err := queries.MarkNotificationDeliverySent(ctx, db.MarkNotificationDeliverySentParams{
-		DeliveryID: deliveryID,
-		ExternalID: "",
-	}); err != nil {
-		return fmt.Errorf("failed to finalize notification email delivery: %w", err)
+	if err := finalizeNotificationDelivery(ctx, queries.MarkNotificationDeliverySent, deliveryID, "", "email"); err != nil {
+		return err
 	}
 
 	logger.Log.Info().
@@ -150,7 +149,7 @@ func ParseHRAdminEmailRecipients(list string) ([]string, error) {
 }
 
 func (w *NotificationEmailWorker) recordEmailDeliveryFailure(ctx context.Context, job *river.Job[NotificationEmailArgs], sendErr error) {
-	w.recordDeliveryFailure(ctx, job.Args.DeliveryID, job.Args.SourceType, job.Args.SourceID, job.Args.IdempotencyKey, NotificationChannelEmail, job.Attempt, job.MaxAttempts, sendErr)
+	recordNotificationDeliveryFailure(ctx, w.pool, job.Args.DeliveryID, job.Args.SourceType, job.Args.SourceID, job.Args.IdempotencyKey, NotificationChannelEmail, job.Attempt, job.MaxAttempts, sendErr)
 }
 
 type NotificationClickUpWorker struct {
@@ -186,11 +185,8 @@ func (w *NotificationClickUpWorker) Work(ctx context.Context, job *river.Job[Not
 	}
 
 	queries := db.New(w.pool)
-	if err := queries.MarkNotificationDeliverySent(ctx, db.MarkNotificationDeliverySentParams{
-		DeliveryID: deliveryID,
-		ExternalID: externalID,
-	}); err != nil {
-		return fmt.Errorf("failed to finalize notification ClickUp delivery: %w", err)
+	if err := finalizeNotificationDelivery(ctx, queries.MarkNotificationDeliverySent, deliveryID, externalID, "ClickUp"); err != nil {
+		return err
 	}
 
 	logger.Log.Info().
@@ -227,15 +223,14 @@ func skipArchivedCertificateReminder(ctx context.Context, pool *pgxpool.Pool, so
 }
 
 func (w *NotificationClickUpWorker) recordClickUpDeliveryFailure(ctx context.Context, job *river.Job[NotificationClickUpArgs], sendErr error) {
-	w.recordDeliveryFailure(ctx, job.Args.DeliveryID, job.Args.SourceType, job.Args.SourceID, job.Args.IdempotencyKey, NotificationChannelClickUp, job.Attempt, job.MaxAttempts, sendErr)
+	recordNotificationDeliveryFailure(ctx, w.pool, job.Args.DeliveryID, job.Args.SourceType, job.Args.SourceID, job.Args.IdempotencyKey, NotificationChannelClickUp, job.Attempt, job.MaxAttempts, sendErr)
 }
 
-func (w *NotificationEmailWorker) recordDeliveryFailure(ctx context.Context, deliveryIDRaw, sourceType, sourceIDRaw, key, channel string, attempt, maxAttempts int, sendErr error) {
-	recordNotificationDeliveryFailure(ctx, w.pool, deliveryIDRaw, sourceType, sourceIDRaw, key, channel, attempt, maxAttempts, sendErr)
-}
-
-func (w *NotificationClickUpWorker) recordDeliveryFailure(ctx context.Context, deliveryIDRaw, sourceType, sourceIDRaw, key, channel string, attempt, maxAttempts int, sendErr error) {
-	recordNotificationDeliveryFailure(ctx, w.pool, deliveryIDRaw, sourceType, sourceIDRaw, key, channel, attempt, maxAttempts, sendErr)
+func finalizeNotificationDelivery(ctx context.Context, markSent func(context.Context, db.MarkNotificationDeliverySentParams) error, id uuid.UUID, externalID, channel string) error {
+	if err := markSent(ctx, db.MarkNotificationDeliverySentParams{DeliveryID: id, ExternalID: externalID}); err != nil {
+		return fmt.Errorf("failed to finalize notification %s delivery: %w", channel, err)
+	}
+	return nil
 }
 
 func recordNotificationDeliveryFailure(ctx context.Context, pool *pgxpool.Pool, deliveryIDRaw, sourceType, sourceIDRaw, key, channel string, attempt, maxAttempts int, sendErr error) {
@@ -273,6 +268,35 @@ func recordNotificationDeliveryFailure(ctx context.Context, pool *pgxpool.Pool, 
 		Msg("notification delivery failed")
 }
 
+func claimNotificationDelivery(ctx context.Context, queries *db.Queries, delivery NotificationDeliveryParams) (uuid.UUID, error) {
+	var expiry pgtype.Date
+	if delivery.OriginalExpiryDate != "" {
+		day, err := time.Parse(time.DateOnly, delivery.OriginalExpiryDate)
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("parse original notification expiry: %w", err)
+		}
+		expiry = pgtype.Date{Time: day, Valid: true}
+	}
+	row, err := queries.ClaimNotificationDelivery(ctx, db.ClaimNotificationDeliveryParams{
+		SourceType: delivery.SourceType, SourceID: delivery.SourceID, Channel: delivery.Channel,
+		Tier: delivery.Tier, IdempotencyKey: delivery.IdempotencyKey, OriginalExpiryDate: expiry,
+	})
+	return row.DeliveryID, err
+}
+
+// RecordNotificationConfigurationFailure participates in the caller's transaction.
+func RecordNotificationConfigurationFailure(ctx context.Context, queries *db.Queries, delivery NotificationDeliveryParams, reason string) (bool, error) {
+	id, err := claimNotificationDelivery(ctx, queries, delivery)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	err = queries.MarkNotificationDeliveryFailed(ctx, db.MarkNotificationDeliveryFailedParams{DeliveryID: id, ErrorMessage: reason})
+	return err == nil, err
+}
+
 func EnqueueNotificationEmailTx(ctx context.Context, tx pgx.Tx, riverClient *river.Client[pgx.Tx], delivery NotificationDeliveryParams, args NotificationEmailArgs) (bool, error) {
 	if err := validateNotificationDelivery(delivery, NotificationChannelEmail); err != nil {
 		return false, err
@@ -281,13 +305,7 @@ func EnqueueNotificationEmailTx(ctx context.Context, tx pgx.Tx, riverClient *riv
 		return false, fmt.Errorf("River client is not configured")
 	}
 
-	slot, err := db.New(tx).ClaimNotificationDelivery(ctx, db.ClaimNotificationDeliveryParams{
-		SourceType:     delivery.SourceType,
-		SourceID:       delivery.SourceID,
-		Channel:        delivery.Channel,
-		Tier:           delivery.Tier,
-		IdempotencyKey: delivery.IdempotencyKey,
-	})
+	deliveryID, err := claimNotificationDelivery(ctx, db.New(tx), delivery)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -295,7 +313,7 @@ func EnqueueNotificationEmailTx(ctx context.Context, tx pgx.Tx, riverClient *riv
 		return false, err
 	}
 
-	args.DeliveryID = slot.DeliveryID.String()
+	args.DeliveryID = deliveryID.String()
 	args.SourceType = delivery.SourceType
 	args.SourceID = delivery.SourceID.String()
 	args.IdempotencyKey = delivery.IdempotencyKey
@@ -316,13 +334,7 @@ func EnqueueNotificationClickUpTx(ctx context.Context, tx pgx.Tx, riverClient *r
 		return false, fmt.Errorf("River client is not configured")
 	}
 
-	slot, err := db.New(tx).ClaimNotificationDelivery(ctx, db.ClaimNotificationDeliveryParams{
-		SourceType:     delivery.SourceType,
-		SourceID:       delivery.SourceID,
-		Channel:        delivery.Channel,
-		Tier:           delivery.Tier,
-		IdempotencyKey: delivery.IdempotencyKey,
-	})
+	deliveryID, err := claimNotificationDelivery(ctx, db.New(tx), delivery)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -330,7 +342,7 @@ func EnqueueNotificationClickUpTx(ctx context.Context, tx pgx.Tx, riverClient *r
 		return false, err
 	}
 
-	args.DeliveryID = slot.DeliveryID.String()
+	args.DeliveryID = deliveryID.String()
 	args.SourceType = delivery.SourceType
 	args.SourceID = delivery.SourceID.String()
 	args.IdempotencyKey = delivery.IdempotencyKey

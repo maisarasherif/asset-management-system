@@ -1,3 +1,4 @@
+import { NotificationOriginalExpiry } from "../../components/shared/NotificationOriginalExpiry";
 import { ListFilters, ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
 import {
@@ -141,6 +142,7 @@ export function SchedulerManagementPage() {
           <TableCellText title={notificationSourceLabel(item)}>
             <Box>{notificationSourceLabel(item)}</Box>
           </TableCellText>
+          <NotificationOriginalExpiry source_type={item.source_type} expiry_date={item.expiry_date} />
           <TableCellText title={notificationSourceDescription(item)}>
             <Box color="text-body-secondary">{notificationSourceDescription(item)}</Box>
           </TableCellText>
@@ -217,6 +219,7 @@ export function SchedulerManagementPage() {
           <TableCellText title={notificationSourceLabel(item)}>
             <Box>{notificationSourceLabel(item)}</Box>
           </TableCellText>
+          <NotificationOriginalExpiry source_type={item.source_type} expiry_date={item.expiry_date} />
           <TableCellText title={notificationSourceDescription(item)}>
             <Box color="text-body-secondary">{notificationSourceDescription(item)}</Box>
           </TableCellText>

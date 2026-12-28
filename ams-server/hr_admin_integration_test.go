@@ -36,7 +36,7 @@ func TestHRAdminQueuedEmailSkipsClearedRecipients(t *testing.T) {
 	key := "hr-admin-queued-cleared:" + uuid.NewString()
 	inserted, err := utils.EnqueueNotificationEmailTx(ctx, tx, client, utils.NotificationDeliveryParams{
 		SourceType: utils.NotificationSourceHRAdminCompliance, SourceID: uuid.New(),
-		Channel: utils.NotificationChannelEmail, Tier: "30d", IdempotencyKey: key,
+		Channel: utils.NotificationChannelEmail, Tier: "30d", IdempotencyKey: key, OriginalExpiryDate: "2030-06-15",
 	}, utils.NotificationEmailArgs{ToAddress: "previous@example.com", Subject: "Queued reminder", Body: "Test only"})
 	if err != nil || !inserted {
 		t.Fatalf("enqueue old email: inserted=%v, err=%v", inserted, err)
@@ -66,6 +66,11 @@ func TestHRAdminQueuedEmailSkipsClearedRecipients(t *testing.T) {
 		case <-time.After(25 * time.Millisecond):
 		}
 	}
+	audit := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet,
+		"/v1/hr-admin/scheduler/notification-tasks?status=SKIPPED", nil, http.StatusOK))
+	item := findByStringField(t, dataArray(t, audit), "idempotency_key", key)
+	assertField(t, item, "status", "SKIPPED")
+	assertField(t, item, "expiry_date", "2030-06-15T00:00:00Z")
 }
 
 func TestHRAdminNotificationRecipientValidation(t *testing.T) {

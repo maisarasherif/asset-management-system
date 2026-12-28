@@ -2,7 +2,6 @@ package utils
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -161,28 +160,20 @@ func recordHRAdminReminderFailure(parent context.Context, pool *pgxpool.Pool, ca
 	}
 	defer tx.Rollback(ctx)
 
-	queries := db.New(tx)
-	delivery, err := queries.ClaimNotificationDelivery(ctx, db.ClaimNotificationDeliveryParams{
-		SourceType:     NotificationSourceHRAdminCompliance,
-		SourceID:       candidate.RecordID,
-		Channel:        channel,
-		Tier:           tier,
-		IdempotencyKey: key,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return deliverySkipped
-	}
+	inserted, err := RecordNotificationConfigurationFailure(ctx, db.New(tx), NotificationDeliveryParams{
+		SourceType:         NotificationSourceHRAdminCompliance,
+		SourceID:           candidate.RecordID,
+		Channel:            channel,
+		Tier:               tier,
+		IdempotencyKey:     key,
+		OriginalExpiryDate: expiryStr,
+	}, errorMessage)
 	if err != nil {
-		logger.Log.Error().Err(err).Str("key", key).Msg("failed to claim HR/Admin failed notification delivery")
+		logger.Log.Error().Err(err).Str("key", key).Msg("failed to record HR/Admin notification failure")
 		return deliveryFailed
 	}
-
-	if err := queries.MarkNotificationDeliveryFailed(ctx, db.MarkNotificationDeliveryFailedParams{
-		DeliveryID:   delivery.DeliveryID,
-		ErrorMessage: errorMessage,
-	}); err != nil {
-		logger.Log.Error().Err(err).Str("key", key).Msg("failed to mark HR/Admin notification delivery failed")
-		return deliveryFailed
+	if !inserted {
+		return deliverySkipped
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -206,12 +197,13 @@ func enqueueHRAdminReminderEmail(parent context.Context, pool *pgxpool.Pool, riv
 
 	subject, body := HRAdminComplianceReminderEmailMessage(candidate.SubjectName, candidate.TypeName, expiryStr, tier)
 	inserted, err := EnqueueNotificationEmailTx(ctx, tx, riverClient, NotificationDeliveryParams{
-		SourceType:     NotificationSourceHRAdminCompliance,
-		SourceID:       candidate.RecordID,
-		Channel:        NotificationChannelEmail,
-		Tier:           tier,
-		IdempotencyKey: key,
-		Tags:           []string{"hr-admin-compliance-expiry", "email"},
+		OriginalExpiryDate: expiryStr,
+		SourceType:         NotificationSourceHRAdminCompliance,
+		SourceID:           candidate.RecordID,
+		Channel:            NotificationChannelEmail,
+		Tier:               tier,
+		IdempotencyKey:     key,
+		Tags:               []string{"hr-admin-compliance-expiry", "email"},
 	}, NotificationEmailArgs{
 		ToAddress: recipients,
 		Subject:   subject,
@@ -246,12 +238,13 @@ func enqueueHRAdminReminderClickUp(parent context.Context, pool *pgxpool.Pool, r
 
 	clickUpPayload := HRAdminComplianceReminderClickUpPayload(candidate.SubjectName, candidate.TypeName, candidate.RecordDisplayID, expiry)
 	inserted, err := EnqueueNotificationClickUpTx(ctx, tx, riverClient, NotificationDeliveryParams{
-		SourceType:     NotificationSourceHRAdminCompliance,
-		SourceID:       candidate.RecordID,
-		Channel:        NotificationChannelClickUp,
-		Tier:           tier,
-		IdempotencyKey: key,
-		Tags:           []string{"hr-admin-compliance-expiry", "clickup"},
+		OriginalExpiryDate: expiryStr,
+		SourceType:         NotificationSourceHRAdminCompliance,
+		SourceID:           candidate.RecordID,
+		Channel:            NotificationChannelClickUp,
+		Tier:               tier,
+		IdempotencyKey:     key,
+		Tags:               []string{"hr-admin-compliance-expiry", "clickup"},
 	}, NotificationClickUpArgs{
 		Name:        clickUpPayload.Name,
 		Description: clickUpPayload.Description,

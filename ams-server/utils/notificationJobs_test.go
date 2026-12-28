@@ -2,6 +2,7 @@ package utils
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -16,6 +17,30 @@ func TestNotificationJobContracts(t *testing.T) {
 	}
 	if (NotificationClickUpArgs{}).Kind() != "notification_clickup" {
 		t.Fatalf("expected generic ClickUp River kind, got %q", (NotificationClickUpArgs{}).Kind())
+	}
+}
+
+func TestNotificationFinalizationReturnsDatabaseFailure(t *testing.T) {
+	failed := errors.New("database acknowledgement lost")
+	for _, channel := range []string{"email", "ClickUp"} {
+		t.Run(channel, func(t *testing.T) {
+			id := uuid.New()
+			externalID := ""
+			if channel == "ClickUp" {
+				externalID = "accepted-task"
+			}
+			called := 0
+			err := finalizeNotificationDelivery(context.Background(), func(_ context.Context, args db.MarkNotificationDeliverySentParams) error {
+				called++
+				if args.DeliveryID != id || args.ExternalID != externalID {
+					t.Fatalf("unexpected finalization parameters: %+v", args)
+				}
+				return failed
+			}, id, externalID, channel)
+			if called != 1 || !errors.Is(err, failed) {
+				t.Fatalf("expected the finalization error for River to handle, got %v after %d calls", err, called)
+			}
+		})
 	}
 }
 

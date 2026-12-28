@@ -7,12 +7,20 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/maisarasherif/asset-management-system/ams-server/db/generated"
 	"github.com/maisarasherif/asset-management-system/ams-server/dto"
 	"github.com/maisarasherif/asset-management-system/ams-server/utils"
 	"github.com/riverqueue/river"
 )
+
+func notificationExpiryDate(day pgtype.Date) *time.Time {
+	if !day.Valid {
+		return nil
+	}
+	return &day.Time
+}
 
 func GetCertificateNotificationTasks(pool *pgxpool.Pool) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -63,7 +71,7 @@ func GetCertificateNotificationTasks(pool *pgxpool.Pool) gin.HandlerFunc {
 				CertificateID:        task.CertificateID,
 				CertificateDisplayID: task.CertificateDisplayID,
 				CertificateName:      task.CertificateName,
-				ExpiryDate:           task.ExpiryDate,
+				ExpiryDate:           notificationExpiryDate(task.OriginalExpiryDate),
 				ComponentID:          task.ComponentID,
 				ComponentDisplayID:   task.ComponentDisplayID,
 				ComponentName:        task.ComponentName,
@@ -135,7 +143,7 @@ func GetHRAdminNotificationTasks(pool *pgxpool.Pool) gin.HandlerFunc {
 				CertificateID:        task.CertificateID,
 				CertificateDisplayID: task.CertificateDisplayID,
 				CertificateName:      task.CertificateName,
-				ExpiryDate:           task.ExpiryDate,
+				ExpiryDate:           notificationExpiryDate(task.OriginalExpiryDate),
 				ComponentID:          task.ComponentID,
 				ComponentDisplayID:   task.ComponentDisplayID,
 				ComponentName:        task.ComponentName,
@@ -206,7 +214,7 @@ func GetCertificateNotificationFailures(pool *pgxpool.Pool) gin.HandlerFunc {
 				CertificateID:        failure.CertificateID,
 				CertificateDisplayID: failure.CertificateDisplayID,
 				CertificateName:      failure.CertificateName,
-				ExpiryDate:           failure.ExpiryDate,
+				ExpiryDate:           notificationExpiryDate(failure.OriginalExpiryDate),
 				ComponentID:          failure.ComponentID,
 				ComponentDisplayID:   failure.ComponentDisplayID,
 				ComponentName:        failure.ComponentName,
@@ -276,7 +284,7 @@ func GetHRAdminNotificationFailures(pool *pgxpool.Pool) gin.HandlerFunc {
 				CertificateID:        failure.CertificateID,
 				CertificateDisplayID: failure.CertificateDisplayID,
 				CertificateName:      failure.CertificateName,
-				ExpiryDate:           failure.ExpiryDate,
+				ExpiryDate:           notificationExpiryDate(failure.OriginalExpiryDate),
 				ComponentID:          failure.ComponentID,
 				ComponentDisplayID:   failure.ComponentDisplayID,
 				ComponentName:        failure.ComponentName,

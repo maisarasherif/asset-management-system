@@ -4,14 +4,16 @@ INSERT INTO notification_deliveries (
     source_id,
     channel,
     tier,
-    idempotency_key
+    idempotency_key,
+    original_expiry_date
 )
 VALUES (
     sqlc.arg(source_type),
     sqlc.arg(source_id),
     sqlc.arg(channel),
     sqlc.arg(tier),
-    sqlc.arg(idempotency_key)
+    sqlc.arg(idempotency_key),
+    sqlc.narg(original_expiry_date)::date
 )
 ON CONFLICT (idempotency_key) DO NOTHING
 RETURNING
@@ -28,7 +30,8 @@ RETURNING
     created_at,
     updated_at,
     sent_at,
-    failed_at;
+    failed_at,
+    original_expiry_date;
 
 -- name: MarkNotificationDeliveryAttemptFailure :exec
 UPDATE notification_deliveries
@@ -94,7 +97,7 @@ SELECT
     COALESCE(cert.certificate_id::text, '')::text AS certificate_id,
     COALESCE(cert.display_id, '') AS certificate_display_id,
     COALESCE(cert.certificate_name, '') AS certificate_name,
-    cert.expiry_date,
+    nd.original_expiry_date,
     COALESCE(comp.component_id::text, '')::text AS component_id,
     COALESCE(comp.display_id, '') AS component_display_id,
     COALESCE(comp.name, '') AS component_name,
@@ -162,7 +165,7 @@ SELECT
     ''::text AS certificate_id,
     ''::text AS certificate_display_id,
     ''::text AS certificate_name,
-    crv.expiry_date,
+    nd.original_expiry_date,
     ''::text AS component_id,
     ''::text AS component_display_id,
     ''::text AS component_name,
@@ -178,7 +181,6 @@ SELECT
 FROM notification_deliveries nd
 LEFT JOIN compliance_records hrcr ON hrcr.record_id = nd.source_id
 LEFT JOIN compliance_record_types hrcrt ON hrcrt.record_type_id = hrcr.record_type_id
-LEFT JOIN compliance_record_versions crv ON crv.record_id = hrcr.record_id AND crv.is_current
 LEFT JOIN hr_admin_persons hrp ON hrcr.subject_type = 'PERSON' AND hrp.person_id = hrcr.subject_id
 LEFT JOIN hr_admin_vehicles hrv ON hrcr.subject_type = 'VEHICLE' AND hrv.vehicle_id = hrcr.subject_id
 LEFT JOIN hr_admin_companies hrc ON hrcr.subject_type = 'COMPANY' AND hrc.company_id = hrcr.subject_id
@@ -195,7 +197,6 @@ SELECT COUNT(*)
 FROM notification_deliveries nd
 LEFT JOIN compliance_records hrcr ON hrcr.record_id = nd.source_id
 LEFT JOIN compliance_record_types hrcrt ON hrcrt.record_type_id = hrcr.record_type_id
-LEFT JOIN compliance_record_versions crv ON crv.record_id = hrcr.record_id AND crv.is_current
 LEFT JOIN hr_admin_persons hrp ON hrcr.subject_type = 'PERSON' AND hrp.person_id = hrcr.subject_id
 LEFT JOIN hr_admin_vehicles hrv ON hrcr.subject_type = 'VEHICLE' AND hrv.vehicle_id = hrcr.subject_id
 LEFT JOIN hr_admin_companies hrc ON hrcr.subject_type = 'COMPANY' AND hrc.company_id = hrcr.subject_id
@@ -233,7 +234,7 @@ SELECT
     COALESCE(cert.certificate_id::text, '')::text AS certificate_id,
     COALESCE(cert.display_id, '') AS certificate_display_id,
     COALESCE(cert.certificate_name, '') AS certificate_name,
-    cert.expiry_date,
+    nd.original_expiry_date,
     COALESCE(comp.component_id::text, '')::text AS component_id,
     COALESCE(comp.display_id, '') AS component_display_id,
     COALESCE(comp.name, '') AS component_name,
@@ -301,7 +302,7 @@ SELECT
     ''::text AS certificate_id,
     ''::text AS certificate_display_id,
     ''::text AS certificate_name,
-    crv.expiry_date,
+    nd.original_expiry_date,
     ''::text AS component_id,
     ''::text AS component_display_id,
     ''::text AS component_name,
@@ -316,7 +317,6 @@ SELECT
 FROM notification_deliveries nd
 LEFT JOIN compliance_records hrcr ON hrcr.record_id = nd.source_id
 LEFT JOIN compliance_record_types hrcrt ON hrcrt.record_type_id = hrcr.record_type_id
-LEFT JOIN compliance_record_versions crv ON crv.record_id = hrcr.record_id AND crv.is_current
 LEFT JOIN hr_admin_persons hrp ON hrcr.subject_type = 'PERSON' AND hrp.person_id = hrcr.subject_id
 LEFT JOIN hr_admin_vehicles hrv ON hrcr.subject_type = 'VEHICLE' AND hrv.vehicle_id = hrcr.subject_id
 LEFT JOIN hr_admin_companies hrc ON hrcr.subject_type = 'COMPANY' AND hrc.company_id = hrcr.subject_id
@@ -334,7 +334,6 @@ SELECT COUNT(*)
 FROM notification_deliveries nd
 LEFT JOIN compliance_records hrcr ON hrcr.record_id = nd.source_id
 LEFT JOIN compliance_record_types hrcrt ON hrcrt.record_type_id = hrcr.record_type_id
-LEFT JOIN compliance_record_versions crv ON crv.record_id = hrcr.record_id AND crv.is_current
 LEFT JOIN hr_admin_persons hrp ON hrcr.subject_type = 'PERSON' AND hrp.person_id = hrcr.subject_id
 LEFT JOIN hr_admin_vehicles hrv ON hrcr.subject_type = 'VEHICLE' AND hrv.vehicle_id = hrcr.subject_id
 LEFT JOIN hr_admin_companies hrc ON hrcr.subject_type = 'COMPANY' AND hrc.company_id = hrcr.subject_id

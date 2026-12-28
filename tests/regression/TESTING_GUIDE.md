@@ -2429,3 +2429,24 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Newman](./api/hr-admin-product.postman_collection.json) checks Upcoming at six days while both reminder paths use the seven-day checkpoint. [Playwright](./e2e/hr-admin-product.spec.ts) verifies the Upcoming label for a six-day record with a seven-day policy in the directory across browser time zones.
 
 The runner already includes the collection and browser spec by default.
+
+Fedora VPS run `run.sH07lk` passed all five reported Go tests with zero failures or skips, the Newman HR/Admin collection, and all 17 Playwright tests. Go covered migration 82 down and up with populated fixtures. Cleanup deleted one journaled storage object and dropped the isolated database. The runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.sH07lk`.
+
+## Notification history, retries and worker registration
+
+Migration 83 adds a nullable original expiry date to Notification Deliveries. AMS and HR/Admin record it when claiming an expiry reminder, including failed configuration checks. Both Scheduler audit APIs return the saved date through `expiry_date`. Older expiry reminders show **Original expiry date unavailable**. Routine Maintenance has no original expiry date. HR/Admin can filter Job audit by Skipped. Scheduler startup registers the existing River workers with the same queues, job kinds and payloads.
+
+Apply migration 83 before deploying the API and frontend. Leave the column in place on application rollback so recorded dates remain available. The down migration drops the column and its stored dates. Retry limits, destination rules and the existing response to a provider accepting a send before database finalization fails are preserved.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestNotificationHistoryKeepsOriginalExpiry|TestNotificationFinalizationReturnsDatabaseFailure|TestNotificationJobContracts|TestNotificationDeliveriesPreserveRiverRetryIdempotency|TestHRAdminQueuedEmailSkipsClearedRecipients|TestCertificateArchiveSkipsQueuedReminders|TestCertificateNotificationSchedulerAudit|TestCertificateNotificationFailureAudit|TestPredeploymentSchedulerCommittedJobs' \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/scheduler-management.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go history integration](../../ams-server/notification_history_integration_test.go) verifies sent, failed and legacy rows after renewal in both product scopes. [Go worker checks](../../ams-server/utils/notificationJobs_test.go) simulate a database finalization failure for both channels. The selected integration tests also cover duplicate claims, archived Certificates, cleared recipients, and the Skipped filter.
+- [Newman](./api/hr-admin-product.postman_collection.json) renews a Compliance Record and checks that its email and ClickUp failure history retains the original expiry. [Playwright](./e2e/scheduler-management.spec.ts) checks the saved date in the Scheduler and the HR/Admin Skipped filter. The runner already includes the collection by default and the browser spec in the extended profiles.

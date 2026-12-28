@@ -1,3 +1,4 @@
+import { NotificationOriginalExpiry } from "../../components/shared/NotificationOriginalExpiry";
 import { ListFilters, ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
 import {
@@ -73,7 +74,7 @@ const channelFacet = { key: "channel", label: "Channel", options: [
 ] };
 const statusFacet = { key: "status", label: "Status", options: [
   { value: "PENDING", label: "Pending" }, { value: "SENT", label: "Sent" },
-  { value: "FAILED", label: "Failed" },
+  { value: "FAILED", label: "Failed" }, { value: "SKIPPED", label: "Skipped" },
 ] };
 
 export function HRAdminSchedulerPage() {
@@ -119,7 +120,10 @@ export function HRAdminSchedulerPage() {
       header: "Record",
       width: "34%",
       minWidth: 280,
-      cell: (item) => <TableCellText title={notificationSourceLabel(item)}>{notificationSourceLabel(item)}</TableCellText>,
+      cell: (item) => <>
+        <TableCellText title={notificationSourceLabel(item)}>{notificationSourceLabel(item)}</TableCellText>
+        <NotificationOriginalExpiry source_type={item.source_type} expiry_date={item.expiry_date} />
+      </>,
       sortingField: "source_name",
     },
     {
@@ -177,7 +181,10 @@ export function HRAdminSchedulerPage() {
       header: "Record",
       width: "30%",
       minWidth: 260,
-      cell: (item) => <TableCellText title={notificationSourceLabel(item)}>{notificationSourceLabel(item)}</TableCellText>,
+      cell: (item) => <>
+        <TableCellText title={notificationSourceLabel(item)}>{notificationSourceLabel(item)}</TableCellText>
+        <NotificationOriginalExpiry source_type={item.source_type} expiry_date={item.expiry_date} />
+      </>,
       sortingField: "source_name",
     },
     {

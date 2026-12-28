@@ -233,6 +233,12 @@ test.describe("scheduler management flow", () => {
 
       await page.getByRole("button", { name: "Run scheduler now" }).click();
       await expect(page.getByText(/Eligible records: .*Queued: .*Failed:/)).toBeVisible();
+      const printedExpiry = await page.evaluate((value) => new Intl.DateTimeFormat(undefined, {
+        year: "numeric", month: "short", day: "numeric", timeZone: "UTC",
+      }).format(new Date(value)), expiryDate);
+      await page.getByRole("searchbox", { name: "Search failures", exact: true }).fill(certificateName);
+      const auditRow = page.getByRole("row").filter({ hasText: certificateName }).filter({ hasText: "Original expiry:" });
+      await expect(auditRow.first()).toContainText(`Original expiry: ${printedExpiry}`);
       await postJson(setupRequest, token, `/certificate/${certificate.certificate_id}/archive`, {
         reason: "Retired scheduler fixture",
       });
@@ -240,6 +246,16 @@ test.describe("scheduler management flow", () => {
         response.request().method() === "POST");
       await page.getByRole("button", { name: "Run scheduler now" }).click();
       expect((await rerun).status()).toBe(200);
+      await expect(auditRow.first()).toContainText(`Original expiry: ${printedExpiry}`);
+
+      await page.goto("/hr-admin/scheduler");
+      await page.getByRole("button", { name: /^Status\b/ }).click();
+      const skipped = page.waitForRequest((event) => {
+        const url = new URL(event.url());
+        return url.pathname.endsWith("/hr-admin/scheduler/notification-tasks") && url.searchParams.get("status") === "SKIPPED";
+      });
+      await page.getByRole("option", { name: "Skipped", exact: true }).click();
+      await skipped;
     } finally {
       // The isolated runner drops certificate and equipment history with the test database.
       await setupRequest.dispose();

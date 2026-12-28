@@ -1,0 +1,1 @@
+ALTER TABLE notification_deliveries DROP COLUMN original_expiry_date;

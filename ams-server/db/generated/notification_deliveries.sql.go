@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const claimNotificationDelivery = `-- name: ClaimNotificationDelivery :one
@@ -18,14 +19,16 @@ INSERT INTO notification_deliveries (
     source_id,
     channel,
     tier,
-    idempotency_key
+    idempotency_key,
+    original_expiry_date
 )
 VALUES (
     $1,
     $2,
     $3,
     $4,
-    $5
+    $5,
+    $6::date
 )
 ON CONFLICT (idempotency_key) DO NOTHING
 RETURNING
@@ -42,15 +45,17 @@ RETURNING
     created_at,
     updated_at,
     sent_at,
-    failed_at
+    failed_at,
+    original_expiry_date
 `
 
 type ClaimNotificationDeliveryParams struct {
-	SourceType     string    `json:"source_type"`
-	SourceID       uuid.UUID `json:"source_id"`
-	Channel        string    `json:"channel"`
-	Tier           string    `json:"tier"`
-	IdempotencyKey string    `json:"idempotency_key"`
+	SourceType         string      `json:"source_type"`
+	SourceID           uuid.UUID   `json:"source_id"`
+	Channel            string      `json:"channel"`
+	Tier               string      `json:"tier"`
+	IdempotencyKey     string      `json:"idempotency_key"`
+	OriginalExpiryDate pgtype.Date `json:"original_expiry_date"`
 }
 
 func (q *Queries) ClaimNotificationDelivery(ctx context.Context, arg ClaimNotificationDeliveryParams) (NotificationDelivery, error) {
@@ -60,6 +65,7 @@ func (q *Queries) ClaimNotificationDelivery(ctx context.Context, arg ClaimNotifi
 		arg.Channel,
 		arg.Tier,
 		arg.IdempotencyKey,
+		arg.OriginalExpiryDate,
 	)
 	var i NotificationDelivery
 	err := row.Scan(
@@ -77,6 +83,7 @@ func (q *Queries) ClaimNotificationDelivery(ctx context.Context, arg ClaimNotifi
 		&i.UpdatedAt,
 		&i.SentAt,
 		&i.FailedAt,
+		&i.OriginalExpiryDate,
 	)
 	return i, err
 }
@@ -163,7 +170,6 @@ SELECT COUNT(*)
 FROM notification_deliveries nd
 LEFT JOIN compliance_records hrcr ON hrcr.record_id = nd.source_id
 LEFT JOIN compliance_record_types hrcrt ON hrcrt.record_type_id = hrcr.record_type_id
-LEFT JOIN compliance_record_versions crv ON crv.record_id = hrcr.record_id AND crv.is_current
 LEFT JOIN hr_admin_persons hrp ON hrcr.subject_type = 'PERSON' AND hrp.person_id = hrcr.subject_id
 LEFT JOIN hr_admin_vehicles hrv ON hrcr.subject_type = 'VEHICLE' AND hrv.vehicle_id = hrcr.subject_id
 LEFT JOIN hr_admin_companies hrc ON hrcr.subject_type = 'COMPANY' AND hrc.company_id = hrcr.subject_id
@@ -198,7 +204,6 @@ SELECT COUNT(*)
 FROM notification_deliveries nd
 LEFT JOIN compliance_records hrcr ON hrcr.record_id = nd.source_id
 LEFT JOIN compliance_record_types hrcrt ON hrcrt.record_type_id = hrcr.record_type_id
-LEFT JOIN compliance_record_versions crv ON crv.record_id = hrcr.record_id AND crv.is_current
 LEFT JOIN hr_admin_persons hrp ON hrcr.subject_type = 'PERSON' AND hrp.person_id = hrcr.subject_id
 LEFT JOIN hr_admin_vehicles hrv ON hrcr.subject_type = 'VEHICLE' AND hrv.vehicle_id = hrcr.subject_id
 LEFT JOIN hr_admin_companies hrc ON hrcr.subject_type = 'COMPANY' AND hrc.company_id = hrcr.subject_id
@@ -279,7 +284,7 @@ SELECT
     COALESCE(cert.certificate_id::text, '')::text AS certificate_id,
     COALESCE(cert.display_id, '') AS certificate_display_id,
     COALESCE(cert.certificate_name, '') AS certificate_name,
-    cert.expiry_date,
+    nd.original_expiry_date,
     COALESCE(comp.component_id::text, '')::text AS component_id,
     COALESCE(comp.display_id, '') AS component_display_id,
     COALESCE(comp.name, '') AS component_name,
@@ -321,28 +326,28 @@ type GetCertificateNotificationDeliveriesPaginatedParams struct {
 }
 
 type GetCertificateNotificationDeliveriesPaginatedRow struct {
-	TaskID               uuid.UUID  `json:"task_id"`
-	DisplayID            string     `json:"display_id"`
-	SourceType           string     `json:"source_type"`
-	SourceID             string     `json:"source_id"`
-	SourceDisplayID      string     `json:"source_display_id"`
-	SourceName           string     `json:"source_name"`
-	CertificateID        string     `json:"certificate_id"`
-	CertificateDisplayID string     `json:"certificate_display_id"`
-	CertificateName      string     `json:"certificate_name"`
-	ExpiryDate           *time.Time `json:"expiry_date"`
-	ComponentID          string     `json:"component_id"`
-	ComponentDisplayID   string     `json:"component_display_id"`
-	ComponentName        string     `json:"component_name"`
-	AssetID              string     `json:"asset_id"`
-	AssetDisplayID       string     `json:"asset_display_id"`
-	AssetName            string     `json:"asset_name"`
-	Type                 string     `json:"type"`
-	Tier                 string     `json:"tier"`
-	Status               string     `json:"status"`
-	ExternalTaskID       string     `json:"external_task_id"`
-	IdempotencyKey       string     `json:"idempotency_key"`
-	SentAt               *time.Time `json:"sent_at"`
+	TaskID               uuid.UUID   `json:"task_id"`
+	DisplayID            string      `json:"display_id"`
+	SourceType           string      `json:"source_type"`
+	SourceID             string      `json:"source_id"`
+	SourceDisplayID      string      `json:"source_display_id"`
+	SourceName           string      `json:"source_name"`
+	CertificateID        string      `json:"certificate_id"`
+	CertificateDisplayID string      `json:"certificate_display_id"`
+	CertificateName      string      `json:"certificate_name"`
+	OriginalExpiryDate   pgtype.Date `json:"original_expiry_date"`
+	ComponentID          string      `json:"component_id"`
+	ComponentDisplayID   string      `json:"component_display_id"`
+	ComponentName        string      `json:"component_name"`
+	AssetID              string      `json:"asset_id"`
+	AssetDisplayID       string      `json:"asset_display_id"`
+	AssetName            string      `json:"asset_name"`
+	Type                 string      `json:"type"`
+	Tier                 string      `json:"tier"`
+	Status               string      `json:"status"`
+	ExternalTaskID       string      `json:"external_task_id"`
+	IdempotencyKey       string      `json:"idempotency_key"`
+	SentAt               *time.Time  `json:"sent_at"`
 }
 
 func (q *Queries) GetCertificateNotificationDeliveriesPaginated(ctx context.Context, arg GetCertificateNotificationDeliveriesPaginatedParams) ([]GetCertificateNotificationDeliveriesPaginatedRow, error) {
@@ -371,7 +376,7 @@ func (q *Queries) GetCertificateNotificationDeliveriesPaginated(ctx context.Cont
 			&i.CertificateID,
 			&i.CertificateDisplayID,
 			&i.CertificateName,
-			&i.ExpiryDate,
+			&i.OriginalExpiryDate,
 			&i.ComponentID,
 			&i.ComponentDisplayID,
 			&i.ComponentName,
@@ -423,7 +428,7 @@ SELECT
     COALESCE(cert.certificate_id::text, '')::text AS certificate_id,
     COALESCE(cert.display_id, '') AS certificate_display_id,
     COALESCE(cert.certificate_name, '') AS certificate_name,
-    cert.expiry_date,
+    nd.original_expiry_date,
     COALESCE(comp.component_id::text, '')::text AS component_id,
     COALESCE(comp.display_id, '') AS component_display_id,
     COALESCE(comp.name, '') AS component_name,
@@ -465,26 +470,26 @@ type GetCertificateNotificationDeliveryFailuresPaginatedParams struct {
 }
 
 type GetCertificateNotificationDeliveryFailuresPaginatedRow struct {
-	ID                   uuid.UUID  `json:"id"`
-	SourceType           string     `json:"source_type"`
-	SourceID             string     `json:"source_id"`
-	SourceDisplayID      string     `json:"source_display_id"`
-	SourceName           string     `json:"source_name"`
-	CertificateID        string     `json:"certificate_id"`
-	CertificateDisplayID string     `json:"certificate_display_id"`
-	CertificateName      string     `json:"certificate_name"`
-	ExpiryDate           *time.Time `json:"expiry_date"`
-	ComponentID          string     `json:"component_id"`
-	ComponentDisplayID   string     `json:"component_display_id"`
-	ComponentName        string     `json:"component_name"`
-	AssetID              string     `json:"asset_id"`
-	AssetDisplayID       string     `json:"asset_display_id"`
-	AssetName            string     `json:"asset_name"`
-	IdempotencyKey       string     `json:"idempotency_key"`
-	Channel              string     `json:"channel"`
-	Tier                 string     `json:"tier"`
-	ErrorMessage         string     `json:"error_message"`
-	FailedAt             *time.Time `json:"failed_at"`
+	ID                   uuid.UUID   `json:"id"`
+	SourceType           string      `json:"source_type"`
+	SourceID             string      `json:"source_id"`
+	SourceDisplayID      string      `json:"source_display_id"`
+	SourceName           string      `json:"source_name"`
+	CertificateID        string      `json:"certificate_id"`
+	CertificateDisplayID string      `json:"certificate_display_id"`
+	CertificateName      string      `json:"certificate_name"`
+	OriginalExpiryDate   pgtype.Date `json:"original_expiry_date"`
+	ComponentID          string      `json:"component_id"`
+	ComponentDisplayID   string      `json:"component_display_id"`
+	ComponentName        string      `json:"component_name"`
+	AssetID              string      `json:"asset_id"`
+	AssetDisplayID       string      `json:"asset_display_id"`
+	AssetName            string      `json:"asset_name"`
+	IdempotencyKey       string      `json:"idempotency_key"`
+	Channel              string      `json:"channel"`
+	Tier                 string      `json:"tier"`
+	ErrorMessage         string      `json:"error_message"`
+	FailedAt             *time.Time  `json:"failed_at"`
 }
 
 func (q *Queries) GetCertificateNotificationDeliveryFailuresPaginated(ctx context.Context, arg GetCertificateNotificationDeliveryFailuresPaginatedParams) ([]GetCertificateNotificationDeliveryFailuresPaginatedRow, error) {
@@ -512,7 +517,7 @@ func (q *Queries) GetCertificateNotificationDeliveryFailuresPaginated(ctx contex
 			&i.CertificateID,
 			&i.CertificateDisplayID,
 			&i.CertificateName,
-			&i.ExpiryDate,
+			&i.OriginalExpiryDate,
 			&i.ComponentID,
 			&i.ComponentDisplayID,
 			&i.ComponentName,
@@ -554,7 +559,7 @@ SELECT
     ''::text AS certificate_id,
     ''::text AS certificate_display_id,
     ''::text AS certificate_name,
-    crv.expiry_date,
+    nd.original_expiry_date,
     ''::text AS component_id,
     ''::text AS component_display_id,
     ''::text AS component_name,
@@ -570,7 +575,6 @@ SELECT
 FROM notification_deliveries nd
 LEFT JOIN compliance_records hrcr ON hrcr.record_id = nd.source_id
 LEFT JOIN compliance_record_types hrcrt ON hrcrt.record_type_id = hrcr.record_type_id
-LEFT JOIN compliance_record_versions crv ON crv.record_id = hrcr.record_id AND crv.is_current
 LEFT JOIN hr_admin_persons hrp ON hrcr.subject_type = 'PERSON' AND hrp.person_id = hrcr.subject_id
 LEFT JOIN hr_admin_vehicles hrv ON hrcr.subject_type = 'VEHICLE' AND hrv.vehicle_id = hrcr.subject_id
 LEFT JOIN hr_admin_companies hrc ON hrcr.subject_type = 'COMPANY' AND hrc.company_id = hrcr.subject_id
@@ -593,28 +597,28 @@ type GetHRAdminNotificationDeliveriesPaginatedParams struct {
 }
 
 type GetHRAdminNotificationDeliveriesPaginatedRow struct {
-	TaskID               uuid.UUID  `json:"task_id"`
-	DisplayID            string     `json:"display_id"`
-	SourceType           string     `json:"source_type"`
-	SourceID             string     `json:"source_id"`
-	SourceDisplayID      string     `json:"source_display_id"`
-	SourceName           string     `json:"source_name"`
-	CertificateID        string     `json:"certificate_id"`
-	CertificateDisplayID string     `json:"certificate_display_id"`
-	CertificateName      string     `json:"certificate_name"`
-	ExpiryDate           *time.Time `json:"expiry_date"`
-	ComponentID          string     `json:"component_id"`
-	ComponentDisplayID   string     `json:"component_display_id"`
-	ComponentName        string     `json:"component_name"`
-	AssetID              string     `json:"asset_id"`
-	AssetDisplayID       string     `json:"asset_display_id"`
-	AssetName            string     `json:"asset_name"`
-	Type                 string     `json:"type"`
-	Tier                 string     `json:"tier"`
-	Status               string     `json:"status"`
-	ExternalTaskID       string     `json:"external_task_id"`
-	IdempotencyKey       string     `json:"idempotency_key"`
-	SentAt               *time.Time `json:"sent_at"`
+	TaskID               uuid.UUID   `json:"task_id"`
+	DisplayID            string      `json:"display_id"`
+	SourceType           string      `json:"source_type"`
+	SourceID             string      `json:"source_id"`
+	SourceDisplayID      string      `json:"source_display_id"`
+	SourceName           string      `json:"source_name"`
+	CertificateID        string      `json:"certificate_id"`
+	CertificateDisplayID string      `json:"certificate_display_id"`
+	CertificateName      string      `json:"certificate_name"`
+	OriginalExpiryDate   pgtype.Date `json:"original_expiry_date"`
+	ComponentID          string      `json:"component_id"`
+	ComponentDisplayID   string      `json:"component_display_id"`
+	ComponentName        string      `json:"component_name"`
+	AssetID              string      `json:"asset_id"`
+	AssetDisplayID       string      `json:"asset_display_id"`
+	AssetName            string      `json:"asset_name"`
+	Type                 string      `json:"type"`
+	Tier                 string      `json:"tier"`
+	Status               string      `json:"status"`
+	ExternalTaskID       string      `json:"external_task_id"`
+	IdempotencyKey       string      `json:"idempotency_key"`
+	SentAt               *time.Time  `json:"sent_at"`
 }
 
 func (q *Queries) GetHRAdminNotificationDeliveriesPaginated(ctx context.Context, arg GetHRAdminNotificationDeliveriesPaginatedParams) ([]GetHRAdminNotificationDeliveriesPaginatedRow, error) {
@@ -643,7 +647,7 @@ func (q *Queries) GetHRAdminNotificationDeliveriesPaginated(ctx context.Context,
 			&i.CertificateID,
 			&i.CertificateDisplayID,
 			&i.CertificateName,
-			&i.ExpiryDate,
+			&i.OriginalExpiryDate,
 			&i.ComponentID,
 			&i.ComponentDisplayID,
 			&i.ComponentName,
@@ -685,7 +689,7 @@ SELECT
     ''::text AS certificate_id,
     ''::text AS certificate_display_id,
     ''::text AS certificate_name,
-    crv.expiry_date,
+    nd.original_expiry_date,
     ''::text AS component_id,
     ''::text AS component_display_id,
     ''::text AS component_name,
@@ -700,7 +704,6 @@ SELECT
 FROM notification_deliveries nd
 LEFT JOIN compliance_records hrcr ON hrcr.record_id = nd.source_id
 LEFT JOIN compliance_record_types hrcrt ON hrcrt.record_type_id = hrcr.record_type_id
-LEFT JOIN compliance_record_versions crv ON crv.record_id = hrcr.record_id AND crv.is_current
 LEFT JOIN hr_admin_persons hrp ON hrcr.subject_type = 'PERSON' AND hrp.person_id = hrcr.subject_id
 LEFT JOIN hr_admin_vehicles hrv ON hrcr.subject_type = 'VEHICLE' AND hrv.vehicle_id = hrcr.subject_id
 LEFT JOIN hr_admin_companies hrc ON hrcr.subject_type = 'COMPANY' AND hrc.company_id = hrcr.subject_id
@@ -724,26 +727,26 @@ type GetHRAdminNotificationDeliveryFailuresPaginatedParams struct {
 }
 
 type GetHRAdminNotificationDeliveryFailuresPaginatedRow struct {
-	ID                   uuid.UUID  `json:"id"`
-	SourceType           string     `json:"source_type"`
-	SourceID             string     `json:"source_id"`
-	SourceDisplayID      string     `json:"source_display_id"`
-	SourceName           string     `json:"source_name"`
-	CertificateID        string     `json:"certificate_id"`
-	CertificateDisplayID string     `json:"certificate_display_id"`
-	CertificateName      string     `json:"certificate_name"`
-	ExpiryDate           *time.Time `json:"expiry_date"`
-	ComponentID          string     `json:"component_id"`
-	ComponentDisplayID   string     `json:"component_display_id"`
-	ComponentName        string     `json:"component_name"`
-	AssetID              string     `json:"asset_id"`
-	AssetDisplayID       string     `json:"asset_display_id"`
-	AssetName            string     `json:"asset_name"`
-	IdempotencyKey       string     `json:"idempotency_key"`
-	Channel              string     `json:"channel"`
-	Tier                 string     `json:"tier"`
-	ErrorMessage         string     `json:"error_message"`
-	FailedAt             *time.Time `json:"failed_at"`
+	ID                   uuid.UUID   `json:"id"`
+	SourceType           string      `json:"source_type"`
+	SourceID             string      `json:"source_id"`
+	SourceDisplayID      string      `json:"source_display_id"`
+	SourceName           string      `json:"source_name"`
+	CertificateID        string      `json:"certificate_id"`
+	CertificateDisplayID string      `json:"certificate_display_id"`
+	CertificateName      string      `json:"certificate_name"`
+	OriginalExpiryDate   pgtype.Date `json:"original_expiry_date"`
+	ComponentID          string      `json:"component_id"`
+	ComponentDisplayID   string      `json:"component_display_id"`
+	ComponentName        string      `json:"component_name"`
+	AssetID              string      `json:"asset_id"`
+	AssetDisplayID       string      `json:"asset_display_id"`
+	AssetName            string      `json:"asset_name"`
+	IdempotencyKey       string      `json:"idempotency_key"`
+	Channel              string      `json:"channel"`
+	Tier                 string      `json:"tier"`
+	ErrorMessage         string      `json:"error_message"`
+	FailedAt             *time.Time  `json:"failed_at"`
 }
 
 func (q *Queries) GetHRAdminNotificationDeliveryFailuresPaginated(ctx context.Context, arg GetHRAdminNotificationDeliveryFailuresPaginatedParams) ([]GetHRAdminNotificationDeliveryFailuresPaginatedRow, error) {
@@ -771,7 +774,7 @@ func (q *Queries) GetHRAdminNotificationDeliveryFailuresPaginated(ctx context.Co
 			&i.CertificateID,
 			&i.CertificateDisplayID,
 			&i.CertificateName,
-			&i.ExpiryDate,
+			&i.OriginalExpiryDate,
 			&i.ComponentID,
 			&i.ComponentDisplayID,
 			&i.ComponentName,

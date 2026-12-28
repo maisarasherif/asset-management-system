@@ -2,7 +2,6 @@ package utils
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -154,28 +153,20 @@ func recordCertificateNotificationConfigFailure(parent context.Context, pool *pg
 	}
 	defer tx.Rollback(ctx)
 
-	queries := db.New(tx)
-	delivery, err := queries.ClaimNotificationDelivery(ctx, db.ClaimNotificationDeliveryParams{
-		SourceType:     NotificationSourceCertificateExpiry,
-		SourceID:       cert.CertificateID,
-		Channel:        channel,
-		Tier:           tier.Name,
-		IdempotencyKey: key,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return deliverySkipped
-	}
+	inserted, err := RecordNotificationConfigurationFailure(ctx, db.New(tx), NotificationDeliveryParams{
+		SourceType:         NotificationSourceCertificateExpiry,
+		SourceID:           cert.CertificateID,
+		Channel:            channel,
+		Tier:               tier.Name,
+		IdempotencyKey:     key,
+		OriginalExpiryDate: expiryStr,
+	}, errorMessage)
 	if err != nil {
-		logger.Log.Error().Err(err).Str("key", key).Msg("failed to claim certificate expiry failed notification delivery")
+		logger.Log.Error().Err(err).Str("key", key).Msg("failed to record certificate expiry notification failure")
 		return deliveryFailed
 	}
-
-	if err := queries.MarkNotificationDeliveryFailed(ctx, db.MarkNotificationDeliveryFailedParams{
-		DeliveryID:   delivery.DeliveryID,
-		ErrorMessage: errorMessage,
-	}); err != nil {
-		logger.Log.Error().Err(err).Str("key", key).Msg("failed to mark certificate expiry notification delivery failed")
-		return deliveryFailed
+	if !inserted {
+		return deliverySkipped
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -208,12 +199,13 @@ func enqueueEmailNotification(parent context.Context, pool *pgxpool.Pool, riverC
 
 	subject, body := CertificateExpiryEmailMessage(recipientName, cert.AssetName, cert.ComponentName, cert.CertificateName, expiryStr, tier.Label, tier.EmailText)
 	inserted, err := EnqueueNotificationEmailTx(ctx, tx, riverClient, NotificationDeliveryParams{
-		SourceType:     NotificationSourceCertificateExpiry,
-		SourceID:       cert.CertificateID,
-		Channel:        NotificationChannelEmail,
-		Tier:           tier.Name,
-		IdempotencyKey: key,
-		Tags:           []string{"certificate-expiry", "email"},
+		OriginalExpiryDate: expiryStr,
+		SourceType:         NotificationSourceCertificateExpiry,
+		SourceID:           cert.CertificateID,
+		Channel:            NotificationChannelEmail,
+		Tier:               tier.Name,
+		IdempotencyKey:     key,
+		Tags:               []string{"certificate-expiry", "email"},
 	}, NotificationEmailArgs{
 		ToAddress: recipientEmail,
 		Subject:   subject,
@@ -284,12 +276,13 @@ func enqueueClickUpNotification(parent context.Context, pool *pgxpool.Pool, rive
 
 	clickUpPayload := CertificateExpiryClickUpPayload(cert.CertificateName, cert.AssetName, cert.ComponentName, *cert.ExpiryDate)
 	inserted, err := EnqueueNotificationClickUpTx(ctx, tx, riverClient, NotificationDeliveryParams{
-		SourceType:     NotificationSourceCertificateExpiry,
-		SourceID:       cert.CertificateID,
-		Channel:        NotificationChannelClickUp,
-		Tier:           tier.Name,
-		IdempotencyKey: key,
-		Tags:           []string{"certificate-expiry", "clickup"},
+		OriginalExpiryDate: expiryStr,
+		SourceType:         NotificationSourceCertificateExpiry,
+		SourceID:           cert.CertificateID,
+		Channel:            NotificationChannelClickUp,
+		Tier:               tier.Name,
+		IdempotencyKey:     key,
+		Tags:               []string{"certificate-expiry", "clickup"},
 	}, NotificationClickUpArgs{
 		Name:        clickUpPayload.Name,
 		Description: clickUpPayload.Description,

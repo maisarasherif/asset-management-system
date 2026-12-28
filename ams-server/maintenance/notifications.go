@@ -77,14 +77,6 @@ func (s Service) notifyDue(ctx context.Context, tx pgx.Tx, q *db.Queries, asset 
 }
 
 func recordConfigFailure(ctx context.Context, q *db.Queries, delivery utils.NotificationDeliveryParams, reason string) error {
-	slot, err := q.ClaimNotificationDelivery(ctx, db.ClaimNotificationDeliveryParams{
-		SourceType: delivery.SourceType, SourceID: delivery.SourceID, Channel: delivery.Channel, IdempotencyKey: delivery.IdempotencyKey,
-	})
-	if missing(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return q.MarkNotificationDeliveryFailed(ctx, db.MarkNotificationDeliveryFailedParams{DeliveryID: slot.DeliveryID, ErrorMessage: reason})
+	_, err := utils.RecordNotificationConfigurationFailure(ctx, q, delivery, reason)
+	return err
 }
