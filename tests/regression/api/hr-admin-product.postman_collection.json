@@ -993,6 +993,35 @@
           ]
         },
         {
+          "name": "An explicit zero keeps the expiry-day reminder",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/hr-admin/reminder-policy",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"default_reminder_days\":[0]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json().default_reminder_days).to.eql([0]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Empty Reminder Policy Resets To Product Default",
           "request": {
             "method": "PUT",
@@ -1554,7 +1583,7 @@
             "url": "{{baseUrl}}/hr-admin/compliance-record-types/{{hr_record_type_id}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"subject_type\": \"PERSON\",\n  \"type_name\": \"Postman Visa {{runSuffix}}\",\n  \"renewal_behavior\": \"RENEWABLE\",\n  \"default_validity_months\": 24,\n  \"reminder_policy_days\": [\n    120,\n    60,\n    30\n  ],\n  \"requires_document\": true,\n  \"active\": true,\n  \"description\": \"Updated by API regression\"\n}"
+              "raw": "{\n  \"subject_type\": \"PERSON\",\n  \"type_name\": \"Postman Visa {{runSuffix}}\",\n  \"renewal_behavior\": \"RENEWABLE\",\n  \"default_validity_months\": 24,\n  \"reminder_policy_days\": [\n    120,\n    60,\n    30,\n    0\n  ],\n  \"requires_document\": true,\n  \"active\": true,\n  \"description\": \"Updated by API regression\"\n}"
             }
           },
           "event": [
@@ -1588,7 +1617,7 @@
                   "pm.expect(recordType).to.exist;",
                   "pm.expect(body.meta.total).to.eql(1);",
                   "pm.expect(recordType.subject_type).to.eql('PERSON');",
-                  "pm.expect(recordType.reminder_policy_days).to.eql([120, 60, 30]);",
+                  "pm.expect(recordType.reminder_policy_days).to.eql([120, 60, 30, 0]);",
                   "pm.expect(recordType.description).to.eql('Updated by API regression');"
                 ]
               }

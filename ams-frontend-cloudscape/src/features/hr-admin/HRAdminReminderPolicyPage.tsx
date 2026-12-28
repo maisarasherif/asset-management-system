@@ -1,6 +1,7 @@
 import { ListFilters, ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
 import { recordTypeFacets } from "./hrAdminFacets";
+import { parseReminderDays, reminderDaysError } from "./reminderDays";
 import { complianceRecordTypeListOptions } from "./recordTypeQueries";
 import {
   Alert,
@@ -36,14 +37,6 @@ type PolicyPreviewRow = {
 
 const DEFAULT_REMINDER_DAYS = [30, 7, 1];
 
-function parseReminderDays(value: string) {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return DEFAULT_REMINDER_DAYS;
-  }
-  return trimmed.split(",").map((part) => Number(part.trim()));
-}
-
 function formatReminderDays(days: number[] | null | undefined) {
   const values = days && days.length > 0 ? days : DEFAULT_REMINDER_DAYS;
   return values.join(", ");
@@ -76,20 +69,9 @@ function policySourceCopy(recordType: ComplianceRecordType) {
     : "Default policy";
 }
 
-function validateReminderDays(value: string) {
-  const days = parseReminderDays(value);
-  if (days.some((day) => !Number.isInteger(day) || day < 0 || day > 3650)) {
-    return "Reminder days must be whole numbers between 0 and 3650.";
-  }
-  return "";
-}
-
-function buildPreviewRows(value: string): PolicyPreviewRow[] {
-  const validation = validateReminderDays(value);
-  if (validation) {
-    return [];
-  }
-  return parseReminderDays(value).map((day, index) => ({
+function buildPreviewRows(days: readonly number[]): PolicyPreviewRow[] {
+  if (reminderDaysError(days)) return [];
+  return days.map((day, index) => ({
     checkpoint: `Reminder ${index + 1}`,
     timing: day === 0 ? "On expiry date" : `${day} ${day === 1 ? "day" : "days"} before expiry`,
   }));
@@ -110,7 +92,9 @@ function ReminderPolicyForm({
   );
   const [errorMessage, setErrorMessage] = useState("");
 
-  const previewRows = useMemo(() => buildPreviewRows(reminderDaysText), [reminderDaysText]);
+  const parsedDays = parseReminderDays(reminderDaysText);
+  const policyDays = parsedDays.length > 0 ? parsedDays : DEFAULT_REMINDER_DAYS;
+  const previewRows = buildPreviewRows(policyDays);
 
   const columns = useMemo<TableProps.ColumnDefinition<PolicyPreviewRow>[]>(
     () => [
@@ -161,7 +145,7 @@ function ReminderPolicyForm({
   );
 
   const saveMutation = useMutation({
-    mutationFn: () => updateHRAdminReminderPolicy(parseReminderDays(reminderDaysText)),
+    mutationFn: updateHRAdminReminderPolicy,
     onSuccess: () => {
       success("Reminder policy saved", "Default reminder timing was updated.");
       void queryClient.invalidateQueries({ queryKey: ["hr-admin", "notification-configuration"] });
@@ -172,13 +156,13 @@ function ReminderPolicyForm({
   });
 
   const saveReminderPolicy = () => {
-    const validation = validateReminderDays(reminderDaysText);
+    const validation = reminderDaysError(policyDays);
     if (validation) {
       setErrorMessage(validation);
       return;
     }
     setErrorMessage("");
-    saveMutation.mutate();
+    saveMutation.mutate(policyDays);
   };
 
   return (

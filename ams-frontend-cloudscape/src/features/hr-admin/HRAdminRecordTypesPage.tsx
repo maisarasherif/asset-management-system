@@ -1,6 +1,7 @@
 import { ListFilters, ListPagination } from "../../components/shared/ListFilters";
 import { useListControls } from "../../components/shared/useListControls";
 import { recordTypeFacets } from "./hrAdminFacets";
+import { parseReminderDays, reminderDaysError } from "./reminderDays";
 import { complianceRecordTypeListOptions } from "./recordTypeQueries";
 import {
   Alert,
@@ -102,14 +103,6 @@ function reminderDaysLabel(days: number[] | null) {
 
 function statusBadge(active: boolean) {
   return <Badge color={active ? "green" : "grey"}>{active ? "Active" : "Inactive"}</Badge>;
-}
-
-function parseReminderDays(value: string) {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return [];
-  }
-  return trimmed.split(",").map((part) => Number(part.trim()));
 }
 
 function toRecordTypeInput(editor: NonNullable<RecordTypeEditor>): ComplianceRecordTypeInput {
@@ -480,9 +473,9 @@ export function HRAdminRecordTypesPage() {
         return;
       }
     }
-    const reminderDays = parseReminderDays(draft.reminder_policy_days);
-    if (reminderDays.some((day) => !Number.isInteger(day) || day < 0 || day > 3650)) {
-      setModalError("Reminder days must be whole numbers between 0 and 3650.");
+    const reminderError = reminderDaysError(parseReminderDays(draft.reminder_policy_days));
+    if (reminderError) {
+      setModalError(reminderError);
       return;
     }
     setModalError("");

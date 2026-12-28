@@ -641,6 +641,36 @@ func TestHRAdminRenewalQueueUsesSchedulerEligibilityRules(t *testing.T) {
 	}
 }
 
+func TestHRAdminReminderPolicyDistinguishesZeroAndFallback(t *testing.T) {
+	h := setupIntegrationTest(t)
+	const base = "/v1/hr-admin"
+	typeInput := map[string]any{
+		"subject_type": "PERSON", "type_name": "Reminder input contract", "renewal_behavior": "RENEWABLE", "active": true,
+	}
+	typeID := createComplianceRecordType(t, h, typeInput)
+	put := func(path string, payload map[string]any, status int) map[string]any {
+		t.Helper()
+		return decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodPut, base+path, payload, status))
+	}
+	defaultPath := "/reminder-policy"
+	typePath := "/compliance-record-types/" + typeID
+	for _, days := range [][]any{{float64(30), float64(7)}, {float64(0)}, {}} {
+		defaultDays := days
+		if len(defaultDays) == 0 {
+			defaultDays = []any{float64(30), float64(7), float64(1)}
+		}
+		assertField(t, put(defaultPath, map[string]any{"default_reminder_days": days}, http.StatusOK), "default_reminder_days", defaultDays)
+		typeInput["reminder_policy_days"] = days
+		put(typePath, typeInput, http.StatusOK)
+		types := decodeObject(t, performJSONRequest(t, h.router, h.adminToken, http.MethodGet,
+			base+"/compliance-record-types?record_type_id="+typeID, nil, http.StatusOK))
+		assertField(t, dataArray(t, types)[0], "reminder_policy_days", days)
+	}
+	put(defaultPath, map[string]any{"default_reminder_days": []int{-1}}, http.StatusBadRequest)
+	typeInput["reminder_policy_days"] = []int{-1}
+	put(typePath, typeInput, http.StatusBadRequest)
+}
+
 func TestHRAdminReminderSchedulerUsesPolicyAndSkipsArchivedSubjects(t *testing.T) {
 	h := setupIntegrationTest(t)
 	t.Setenv("CLICKUP_API_TOKEN", "")

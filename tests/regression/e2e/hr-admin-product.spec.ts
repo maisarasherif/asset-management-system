@@ -562,6 +562,63 @@ test.describe("HR/Admin product E2E", () => {
     expect(matchingRequests).toHaveLength(2);
   });
 
+  test("reminder editors ignore blank entries and retain explicit expiry-day reminders", async ({ page, request }) => {
+    const token = await loginApi(request);
+    const original = await getJson<NotificationConfiguration>(request, "/hr-admin/notification-configuration", token);
+    const type = await createRecordType(request, token, "PERSON", `Reminder input ${Date.now()}`, "RENEWABLE");
+    const examples = [
+      { text: "30,7,", days: [30, 7] },
+      { text: " 30, , 7, 0, ", days: [30, 7, 0] },
+      { text: " , , ", days: [] },
+    ];
+    const validation = "Reminder days must be whole numbers between 0 and 3650.";
+    try {
+      await loginStaff(page, ADMIN_EMAIL!, ADMIN_PASSWORD!);
+      await page.goto("/hr-admin/reminder-policy");
+      const defaultDays = page.getByLabel("Default reminder days");
+      const saveDefault = page.getByRole("button", { name: "Save policy", exact: true });
+      await defaultDays.fill("30, invalid");
+      await saveDefault.click();
+      await expect(page.getByText(validation, { exact: true })).toBeVisible();
+      for (const { text, days } of examples) {
+        await defaultDays.fill(text);
+        const expected = days.length > 0 ? days : [30, 7, 1];
+        await expect(page.getByText(`${expected.length} reminder checkpoints`, { exact: true })).toBeVisible();
+        await expect(page.getByText("On expiry date", { exact: true })).toHaveCount(days.includes(0) ? 1 : 0);
+        const saved = page.waitForResponse((response) => response.url().endsWith("/hr-admin/reminder-policy") &&
+          response.request().method() === "PUT");
+        await saveDefault.click();
+        const response = await saved;
+        expect(response.status()).toBe(200);
+        expect(await response.json()).toMatchObject({ default_reminder_days: expected });
+      }
+
+      await page.goto("/hr-admin/record-types");
+      await page.getByRole("searchbox", { name: "Search record types" }).fill(type.type_name);
+      const edit = page.getByRole("row").filter({ hasText: type.type_name }).getByRole("button", { name: "Edit", exact: true });
+      const dialog = page.getByRole("dialog", { name: "Edit record type" });
+      const override = dialog.getByLabel("Reminder days");
+      const saveOverride = dialog.getByRole("button", { name: "Save changes", exact: true });
+      const typesPath = "/hr-admin/compliance-record-types";
+      await edit.click();
+      await override.fill("30, -1");
+      await saveOverride.click();
+      await expect(dialog.getByText(validation, { exact: true })).toBeVisible();
+      for (const { text, days } of examples) {
+        await override.fill(text);
+        await saveOverride.click();
+        await expect(dialog).toBeHidden();
+        const list = await getJson<{ data: { reminder_policy_days: number[] }[] }>(request,
+          `${typesPath}?record_type_id=${type.record_type_id}`, token);
+        expect(list.data[0].reminder_policy_days).toEqual(days);
+        await edit.click();
+      }
+      await expect(override).toHaveValue("");
+    } finally {
+      await restoreNotificationConfiguration(request, token, original);
+    }
+  });
+
   test("HR reminder timing and recipients save independently", async ({ page }) => {
     const api = await playwrightRequest.newContext();
     let original: NotificationConfiguration | null = null;

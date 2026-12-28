@@ -2375,3 +2375,24 @@ bash tests/regression/run-vps-isolated-tests.sh
 - [Newman](./api/hr-admin-product.postman_collection.json) checks stale renewals, edits and corrections after an in-place correction, including the correction's `STALE_EDIT` code. [Playwright](./e2e/hr-admin-product.spec.ts) checks that an open renewal form rejects an older timestamp and that reopening shows the corrected number.
 
 The runner already includes the HR/Admin collection and browser spec by default.
+
+Fedora VPS run `run.B9mVHh` passed all six selected Go tests with zero failures or skips, the Newman HR/Admin collection, and all 16 Playwright tests. The stale-renewal test verified that reopening shows the corrected Document Number. Cleanup deleted one journaled storage object and dropped the isolated database. The runner exited 0. Evidence is in `/home/pms/ams-testing/asset-management-system/.vps-test-run/run.B9mVHh`.
+
+## HR/Admin Reminder Policy input
+
+Both editors ignore empty comma-separated entries and retain an explicit `0` as an expiry-day reminder. A blank default policy restores `30, 7, 1`. A blank Record Type override uses the Product's default policy. Existing policy records, scan eligibility and reminder timing keep their current behavior.
+
+Run from the repository root of the configured isolated Fedora checkout.
+
+```bash
+RUN_GO_REGRESSION=1 RUN_NEWMAN=1 RUN_PLAYWRIGHT=1 RECLAIM_TEST_PORTS=0 \
+GO_TEST_RUN='TestHRAdminReminderPolicyDistinguishesZeroAndFallback|TestHRAdminReminderSchedulerUsesPolicyAndSkipsArchivedSubjects|TestHRAdminNotificationRecipientValidation' \
+NEWMAN_COLLECTIONS='tests/regression/api/hr-admin-product.postman_collection.json' \
+E2E_SPECS='../tests/regression/e2e/hr-admin-product.spec.ts' \
+bash tests/regression/run-vps-isolated-tests.sh
+```
+
+- [Go integration](../../ams-server/hr_admin_integration_test.go) checks zero, fallback and invalid values on both API routes. [Newman](./api/hr-admin-product.postman_collection.json) checks that both routes preserve numeric zero and that an empty default resets the policy.
+- [Playwright](./e2e/hr-admin-product.spec.ts) exercises trailing and repeated commas, whitespace, explicit zero, separator-only input and invalid values in both editors. It also compares the default preview with the saved policy.
+
+The runner already includes the collection and browser spec by default.
